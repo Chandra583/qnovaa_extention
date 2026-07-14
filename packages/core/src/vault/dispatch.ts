@@ -42,6 +42,17 @@ export function handleVaultRequest(
       session.lock();
       return { id: req.id, kind: 'LOCKED' };
     }
+    case 'GENERATE':
+    case 'UNLOCK': {
+      // Async crypto ops are handled directly in the worker (they touch key material);
+      // this pure sync dispatcher never sees them in practice.
+      return {
+        id: req.id,
+        kind: 'ERROR',
+        code: VaultErrorCode.Internal,
+        message: `${req.kind} must be handled asynchronously`,
+      };
+    }
     default: {
       // Exhaustive: every VaultRequest kind is handled above.
       const _exhaustive: never = req;

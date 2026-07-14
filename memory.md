@@ -8,8 +8,8 @@
 
 ## 1. Current state
 
-- **Current step:** 1.2
-- **Last completed:** 1.1
+- **Current step:** 1.3
+- **Last completed:** 1.2
 - **Date:** 2026-07-14
 
 ## 2. Key decisions in effect (beyond rules.md §3)
@@ -22,6 +22,14 @@
 - Worker typed via dedicated `apps/extension/tsconfig.worker.json` (WebWorker lib); `src/worker`
   excluded from the main tsconfig. Resolved the 1.0 `WorkerScope` cast debt.
 - 1.1 `session.markActive` is a lifecycle STAND-IN for unlock — task 1.3 gates it behind passkey auth.
+- Crypto deps: **ethers 6.17.0** (BIP-39/32/44 + secp256k1, ADR-004), **hash-wasm 4.12.0** (Argon2id).
+- Envelope design (reconciles §4.1 circularity): vault secret is RANDOM (getRandomValues), KEK-wrapped;
+  content key = HKDF(vaultSecret, "qnovaa/v1/vault-key"). Serializable (base64) — JSON/storage/postMessage-safe.
+- **Zero crypto on main thread** enforced: crypto runtime lives behind subpath export `@qnovaa/core/crypto`
+  (worker-only); ESLint bans it in popup/background. Popup gets envelope/adapter TYPES only (erased).
+- Worker has no `chrome.*`: worker returns the ciphertext envelope; popup persists it via ChromeStorageAdapter.
+- Core tsconfig lib includes `WebWorker` (for WebCrypto types); worker globals (self/postMessage/…) banned in core via ESLint.
+- WebCrypto `BufferSource` needs `bufferSource()` narrowing helper (TS 5.7+ typed-array generic split).
 
 ## 3. Open questions
 
@@ -57,3 +65,15 @@
   tsconfig) lint 0 ✓ vitest 25/25 ✓ e2e 1/1 ✓; manifest permissions/CSP unchanged.
 - Scoping: background SW left minimal (contract documented) — runtime message channel is 1.5/1.6.
 - Manual auto-lock test: open `popup.html?idleLockMs=2000`, idle 2s → AUTO_LOCKED, vault shows locked.
+
+### 2026-07-14 — 1.2 · crypto vault core (keyring, envelope, ecdsa) · DONE (all criteria pass)
+- Core crypto (worker-only): crypto/{random,aes,bytes}, kdf/{hkdf,argon2}, vault/{envelope,manager},
+  descriptor codec bodies, EcdsaSigner (ethers) + registry, Keyring (generate/import/derive m/44'/60'/0'/0/i).
+- Dev demo (user-opted): protocol GENERATE/UNLOCK ⇄ GENERATED/UNLOCKED (envelope = ciphertext, address/descriptor
+  public); worker holds keyring while unlocked (guards double-unlock); ChromeStorageAdapter persists envelope;
+  popup passphrase + Create/Unlock/Lock shows the derived address. Passphrase in transient component state only.
+- Verified: build ✓ (worker bundles wasm) typecheck ✓ lint 0 ✓ **44 unit tests** (KAT: test-mnemonic → Hardhat
+  addresses 0xf39F…2266 / 0x7099…79C8; envelope round-trip + bit-flip + AAD-tamper + wrong-pass fail; argon2
+  deterministic; descriptor round-trip; sign→ethers-recover) ✓ e2e create-wallet ✓; manifest unchanged.
+- Boundary proven: popup bundle has NO WebAssembly/SigningKey/Mnemonic markers; ESLint errors on popup crypto import.
+- Manual: load dist, enter passphrase → Create (address + envelope in chrome.storage), Lock, reload, Unlock → same address.

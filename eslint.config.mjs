@@ -39,6 +39,11 @@ export default tseslint.config(
       'no-restricted-globals': [
         'error',
         { name: 'chrome', message: '🔒 core never touches chrome.* — use an adapter (rules.md §2).' },
+        { name: 'window', message: '🔒 core is platform-free — no DOM globals (rules.md §2).' },
+        { name: 'document', message: '🔒 core is platform-free — no DOM globals (rules.md §2).' },
+        { name: 'self', message: '🔒 core must not use worker globals — keep logic pure (rules.md §2).' },
+        { name: 'postMessage', message: '🔒 core must not use worker globals — keep logic pure (rules.md §2).' },
+        { name: 'importScripts', message: '🔒 core must not use worker globals (rules.md §2).' },
       ],
       'no-console': 'error',
     },
@@ -51,6 +56,24 @@ export default tseslint.config(
     },
     rules: {
       'no-console': ['warn', { allow: ['warn', 'error'] }],
+    },
+  },
+  {
+    // 🔒 Main-thread code (popup + background) must NEVER import the crypto entry —
+    // zero crypto on the main thread (rules.md, phases.md 1.2 DONE, ESLint-enforced).
+    files: ['apps/extension/src/popup/**/*.{ts,tsx}', 'apps/extension/src/background/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@qnovaa/core/crypto', '@qnovaa/core/crypto/*'],
+              message: '🔒 crypto is worker-only — never import it on the main thread (rules.md, DONE 1.2).',
+            },
+          ],
+        },
+      ],
     },
   },
   {

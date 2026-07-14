@@ -92,34 +92,34 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
 ## Step 1.2 — Crypto vault core (packages/core)
 **Blocked by:** 1.1
 
-- [ ] 1.2.1 Key derivation module
-  - [ ] 1.2.1.1 Argon2id via `hash-wasm` INSIDE the worker (m=64MB, t=3, p=1 baseline;
+- [x] 1.2.1 Key derivation module
+  - [x] 1.2.1.1 Argon2id via `hash-wasm` INSIDE the worker (m=64MB, t=3, p=1 baseline;
         calibrate to ~500ms on mid hardware; parameters stored alongside ciphertext for future tuning)
-  - [ ] 1.2.1.2 HKDF (WebCrypto) with domain-separation labels:
+  - [x] 1.2.1.2 HKDF (WebCrypto) with domain-separation labels:
         `qnovaa/v1/vault-key`, `qnovaa/v1/scheme/0x00/account/{index}` — label format
         documented in code so HKDF-SHAKE256 swap in v2 is mechanical
-  - [ ] 1.2.1.3 Master-seed → per-scheme keypair derivation function keyed by descriptor scheme byte
-- [ ] 1.2.2 Encryption module
-  - [ ] 1.2.2.1 AES-256-GCM via WebCrypto; fresh 96-bit IV per encryption; IV+salt+params+ciphertext
+  - [x] 1.2.1.3 Master-seed → per-scheme keypair derivation function keyed by descriptor scheme byte
+- [x] 1.2.2 Encryption module
+  - [x] 1.2.2.1 AES-256-GCM via WebCrypto; fresh 96-bit IV per encryption; IV+salt+params+ciphertext
         packed into a versioned envelope (`VaultEnvelope v1`)
-  - [ ] 1.2.2.2 🔒 Envelope integrity: AAD binds envelope version + descriptor
-  - [ ] 1.2.2.3 Property tests: decrypt(encrypt(x)) === x; any flipped bit fails authentication
-- [ ] 1.2.3 Account descriptor (4 bytes)
-  - [ ] 1.2.3.1 `[version:1][scheme:1][params:1][flags:1]`; scheme `0x00` = ECDSA-secp256k1;
+  - [x] 1.2.2.2 🔒 Envelope integrity: AAD binds envelope version + descriptor
+  - [x] 1.2.2.3 Property tests: decrypt(encrypt(x)) === x; any flipped bit fails authentication
+- [x] 1.2.3 Account descriptor (4 bytes)
+  - [x] 1.2.3.1 `[version:1][scheme:1][params:1][flags:1]`; scheme `0x00` = ECDSA-secp256k1;
         flags bit0 = entitlement/premium; encode/decode + exhaustive unit tests
-  - [ ] 1.2.3.2 Descriptor stored per account in vault metadata AND returned with every address
-- [ ] 1.2.4 Signer interface (THE hybrid seam)
-  - [ ] 1.2.4.1 `interface Signer { scheme: SchemeId; getAddress(): Promise<string>;
+  - [x] 1.2.3.2 Descriptor stored per account in vault metadata AND returned with every address
+- [x] 1.2.4 Signer interface (THE hybrid seam)
+  - [x] 1.2.4.1 `interface Signer { scheme: SchemeId; getAddress(): Promise<string>;
         sign(request: SignRequest): Promise<SignatureBundle> }` where `SignatureBundle`
         is an ARRAY of `{scheme, bytes}` — length 1 for ECDSA today
-  - [ ] 1.2.4.2 `EcdsaSigner` implementation wrapping ethers v6 (SigningKey inside worker only)
-  - [ ] 1.2.4.3 Signer registry keyed by descriptor scheme byte (adding ML-DSA later = registry entry)
-- [ ] 1.2.5 Keyring
-  - [ ] 1.2.5.1 Generate: entropy (crypto.getRandomValues, 128/256-bit) → BIP-39 mnemonic
+  - [x] 1.2.4.2 `EcdsaSigner` implementation wrapping ethers v6 (SigningKey inside worker only)
+  - [x] 1.2.4.3 Signer registry keyed by descriptor scheme byte (adding ML-DSA later = registry entry)
+- [x] 1.2.5 Keyring
+  - [x] 1.2.5.1 Generate: entropy (crypto.getRandomValues, 128/256-bit) → BIP-39 mnemonic
         via ethers `Mnemonic` — 🔒 generated and held ONLY inside the worker
-  - [ ] 1.2.5.2 Import: mnemonic validation (checksum), normalization (NFKD), same worker-only rule
-  - [ ] 1.2.5.3 HD derivation m/44'/60'/0'/0/i via ethers `HDNodeWallet`
-  - [ ] 1.2.5.4 Vault persistence: encrypt keyring envelope → `chrome.storage.local` (adapter
+  - [x] 1.2.5.2 Import: mnemonic validation (checksum), normalization (NFKD), same worker-only rule
+  - [x] 1.2.5.3 HD derivation m/44'/60'/0'/0/i via ethers `HDNodeWallet`
+  - [x] 1.2.5.4 Vault persistence: encrypt keyring envelope → `chrome.storage.local` (adapter
         interface so web/mobile swap storage backends)
 - **DONE when:** full unit suite green incl. KAT-style fixed-vector tests for derivation
   (same mnemonic → same addresses as MetaMask/ethers reference), envelope property tests,

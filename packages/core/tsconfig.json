@@ -2,8 +2,10 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     /* 🔒 NO "dom" lib — core is platform-free (rules.md §2 Architecture).
-       Worker-entry files (none yet — task 1.1) get worker libs via a dedicated override. */
-    "lib": ["ES2022"],
+       "WebWorker" is included ONLY for the WebCrypto types (SubtleCrypto/Crypto) that the
+       crypto modules need; it runs in the worker + node. Worker/DOM globals it also exposes
+       (self, postMessage, window, document) are banned in core via ESLint no-restricted-globals. */
+    "lib": ["ES2022", "WebWorker"],
     "noEmit": false,
     "declaration": true,
     "emitDeclarationOnly": false,

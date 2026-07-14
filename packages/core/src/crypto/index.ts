@@ -1,0 +1,23 @@
+/**
+ * @qnovaa/core/crypto — WORKER-ONLY entry. 🔒 Importing this on the main thread
+ * (popup/background) is banned by ESLint (rules.md DONE 1.2: zero crypto on main
+ * thread). Everything here touches or derives key material.
+ */
+export { randomBytes } from './random';
+export { aesGcmEncrypt, aesGcmDecrypt, type AesGcmCiphertext } from './aes';
+export {
+  utf8ToBytes,
+  bytesToUtf8,
+  bytesToBase64,
+  base64ToBytes,
+  bytesToHex,
+  hexToBytes,
+} from './bytes';
+export { hkdf } from '../kdf/hkdf';
+export { deriveKek, ARGON2_DEFAULT, ARGON2_TEST, type Argon2Profile } from '../kdf/argon2';
+export { sealVault, openVault } from '../vault/envelope';
+export { createVault, openVaultKeyring } from '../vault/manager';
+export type { CreatedVault, OpenedVault } from '../vault/manager';
+export { Keyring, type DerivedAccount } from '../keyring/keyring';
+export { EcdsaSigner } from '../signers/ecdsa';
+export { signerRegistry, type SignerFactory } from '../signers/registry';

@@ -1,0 +1,58 @@
+/**
+ * Vault manager — orchestrates keyring + envelope for create/unlock (architecture.md §3.2).
+ * Worker-only. Returns the keyring (held in worker memory) plus the account's PUBLIC
+ * metadata and, on create, the encrypted envelope (safe to persist/cross the boundary).
+ */
+import { bytesToHex, bytesToUtf8, utf8ToBytes } from '../crypto/bytes';
+import { ARGON2_DEFAULT, type Argon2Profile } from '../kdf/argon2';
+import { Keyring, type DerivedAccount } from '../keyring/keyring';
+import { openVault, sealVault } from './envelope';
+import type { VaultEnvelopeV1 } from './protocol';
+
+/** The plaintext sealed inside the envelope. 🔒 Contains the mnemonic — worker-only. */
+interface VaultPayload {
+  readonly phrase: string;
+  readonly accounts: readonly { readonly index: number; readonly descriptor: string }[];
+}
+
+/** An unlocked vault: live keyring + the first account's public metadata. */
+export interface OpenedVault {
+  readonly keyring: Keyring;
+  readonly account: DerivedAccount;
+}
+
+/** A freshly created vault, plus its encrypted envelope to persist. */
+export interface CreatedVault extends OpenedVault {
+  readonly envelope: VaultEnvelopeV1;
+}
+
+/** Generates a new wallet, derives account 0, and seals it under `passphrase`. */
+export async function createVault(
+  passphrase: string,
+  profile: Argon2Profile = ARGON2_DEFAULT,
+): Promise<CreatedVault> {
+  const keyring = Keyring.generate();
+  const account = keyring.deriveAccount(0);
+  const descriptorHex = bytesToHex(account.descriptor);
+  const payload: VaultPayload = {
+    phrase: keyring.phrase,
+    accounts: [{ index: 0, descriptor: descriptorHex }],
+  };
+  const envelope = await sealVault(
+    utf8ToBytes(JSON.stringify(payload)),
+    passphrase,
+    [descriptorHex],
+    profile,
+  );
+  return { keyring, account, envelope };
+}
+
+/** Decrypts an envelope and rebuilds the keyring (wrong passphrase → throws). */
+export async function openVaultKeyring(
+  envelope: VaultEnvelopeV1,
+  passphrase: string,
+): Promise<OpenedVault> {
+  const payload = JSON.parse(bytesToUtf8(await openVault(envelope, passphrase))) as VaultPayload;
+  const keyring = Keyring.import(payload.phrase);
+  return { keyring, account: keyring.deriveAccount(0) };
+}

@@ -4,15 +4,26 @@
  */
 export type { Signer, SchemeId, SignatureBundle, AccountRef } from './signers/signer';
 export type { SignerFactory } from './signers/registry';
-export type { SchemeByte, AccountDescriptor } from './descriptor/descriptor';
 export type { KdfLabel, AccountLabel } from './kdf/labels';
 export type { ChainId, ChainConfig, ChainRpcUrls } from './chains/registry';
 export type { StorageAdapter } from './adapters/storage';
 export type { Scheduler } from './adapters/scheduler';
-export type { VaultEnvelopeV1 } from './vault/envelope';
-export type { Keyring } from './keyring/keyring';
 export type { RpcProvider, ChainRpcConfig } from './rpc/provider';
 export type { SignRequest, TxIntent } from './tx/types';
+
+// Descriptor codec (task 1.2) — pure byte ops, safe for any context.
+export {
+  SchemeByte,
+  DESCRIPTOR_LENGTH,
+  DESCRIPTOR_VERSION,
+  FLAG_ENTITLEMENT,
+  encodeDescriptor,
+  decodeDescriptor,
+} from './descriptor/descriptor';
+export type { AccountDescriptor } from './descriptor/descriptor';
+
+// VaultEnvelope TYPE only — the crypto runtime lives in @qnovaa/core/crypto (worker-only).
+export type { VaultEnvelopeV1, VaultWrap } from './vault/protocol';
 
 // Vault protocol (task 1.1) — runtime API + types.
 export {

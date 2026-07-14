@@ -7,6 +7,8 @@
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
   parseVaultMessage,
+  type StorageAdapter,
+  type VaultEnvelopeV1,
   type VaultRequest,
   type VaultResponse,
 } from '@qnovaa/core';
@@ -20,12 +22,23 @@ interface Pending {
 /** Called when the worker auto-locks after idle. */
 export type AutoLockListener = () => void;
 
+/** Public account info returned to the UI (never key material). */
+export interface AccountInfo {
+  readonly address: string;
+  readonly descriptor: string;
+}
+
+/** storage key for the encrypted vault envelope (ciphertext only). */
+const VAULT_STORAGE_KEY = 'qnovaa.vault.envelope.v1';
+/** Crypto ops (Argon2id) need more headroom than a plain round-trip. */
+const CRYPTO_TIMEOUT_MS = 30_000;
+
 export class VaultClient {
   private readonly worker: Worker;
   private readonly pending = new Map<string, Pending>();
   private readonly autoLockListeners = new Set<AutoLockListener>();
 
-  constructor() {
+  constructor(private readonly storage: StorageAdapter) {
     this.worker = new Worker(new URL('../../worker/crypto.worker.ts', import.meta.url), {
       type: 'module',
     });
@@ -78,6 +91,35 @@ export class VaultClient {
   /** Explicitly lock (zeroizes worker secrets). */
   async lock(): Promise<void> {
     this.expect(await this.send({ id: newId(), kind: 'LOCK' }), 'LOCKED');
+  }
+
+  /** True if an encrypted vault is already persisted. */
+  async hasVault(): Promise<boolean> {
+    return (await this.storage.get(VAULT_STORAGE_KEY)) !== null;
+  }
+
+  /** Creates a wallet in the worker and persists the returned ciphertext envelope. */
+  async generate(passphrase: string): Promise<AccountInfo> {
+    const res = this.expect(
+      await this.send({ id: newId(), kind: 'GENERATE', passphrase }, CRYPTO_TIMEOUT_MS),
+      'GENERATED',
+    );
+    await this.storage.set(VAULT_STORAGE_KEY, JSON.stringify(res.envelope));
+    return { address: res.address, descriptor: res.descriptor };
+  }
+
+  /** Loads the persisted envelope and unlocks it in the worker (wrong pass → throws). */
+  async unlock(passphrase: string): Promise<AccountInfo> {
+    const raw = await this.storage.get(VAULT_STORAGE_KEY);
+    if (raw === null) {
+      throw new Error('no vault to unlock');
+    }
+    const envelope = JSON.parse(raw) as VaultEnvelopeV1;
+    const res = this.expect(
+      await this.send({ id: newId(), kind: 'UNLOCK', passphrase, envelope }, CRYPTO_TIMEOUT_MS),
+      'UNLOCKED',
+    );
+    return { address: res.address, descriptor: res.descriptor };
   }
 
   /** Tear down the worker and reject any in-flight requests. */

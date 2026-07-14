@@ -21,6 +21,11 @@ test('popup renders "QNovaa — scaffold OK"', async () => {
     await expect(page.getByText('QNovaa — scaffold OK')).toBeVisible();
     // task 1.1: popup spawns the crypto worker and completes a typed PING/PONG
     await expect(page.getByTestId('roundtrip')).toHaveText('worker round-trip OK');
+
+    // task 1.2: create a real wallet end-to-end (generate → derive → seal → persist)
+    await page.getByTestId('passphrase').fill('e2e-pass-123');
+    await page.getByTestId('create').click();
+    await expect(page.getByTestId('address')).toHaveText(/^0x[0-9a-fA-F]{40}$/, { timeout: 15_000 });
   } finally {
     await context.close();
   }

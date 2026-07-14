@@ -33,12 +33,32 @@ export interface AccountDescriptor {
   readonly flags: number;
 }
 
-/** Encodes a descriptor to its 4-byte wire form. Implemented in task 1.2.3. */
-export function encodeDescriptor(_descriptor: AccountDescriptor): Uint8Array {
-  throw new Error('TODO task 1.2.3');
+/** Flag bit 0 — entitlement / premium tier (architecture.md §4.2). */
+export const FLAG_ENTITLEMENT = 0b0000_0001;
+
+/** Current descriptor format version. */
+export const DESCRIPTOR_VERSION = 0x01;
+
+function assertByte(name: string, value: number): void {
+  if (!Number.isInteger(value) || value < 0 || value > 0xff) {
+    throw new RangeError(`descriptor.${name} must be a byte (0–255), got ${value}`);
+  }
 }
 
-/** Decodes and validates a 4-byte descriptor. Implemented in task 1.2.3. */
-export function decodeDescriptor(_bytes: Uint8Array): AccountDescriptor {
-  throw new Error('TODO task 1.2.3');
+/** Encodes a descriptor to its 4-byte wire form. */
+export function encodeDescriptor(descriptor: AccountDescriptor): Uint8Array {
+  assertByte('version', descriptor.version);
+  assertByte('scheme', descriptor.scheme);
+  assertByte('params', descriptor.params);
+  assertByte('flags', descriptor.flags);
+  return new Uint8Array([descriptor.version, descriptor.scheme, descriptor.params, descriptor.flags]);
+}
+
+/** Decodes and validates a 4-byte descriptor. */
+export function decodeDescriptor(bytes: Uint8Array): AccountDescriptor {
+  if (bytes.length !== DESCRIPTOR_LENGTH) {
+    throw new RangeError(`descriptor must be ${DESCRIPTOR_LENGTH} bytes, got ${bytes.length}`);
+  }
+  const [version, scheme, params, flags] = bytes as unknown as [number, number, number, number];
+  return { version, scheme: scheme as SchemeByte, params, flags };
 }

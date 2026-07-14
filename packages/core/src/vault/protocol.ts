@@ -25,13 +25,45 @@ export const VaultErrorCode = {
 export type VaultErrorCode = (typeof VaultErrorCode)[keyof typeof VaultErrorCode];
 
 const id = z.string().min(1);
+const passphrase = z.string().min(1);
 
-/** Requests: popup → worker. INIT configures the auto-lock window. */
+/** One KEK-wrapped copy of the shared vault secret (base64 fields). */
+export const VaultWrapSchema = z.object({
+  kind: z.literal('pass'),
+  iv: z.string(),
+  wrappedKey: z.string(),
+});
+export type VaultWrap = z.infer<typeof VaultWrapSchema>;
+
+/**
+ * VaultEnvelope v1 — the at-rest ciphertext container (architecture.md §3.1). Defined
+ * here (as the zod schema) so it's the single source of truth for BOTH the crypto that
+ * produces it and the protocol frames that carry it. Binary fields are base64 strings.
+ */
+export const VaultEnvelopeSchema = z.object({
+  v: z.literal(1),
+  kdf: z.object({
+    alg: z.literal('argon2id'),
+    memorySize: z.number().int().positive(),
+    iterations: z.number().int().positive(),
+    parallelism: z.number().int().positive(),
+    salt: z.string(),
+  }),
+  wraps: z.array(VaultWrapSchema).min(1),
+  iv: z.string(),
+  aad: z.object({ v: z.literal(1), descriptorSet: z.array(z.string()) }),
+  ct: z.string(),
+});
+export type VaultEnvelopeV1 = z.infer<typeof VaultEnvelopeSchema>;
+
+/** Requests: popup → worker. Passphrases travel IN (secrets only ever go IN, never OUT). */
 export const VaultRequestSchema = z.discriminatedUnion('kind', [
   z.object({ id, kind: z.literal('INIT'), idleLockMs: z.number().int().positive().optional() }),
   z.object({ id, kind: z.literal('PING') }),
   z.object({ id, kind: z.literal('STATUS') }),
   z.object({ id, kind: z.literal('LOCK') }),
+  z.object({ id, kind: z.literal('GENERATE'), passphrase }),
+  z.object({ id, kind: z.literal('UNLOCK'), passphrase, envelope: VaultEnvelopeSchema }),
 ]);
 export type VaultRequest = z.infer<typeof VaultRequestSchema>;
 
@@ -41,6 +73,16 @@ export const VaultResponseSchema = z.discriminatedUnion('kind', [
   z.object({ id, kind: z.literal('PONG') }),
   z.object({ id, kind: z.literal('STATUS'), locked: z.boolean(), idleLockMs: z.number().int().positive() }),
   z.object({ id, kind: z.literal('LOCKED') }),
+  // 🔒 GENERATED/UNLOCKED carry ONLY public data: checksummed address, descriptor hex,
+  // and (on create) the ciphertext envelope. NEVER a mnemonic/seed/private key.
+  z.object({
+    id,
+    kind: z.literal('GENERATED'),
+    address: z.string(),
+    descriptor: z.string(),
+    envelope: VaultEnvelopeSchema,
+  }),
+  z.object({ id, kind: z.literal('UNLOCKED'), address: z.string(), descriptor: z.string() }),
   z.object({
     id,
     kind: z.literal('ERROR'),
