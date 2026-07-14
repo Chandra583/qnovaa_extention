@@ -6,9 +6,24 @@ export type { Signer, SchemeId, SignatureBundle, AccountRef } from './signers/si
 export type { SignerFactory } from './signers/registry';
 export type { KdfLabel, AccountLabel } from './kdf/labels';
 export type { ChainId, ChainConfig, ChainRpcUrls } from './chains/registry';
+export { createChainRegistry } from './chains/registry';
 export type { StorageAdapter } from './adapters/storage';
 export type { Scheduler } from './adapters/scheduler';
-export type { RpcProvider, ChainRpcConfig } from './rpc/provider';
+
+// RPC (task 1.5.1). 🔒 Main-thread only, NEVER the crypto worker (ADR-014) — the worker has no
+// network access, which is why a compromised worker has nowhere to send key material.
+// Every value here is public: balances, gas, nonces, receipts, already-signed broadcast payloads.
+export type {
+  RpcProvider,
+  ChainRpcConfig,
+  CallRequest,
+  FeeData,
+  TxReceipt,
+  BlockTag,
+} from './rpc/provider';
+export { FailoverRpcProvider, type FailoverOptions } from './rpc/failover';
+export { RpcUnavailableError, RpcCallError, RpcRevertError } from './rpc/errors';
+export { decodeRevertReason, type FetchLike } from './rpc/transport';
 export type { SignRequest, TxIntent } from './tx/types';
 
 // Byte codecs — PURE ENCODING (TextEncoder/btoa), zero crypto dependencies. Safe on the main

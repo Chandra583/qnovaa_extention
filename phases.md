@@ -170,10 +170,10 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
 ## Step 1.5 — Send/receive BNB + BEP-20 on BSC
 **Blocked by:** 1.4
 
-- [ ] 1.5.1 RPC layer (decision D) in `packages/core/src/rpc/`
-  - [ ] 1.5.1.1 `RpcProvider` interface + failover list (official BSC, publicnode, llamarpc);
+- [x] 1.5.1 RPC layer (decision D) in `packages/core/src/rpc/`
+  - [x] 1.5.1.1 `RpcProvider` interface + failover list (official BSC, publicnode, llamarpc);
         health-check + rotate on error/timeout; per-chain config
-  - [ ] 1.5.1.2 🔒 No user-identifying data in RPC requests beyond what JSON-RPC requires
+  - [x] 1.5.1.2 🔒 No user-identifying data in RPC requests beyond what JSON-RPC requires
 - [ ] 1.5.2 Receive screen: address display + QR (`qrcode`), descriptor-aware (shows scheme
       badge — future-proofs UI for PQ accounts); gated on `backupVerified`
 - [ ] 1.5.3 Send flow — native BNB

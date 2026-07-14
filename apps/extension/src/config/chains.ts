@@ -1,0 +1,48 @@
+/**
+ * Chain registry + provider factory for the extension shell (task 1.5.1).
+ * Wires `createChainRegistry` (core) to the RPC config. 🔒 Providers are built here and injected
+ * — components never construct one, and never see a URL.
+ *
+ * 🔒 Main-thread only (ADR-014). The crypto worker has no network access and must never get any:
+ * a vault with nowhere to send data cannot exfiltrate keys.
+ */
+import {
+  FailoverRpcProvider,
+  createChainRegistry,
+  type ChainConfig,
+  type ChainId,
+  type RpcProvider,
+} from '@qnovaa/core';
+import { rpcUrls } from './rpc';
+
+/** The registry, built once from env config. */
+export const chains: ReadonlyMap<ChainId, ChainConfig> = createChainRegistry(rpcUrls());
+
+/** Default chain. 🔒 rules.md §1: TESTNET by default — mainnet is an explicit user opt-in. */
+export const DEFAULT_CHAIN_ID: ChainId = 97;
+
+const providers = new Map<ChainId, RpcProvider>();
+
+/** Returns the (memoised) failover provider for a chain. */
+export function providerFor(chainId: ChainId): RpcProvider {
+  const existing = providers.get(chainId);
+  if (existing) {
+    return existing;
+  }
+  const config = chains.get(chainId);
+  if (!config) {
+    throw new Error(`unknown chain ${String(chainId)}`);
+  }
+  const provider = new FailoverRpcProvider(chainId, config.rpcUrls);
+  providers.set(chainId, provider);
+  return provider;
+}
+
+/** Chain metadata for the UI (name, symbol, explorer, sign-capability badge). */
+export function chainConfig(chainId: ChainId): ChainConfig {
+  const config = chains.get(chainId);
+  if (!config) {
+    throw new Error(`unknown chain ${String(chainId)}`);
+  }
+  return config;
+}

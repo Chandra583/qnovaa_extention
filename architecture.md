@@ -340,6 +340,26 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   LOSING an authenticator leaves the wrap set intact (the `prf` wrap is merely unusable), so the
   passphrase still opens the vault, exactly as decision A requires. Removing a passkey in a future
   task requires resealing `ct` (cheap: the payload is in hand while unlocked).
+- **ADR-014 (2026-07, accepted):** RPC lives on the MAIN THREAD. The crypto worker has no
+  network access and must never gain any.
+  Why: the worker today cannot reach the network at all, and that is a real (if initially
+  accidental) security property — **a compromised worker cannot exfiltrate key material, because
+  it has nowhere to send it.** Every value the RPC layer moves is public: balances, gas prices,
+  nonces, receipts, and already-signed broadcast payloads. Putting a JSON-RPC client inside the
+  vault would trade that property away for nothing.
+  Consequence: `packages/core/src/rpc/` is imported by the popup, never by `worker/`. Enforced by
+  a bundle assertion (`e2e/boundary.spec.ts`): the worker artefact must contain no `eth_*` client,
+  and the popup artefact must contain no secp256k1 constants, no BIP-39 wordlist, and no WASM.
+  🔒 Do not "tidy" RPC into the worker.
+- **ADR-015 (2026-07, accepted):** The RPC transport is hand-written over `fetch`, not wrapped
+  around a library provider.
+  Why: phases.md 1.5.1.2 requires that no user-identifying data leaves the wallet, and that is
+  only auditable if the exact bytes on the wire are visible in one small file. We send exactly one
+  header (`content-type: application/json`), `credentials: 'omit'`, and a bare JSON-RPC 2.0 body —
+  no API key, no client id, no wallet version, no telemetry. A public endpoint is an untrusted
+  observer: it already learns our IP and the addresses we ask about; it must learn nothing more.
+  A negative test asserts the header set exactly. Consequence: we own ~150 lines of transport, and
+  paid/private RPC stays a config swap rather than a code change (decision D).
 - **ADR-012 (2026-07, accepted, FOUNDER-APPROVED):** `MNEMONIC { words }` is the ONE response
   in the protocol permitted to carry a secret. 🔒 This is a deliberate, audited downgrade of the
   "responses are structurally incapable of carrying secrets" invariant — not an oversight.
