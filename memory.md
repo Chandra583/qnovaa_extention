@@ -6,6 +6,22 @@
 > NOTE: this file was created during task 1.0 — the step-1.0 prompt referenced it but it
 > did not yet exist. Structure below is minimal; extend as needed (append-only in §5).
 
+## 0. ▶ START HERE (next session handoff)
+
+**Project:** QNovaa — post-quantum-ready, self-custody crypto wallet (MV3 extension). Product = QNovaa, token = QNC.
+**Repo:** this dir is the git root (pnpm workspace: `packages/core` + `apps/extension`).
+
+**Done & committed:** 1.0 scaffold (`4890194`) · 1.1 typed vault protocol + worker lifecycle (`75f7c63`) · 1.2 crypto core: keyring, AES-256-GCM envelope, EcdsaSigner (`fc33e02`). Working tree clean.
+
+**▶ NEXT: Step 1.3 — WebAuthn passkey auth (decision A: hybrid PRF).** See `phases.md` §1.3 — build the FIRST unchecked task only. It replaces the 1.1 `session.markActive` unlock STAND-IN (`core/vault/session.ts`) and adds the PRF-derived KEK wrap alongside the existing passphrase wrap in the envelope (`core/vault/envelope.ts` — `wraps[]`, second `kind:'prf'`). WebAuthn/PRF is a popup-side (DOM) API → the popup gets the PRF output and passes it to the worker; keys stay worker-only.
+
+**How to work (rules.md workflow):** read `CLAUDE.md` (auto-loaded) + `rules.md` (🔒 canonical) + `phases.md` before coding. One phases.md task per commit, message tagged `[1.3.x]`; when DONE, check the box in `phases.md` AND update this file (§1 + §5) in the SAME commit. Ask before adding any dependency.
+
+**Run/verify (from repo root):**
+- `pnpm install` (only if node_modules missing) · `pnpm build` · `pnpm typecheck` · `pnpm lint` (zero-warnings) · `pnpm test` (44 passing) · `pnpm e2e` (Playwright, loads the built extension)
+- Manual: load `apps/extension/dist` at `chrome://extensions` (Developer mode → Load unpacked). Demo: passphrase → Create wallet → address appears; Lock; reload; Unlock.
+- 🔒 Crypto is worker-only behind `@qnovaa/core/crypto` (ESLint-enforced). Popup imports `@qnovaa/core` only.
+
 ## 1. Current state
 
 - **Current step:** 1.3
