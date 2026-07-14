@@ -29,7 +29,7 @@ test('create → forced backup quiz → receive unlocks', async () => {
     const address = await createWallet(page);
     expect(address).toMatch(/^0x[0-9a-fA-F]{40}$/);
     // 🔒 FR-1.2: receive is gated on backup verification, and only the quiz opens it.
-    await expect(page.getByTestId('receive-state')).toHaveText('receive: unlocked (backup verified)');
+    await expect(page.getByTestId('receive-state')).toHaveText('Backed up');
 
     const dump = await storageDump(page);
     expect(dump[META_KEY]).toBe(JSON.stringify({ backupVerified: true }));
@@ -112,7 +112,7 @@ test('import of the known test mnemonic yields the reference address 0', async (
 
     await expect(page.getByTestId('address')).toHaveText(TEST_ADDRESS_0, { timeout: 20_000 });
     // Import implies backup — the user already holds the phrase.
-    await expect(page.getByTestId('receive-state')).toHaveText('receive: unlocked (backup verified)');
+    await expect(page.getByTestId('receive-state')).toHaveText('Backed up');
   } finally {
     await context.close();
   }

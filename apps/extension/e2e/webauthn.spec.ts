@@ -47,7 +47,7 @@ test('PRF-capable: the passkey alone unlocks the vault — no passphrase typed',
 
     // Reopen: the vault MUST be locked (the 1.1 free-unlock stand-in is gone).
     await page.reload();
-    await expect(page.getByTestId('lockstate')).toHaveText('vault: locked');
+    await expect(page.getByTestId('lockstate')).toHaveText('Locked');
 
     await page.getByTestId('unlock-passkey').click();
     await expect(page.getByTestId('address')).toHaveText(address, { timeout: 20_000 });
@@ -69,7 +69,7 @@ test('PRF-absent: no prf wrap is written, and the passphrase unlocks the same va
     expect((await wraps(page)).map((x) => x.kind)).toEqual(['pass']);
 
     await page.reload();
-    await expect(page.getByTestId('lockstate')).toHaveText('vault: locked');
+    await expect(page.getByTestId('lockstate')).toHaveText('Locked');
     await expect(page.getByTestId('unlock-passkey')).toHaveCount(0);
 
     await page.getByTestId('passphrase').fill('e2e-pass-123');
@@ -93,9 +93,11 @@ test('user-cancels the passkey prompt → error, vault stays LOCKED, passphrase 
     // Simulate dismissing Touch ID: user verification stops succeeding.
     await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: false });
     await page.getByTestId('unlock-passkey').click();
-    await expect(page.getByTestId('notice')).toContainText('passkey');
+    // Case-insensitive: the assertion is about the user being TOLD the passkey failed, not about
+    // the exact sentence casing — pinning the casing makes this a copy test, not a security one.
+    await expect(page.getByTestId('notice')).toContainText(/passkey/i);
     // 🔒 A failed passkey must NOT unlock anything.
-    await expect(page.getByTestId('lockstate')).toHaveText('vault: locked');
+    await expect(page.getByTestId('lockstate')).toHaveText('Locked');
 
     await page.getByTestId('passphrase').fill('e2e-pass-123');
     await page.getByTestId('unlock-passphrase').click();

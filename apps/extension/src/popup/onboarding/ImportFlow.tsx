@@ -6,15 +6,14 @@
  * inherent to importing and cannot be designed away. What we can control, and do:
  *   - it lives in ONE transient component state, wiped on submit/cancel;
  *   - it never enters the zustand store, storage, or any log;
- *   - validation and the checksum happen IN THE WORKER (the BIP-39 wordlist never ships to
- *     the popup — that would put crypto machinery on the main thread, breaking the 1.2 boundary);
- *   - backupVerified is implied: the user already holds the phrase, so there is nothing to
- *     make them write down.
+ *   - validation and the checksum happen IN THE WORKER (the BIP-39 wordlist never ships to the
+ *     popup — that would put crypto machinery on the main thread, breaking the 1.2 boundary);
+ *   - backupVerified is implied: the user already holds the phrase.
  */
 import { useCallback, useMemo, useState, type ReactElement } from 'react';
 import type { PrfEnrollment } from '@qnovaa/core';
 import type { VaultClient } from '../vault/client';
-import { Notice, S, Screen } from '../ui';
+import { Button, Field, Notice, Screen } from '../ui';
 
 interface Props {
   readonly client: VaultClient;
@@ -58,9 +57,11 @@ export function ImportFlow({ client, enrolPasskey, onDone, onCancel }: Props): R
     [check],
   );
 
+  const invalid = badWords.length > 0 || (complete && check?.checksumOk === false);
+
   const onImport = useCallback(async (): Promise<void> => {
     if (passphrase.length < 8) {
-      setNotice('use at least 8 characters for the passphrase');
+      setNotice('Use at least 8 characters for the passphrase.');
       return;
     }
     setBusy(true);
@@ -78,7 +79,7 @@ export function ImportFlow({ client, enrolPasskey, onDone, onCancel }: Props): R
       onDone(address);
     } catch {
       // 🔒 the worker rejects a bad checksum; never echo the phrase back
-      setNotice('that recovery phrase is not valid');
+      setNotice('That recovery phrase is not valid.');
     } finally {
       setBusy(false);
     }
@@ -91,60 +92,75 @@ export function ImportFlow({ client, enrolPasskey, onDone, onCancel }: Props): R
   }, [onCancel]);
 
   return (
-    <Screen title="Import a wallet" subtitle="Enter your 12- or 24-word recovery phrase.">
-      <textarea
-        data-testid="phrase"
-        rows={4}
-        autoComplete="off"
-        spellCheck={false}
-        placeholder="word1 word2 word3 …"
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => void onCheck()}
-        style={{ ...S.input, ...S.mono, resize: 'vertical' }}
-      />
-      <p data-testid="wordcount" style={S.note}>
-        {words.length} word{words.length === 1 ? '' : 's'}
-        {complete ? '' : ' — needs 12 or 24'}
-      </p>
+    <Screen
+      title="Import a wallet"
+      subtitle="Enter your 12- or 24-word recovery phrase."
+      footer={
+        <Button variant="ghost" onClick={abandon}>
+          Back
+        </Button>
+      }
+    >
+      <div className="stack">
+        <div className="field">
+          <label className="label" htmlFor="phrase">
+            Recovery phrase
+          </label>
+          <textarea
+            id="phrase"
+            data-testid="phrase"
+            rows={4}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="word1 word2 word3 …"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={() => void onCheck()}
+            className={`input input--mono${invalid ? ' input--invalid' : ''}`}
+          />
+        </div>
 
-      {badWords.length > 0 && (
-        <p data-testid="bad-words" style={{ ...S.note, ...S.danger }}>
-          not in the BIP-39 wordlist: word {badWords.join(', ')}
-        </p>
-      )}
-      {check?.checksumOk === false && badWords.length === 0 && complete && (
-        <p data-testid="bad-checksum" style={{ ...S.note, ...S.danger }}>
-          checksum failed — a word is wrong or out of order
-        </p>
-      )}
-      {check?.checksumOk === true && (
-        <p data-testid="phrase-ok" style={{ ...S.note, color: '#0a7' }}>
-          phrase looks valid
-        </p>
-      )}
+        <div className="stack-sm">
+          <p data-testid="wordcount" className="faint">
+            {words.length} word{words.length === 1 ? '' : 's'}
+            {complete ? '' : ' — needs 12 or 24'}
+          </p>
+          {badWords.length > 0 && (
+            <p data-testid="bad-words" className="notice notice--danger">
+              Not in the BIP-39 wordlist: word {badWords.join(', ')}
+            </p>
+          )}
+          {check?.checksumOk === false && badWords.length === 0 && complete && (
+            <p data-testid="bad-checksum" className="notice notice--danger">
+              Checksum failed — a word is wrong or out of order.
+            </p>
+          )}
+          {check?.checksumOk === true && (
+            <p data-testid="phrase-ok" className="notice notice--ok">
+              Phrase looks valid.
+            </p>
+          )}
+        </div>
 
-      <input
-        data-testid="passphrase"
-        type="password"
-        placeholder="new passphrase (min 8 characters)"
-        value={passphrase}
-        onChange={(e) => setPassphrase(e.target.value)}
-        style={{ ...S.input, marginTop: 8 }}
-      />
-      <button
-        data-testid="import"
-        type="button"
-        disabled={busy || !complete || !passphrase}
-        onClick={() => void onImport()}
-        style={S.primary}
-      >
-        {busy ? 'importing…' : 'Import wallet'}
-      </button>
-      <Notice text={notice} />
-      <button type="button" onClick={abandon} style={{ ...S.btn, marginTop: 8 }}>
-        Back
-      </button>
+        <Field
+          data-testid="passphrase"
+          id="passphrase"
+          label="New passphrase"
+          type="password"
+          placeholder="At least 8 characters"
+          autoComplete="new-password"
+          value={passphrase}
+          onChange={(e) => setPassphrase(e.target.value)}
+        />
+        <Button
+          data-testid="import"
+          disabled={busy || !complete || !passphrase}
+          onClick={() => void onImport()}
+        >
+          {busy ? 'Importing…' : 'Import wallet'}
+        </Button>
+        <Notice text={notice} tone="danger" />
+      </div>
     </Screen>
   );
 }

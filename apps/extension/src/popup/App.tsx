@@ -24,7 +24,7 @@ import { CreateFlow } from './onboarding/CreateFlow';
 import { ImportFlow } from './onboarding/ImportFlow';
 import { UnlockScreen } from './wallet/UnlockScreen';
 import { WalletScreen } from './wallet/WalletScreen';
-import { S, Screen } from './ui';
+import { Button, Notice, Screen } from './ui';
 
 type Route = 'loading' | 'welcome' | 'create' | 'import' | 'locked' | 'wallet';
 
@@ -139,9 +139,9 @@ export function App(): ReactElement {
   const client = clientRef.current;
   if (route === 'loading' || !client) {
     return (
-      <Screen title="QNovaa">
-        <p data-testid="roundtrip" style={S.note}>
-          starting the vault…
+      <Screen>
+        <p data-testid="roundtrip" className="faint">
+          Starting the vault…
         </p>
       </Screen>
     );
@@ -194,35 +194,31 @@ export function App(): ReactElement {
   }
 
   return (
-    <Screen title="QNovaa" subtitle={`v${version} — self-custody, post-quantum ready`}>
-      <p data-testid="roundtrip" style={S.note}>
-        {workerRoundtrip === 'ok'
-          ? 'worker round-trip OK'
-          : workerRoundtrip === 'fail'
-            ? 'worker round-trip FAILED'
-            : 'contacting worker…'}
-      </p>
-      <button
-        data-testid="goto-create"
-        type="button"
-        onClick={() => setRoute('create')}
-        style={{ ...S.primary, marginBottom: 8 }}
-      >
-        Create a new wallet
-      </button>
-      <button
-        data-testid="goto-import"
-        type="button"
-        onClick={() => setRoute('import')}
-        style={S.primary}
-      >
-        Import an existing wallet
-      </button>
-      {notice !== null && (
-        <p data-testid="notice" style={{ ...S.note, marginTop: 8 }}>
-          {notice}
+    <Screen
+      meta={`v${version}`}
+      title="A wallet built to outlive RSA"
+      subtitle="Self-custody, passkey-first, and ready for post-quantum signatures."
+      footer={
+        // Diagnostics belong in the footer, not the headline. It was a headline because this
+        // screen used to be a test rig; it is a product now.
+        <p data-testid="roundtrip" className="faint">
+          {workerRoundtrip === 'ok'
+            ? 'worker round-trip OK'
+            : workerRoundtrip === 'fail'
+              ? 'worker round-trip FAILED'
+              : 'contacting worker…'}
         </p>
-      )}
+      }
+    >
+      <div className="stack">
+        <Button data-testid="goto-create" onClick={() => setRoute('create')}>
+          Create a new wallet
+        </Button>
+        <Button data-testid="goto-import" variant="secondary" onClick={() => setRoute('import')}>
+          Import an existing wallet
+        </Button>
+        <Notice text={notice} />
+      </div>
     </Screen>
   );
 }
