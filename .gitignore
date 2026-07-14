@@ -17,3 +17,12 @@ coverage/
 test-results/
 playwright-report/
 .pw-chromium-profile/
+
+# graphify knowledge graph — DERIVED from source, rebuild with `graphify update .`
+graphify-out/
+
+# graphify's Claude hooks embed an ABSOLUTE path to the local binary
+# (/Users/<you>/.local/bin/graphify) — machine-specific, and it leaks a username.
+# Each dev runs `graphify claude install` themselves to regenerate it.
+.claude/settings.json
+.claude/settings.local.json
