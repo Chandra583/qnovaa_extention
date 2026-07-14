@@ -1,3 +1,12 @@
+---
+title: PRD
+type: product
+status: living
+phase: "1.5"
+updated: 2026-07-14
+tags: [qnovaa, prd, requirements]
+---
+
 # QNovaa — Product Requirements Document (PRD)
 
 **Version:** 1.0 · **Date:** July 2026 · **Owner:** Founder (Jarvis) · **Status:** Approved for build
@@ -90,7 +99,7 @@ first-class, QR receive, checksummed-address enforcement, activity export (post-
 ### 3.3 Tertiary — "the diligence engineer" (investor/institutional evaluator)
 Reads the repo before the deck. Checks: is the signer really abstracted, is the descriptor
 real, do they overclaim FIPS status. **Design consequences:** honest standards labeling
-everywhere; SECURITY.md public; the testnet hybrid demo runnable from a build flag.
+everywhere; [[SECURITY]] public; the testnet hybrid demo runnable from a build flag.
 
 ### 3.4 Explicit non-user (MVP)
 DeFi power-users needing dApp connections (no provider injection yet) and users on
@@ -100,12 +109,12 @@ Firefox/Safari (Chrome-only MVP).
 
 ## 4. Product requirements — Phase 1 (Chrome extension MVP)
 
-Requirement IDs map to phases.md steps. Priority: P0 = MVP-blocking, P1 = should-ship, P2 = nice.
+Requirement IDs map to [[phases]] steps. Priority: P0 = MVP-blocking, P1 = should-ship, P2 = nice.
 
 ### FR-1 Onboarding & wallet lifecycle (phases 1.3–1.4) — P0
 - FR-1.1 Create wallet: passkey registration → mnemonic generated in worker → shown once
 - FR-1.2 Mandatory backup verification: 3 random word positions re-entered; **receive
-  functionality hard-locked until passed**; no skip path (deliberate; see rules.md)
+  functionality hard-locked until passed**; no skip path (deliberate; see [[rules]])
 - FR-1.3 Import wallet: 12/24 words, per-word BIP-39 validation, checksum verified in worker
 - FR-1.4 Unlock: passkey tap per popup open (PRF passwordless where supported; passphrase
   fallback always configured as recovery)
@@ -164,7 +173,7 @@ Requirement IDs map to phases.md steps. Priority: P0 = MVP-blocking, P1 = should
 
 ---
 
-## 5. Phase 2 requirements summary (web app) — detail lives in phases.md §2
+## 5. Phase 2 requirements summary (web app) — detail lives in [[phases]] §2
 - Same core, zero chrome.* leakage (portability audit gate)
 - WebAuthn on app.qnovaa.com RP; IndexedDB envelope storage; same envelope format
   (cross-product compatibility contract — versioned, never forked)
@@ -173,7 +182,7 @@ Requirement IDs map to phases.md steps. Priority: P0 = MVP-blocking, P1 = should
   same preview/simulation path; origin displayed; sessions revocable
 - Strict headers: CSP, COOP/COEP, HSTS; no third-party scripts on vault routes
 
-## 6. Phase 3 requirements summary (mobile) — detail lives in phases.md §3
+## 6. Phase 3 requirements summary (mobile) — detail lives in [[phases]] §3
 - React Native (Expo dev-client), same TS core
 - Vault key wrapped by Secure Enclave / Android Keystore (StrongBox where present),
   biometric-gated, invalidate-on-biometric-change
@@ -224,8 +233,8 @@ native L1, only after FIPS 206 finalizes.
 | MV3 service-worker lifecycle breaks session/pending-tx UX | Medium | Popup-owned worker design (accepted); pending ledger in background SW + alarms |
 | WebAuthn PRF not supported on user's authenticator | Medium | Hybrid fallback path is a P0 requirement, not an edge case |
 | Public RPC rate-limits during beta | Low | Failover list + config-swappable paid key (decision D) |
-| Solo-founder bus factor / burnout | High | Ruthless MVP scope; phases.md prevents scope creep; demo track time-boxed |
-| Overclaiming PQ status damages credibility | High | rules.md forbids it; FIPS-206-draft labeling enforced in all docs |
+| Solo-founder bus factor / burnout | High | Ruthless MVP scope; [[phases]] prevents scope creep; demo track time-boxed |
+| Overclaiming PQ status damages credibility | High | [[rules]] forbids it; FIPS-206-draft labeling enforced in all docs |
 | Audit cost delays crypto Phase 1 | Medium | Beta/TGE do not depend on it; hybrid demo satisfies investor proof on testnet |
 
 ## 11. Open questions (tracked, non-blocking)

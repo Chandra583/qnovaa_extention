@@ -6,7 +6,14 @@ coverage/
 !.env.example
 *.log
 .DS_Store
-.obsidian/
+
+# The Obsidian vault lives IN the repo (the docs ARE the product's memory), so its config is
+# VERSIONED — that is the whole point: one copy, travelling with the code, unable to drift.
+# Ignore only the files that churn on every click.
+.obsidian/workspace.json
+.obsidian/workspace-mobile.json
+.obsidian/cache/
+
 test-results/
 playwright-report/
 .pw-chromium-profile/

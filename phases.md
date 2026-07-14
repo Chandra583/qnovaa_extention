@@ -1,3 +1,12 @@
+---
+title: Phases
+type: build-order
+status: living
+phase: "1.5"
+updated: 2026-07-14
+tags: [qnovaa, phases, roadmap]
+---
+
 # QNovaa — Build Phases (Master Plan)
 
 > **How to use this file:** Work strictly top-to-bottom inside the current phase.
@@ -234,7 +243,7 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
       document every crypto-adjacent dep + why (audit-scope prep)
 - [ ] 1.7.4 Threat-model doc `SECURITY.md`: contexts, trust boundaries, what compromise of
       each context yields, known accepted risks (e.g., compromised-renderer limits)
-- **DONE when:** all suites green in CI; SECURITY.md reviewed; a manual "red-team hour"
+- **DONE when:** all suites green in CI; [[SECURITY]] reviewed; a manual "red-team hour"
   (try to get a secret out via UI/devtools/storage) finds nothing.
 
 ## Step 1.8 — Closed beta distribution (decision G)
@@ -288,7 +297,7 @@ Crypto phase may be 0 or 1 depending on audit timing — the core decides, not t
 - [ ] 2.1.2 Crypto worker: same worker code, bundled as module worker; 🔒 same isolation rules
 - [ ] 2.1.3 Security headers (host-level): strict CSP incl. `wasm-unsafe-eval` only,
       COOP/COEP, HSTS, no third-party scripts on wallet routes
-- [ ] 2.1.4 🔒 Web-specific threat note in SECURITY.md: XSS blast radius is bigger than in
+- [ ] 2.1.4 🔒 Web-specific threat note in [[SECURITY]]: XSS blast radius is bigger than in
       an extension popup — CSP + zero inline scripts + framework escaping mandatory;
       no analytics scripts on any route that can hold an unlocked vault
 - **DONE when:** placeholder app deploys (static hosting + headers verified via securityheaders.com scan).

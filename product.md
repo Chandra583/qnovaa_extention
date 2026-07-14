@@ -1,3 +1,12 @@
+---
+title: Product Context
+type: product
+status: canonical
+phase: "1.5"
+updated: 2026-07-14
+tags: [qnovaa, product, strategy, market]
+---
+
 # QNovaa — Complete Product Context (product.md)
 
 **Version:** 1.0 · **Date:** July 2026 · **Status:** Canonical product knowledge base
@@ -7,8 +16,8 @@ WHO it serves, WHY it exists, and WHERE it is going — before touching code.
 · `architecture.md` (technical how) · `memory.md` (current state)
 
 > Read this file when you need product context, user context, or future-feature context.
-> Build order still comes ONLY from phases.md. Nothing in this file authorizes building
-> a future feature early. Where this file and rules.md conflict, rules.md wins.
+> Build order still comes ONLY from [[phases]]. Nothing in this file authorizes building
+> a future feature early. Where this file and [[rules]] conflict, [[rules]] wins.
 
 ---
 
@@ -110,7 +119,7 @@ Earlier names (QWallet, NovaWallet) are dead — never use them.
   certain transfers and clean history. → Shapes: BEP-20 first-class, QR receive,
   checksummed addresses, (later) history export & INR/AED display.
 - **"The diligence engineer" — evaluator at a fund/custodian.** Reads the repo before the
-  deck. → Shapes: public SECURITY.md, honest FIPS labeling, runnable testnet PQ demo,
+  deck. → Shapes: public [[SECURITY]], honest FIPS labeling, runnable testnet PQ demo,
   ADR discipline.
 
 ### 4.3 Institutional adoption ladder (Week-4 research ordering)
@@ -128,7 +137,7 @@ guardian network, not as custody).
 
 ## 5. The full product vision — every layer, current to future
 
-> Build order authority remains phases.md. This section is the COMPLETE map so any session
+> Build order authority remains [[phases]]. This section is the COMPLETE map so any session
 > understands where each piece belongs. Tags: [MVP] shipping now · [v1.1] fast-follow ·
 > [v2] post-audit crypto era · [LT] long-term.
 
@@ -281,4 +290,4 @@ UX for PQ (passkeys, previews), (3) the India/UAE corridor wedge nobody security
 5. **The user's fear is seed loss.** Every release must make self-custody feel safer than
    the alternative, or the quantum story never gets heard.
 6. **Stateless forever.** No signature counters, no OTS indexes, no exceptions.
-7. **phases.md is the only build order.** Vision here, sequence there, guardrails in rules.md.
+7. **[[phases]] is the only build order.** Vision here, sequence there, guardrails in [[rules]].

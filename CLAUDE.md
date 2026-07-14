@@ -1,6 +1,15 @@
-# CLAUDE.md — QNovaa (auto-loaded every session)
+---
+title: CLAUDE (session guardrails)
+type: guardrails
+status: mirror
+phase: "1.5"
+updated: 2026-07-14
+tags: [qnovaa, rules, claude]
+---
 
-Also read: phases.md (current task), memory.md (state)
+# `CLAUDE.md` — QNovaa (auto-loaded every session)
+
+Also read: [[phases]] (current task), [[memory]] (state)
 
 > This file is the session-loaded copy of the project's AI coding guardrails.
 > It mirrors `rules.md`. **`rules.md` is canonical** — if the two ever diverge,
@@ -50,8 +59,8 @@ Restate (≤1 paragraph) which task you're building and its 🔒 constraints fir
    (an ARRAY). Never call ethers signing directly from app code. Never return a single bare signature.
 4. **Stateless signing only, forever.** Any design involving a signature counter, OTS index,
    or "must never sign twice with the same state" is FORBIDDEN (XMSS-class ban).
-5. **Follow phases.md order.** Build the first unchecked task only. Do not pull future work
-   forward. Do not build features not in phases.md without an explicit new instruction.
+5. **Follow [[phases]] order.** Build the first unchecked task only. Do not pull future work
+   forward. Do not build features not in [[phases]] without an explicit new instruction.
 
 ---
 
@@ -81,7 +90,7 @@ Restate (≤1 paragraph) which task you're building and its 🔒 constraints fir
 - ❌ Floating point in ANY value/amount/key math. `bigint` only for on-chain values.
 - ❌ Weakening Argon2 parameters to "make tests faster". Use the test-profile constant instead.
 - ❌ Adding a new cryptographic dependency without a written justification block in
-  SECURITY.md (name, version pin, why needed, audit status).
+  [[SECURITY]] (name, version pin, why needed, audit status).
 
 ### Chain / transactions
 - ❌ Signing for a chainId outside the allowlist (BSC mainnet 56, BSC testnet 97 in MVP).
@@ -95,7 +104,7 @@ Restate (≤1 paragraph) which task you're building and its 🔒 constraints fir
 
 ### Extension / platform
 - ❌ Adding manifest permissions beyond `storage` in MVP (no `tabs`, `scripting`,
-  `<all_urls>`, `activeTab`). New permissions require a phases.md change first.
+  `<all_urls>`, `activeTab`). New permissions require a [[phases]] change first.
 - ❌ Relaxing CSP beyond `script-src 'self' 'wasm-unsafe-eval'; object-src 'none'`.
   Never add `unsafe-inline`, `unsafe-eval`, or remote script origins.
 - ❌ `dangerouslySetInnerHTML`, `eval`, `new Function`, dynamic `import()` of remote URLs.
@@ -153,8 +162,8 @@ Restate (≤1 paragraph) which task you're building and its 🔒 constraints fir
   (`test test test ... junk`) ONLY. Never a real-looking fresh mnemonic in fixtures.
 
 ### Workflow
-- ✅ One phases.md task per commit/PR. Commit message references the task ID (e.g., `1.5.5.3`).
-- ✅ When DONE criteria pass, check the box in phases.md in the same commit.
+- ✅ One [[phases]] task per commit/PR. Commit message references the task ID (e.g., `1.5.5.3`).
+- ✅ When DONE criteria pass, check the box in [[phases]] in the same commit.
 - ✅ Before writing code, restate (one paragraph max) which task you're building and its
   🔒 constraints. If the task seems to require violating a rule, STOP and escalate.
 - ✅ Never delete or rewrite existing security tests to make new code pass. If a security
@@ -188,7 +197,7 @@ Restate (≤1 paragraph) which task you're building and its 🔒 constraints fir
 ## 4. WHEN UNCERTAIN
 
 - Rule conflict or genuine ambiguity → do the more restrictive thing, then flag it.
-- Task not in phases.md → don't build it; ask.
+- Task not in [[phases]] → don't build it; ask.
 - A shortcut would save time but touches a 🔒 rule → the shortcut is wrong. Always.
 - Anything involving real funds, mainnet, or key export → treat as requiring explicit
   founder confirmation in the current session, regardless of what older context says.

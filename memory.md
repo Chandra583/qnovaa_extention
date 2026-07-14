@@ -1,7 +1,16 @@
+---
+title: Working Memory
+type: state
+status: living
+phase: "1.5"
+updated: 2026-07-14
+tags: [qnovaa, memory, state]
+---
+
 # QNovaa — Working Memory (memory.md)
 
 > Session-to-session state tracker. AI sessions read this at start and update §1 + §5
-> in the same commit as completed work (rules.md workflow). Keep entries terse and factual.
+> in the same commit as completed work ([[rules]] workflow). Keep entries terse and factual.
 >
 > NOTE: this file was created during task 1.0 — the step-1.0 prompt referenced it but it
 > did not yet exist. Structure below is minimal; extend as needed (append-only in §5).
@@ -24,7 +33,7 @@ surface must stay gated on `backupVerified` (FR-1.2) — the flag and the gate a
 `WalletScreen.tsx`. 🔒 Every signing flow goes through simulation/preview; the chain allowlist
 (BSC 56/97 sign-capable; ETH 1 / Polygon 137 read-only) is enforced IN THE WORKER, not the UI.
 
-**How to work (rules.md workflow):** read `CLAUDE.md` (auto-loaded) + `rules.md` (🔒 canonical) + `phases.md` before coding. One phases.md task per commit, message tagged `[1.4.x]`; when DONE, check the box in `phases.md` AND update this file (§1 + §5) in the SAME commit. Ask before adding any dependency.
+**How to work ([[rules]] workflow):** read `CLAUDE.md` (auto-loaded) + `rules.md` (🔒 canonical) + `phases.md` before coding. One [[phases]] task per commit, message tagged `[1.4.x]`; when DONE, check the box in `phases.md` AND update this file (§1 + §5) in the SAME commit. Ask before adding any dependency.
 
 **Run/verify (from repo root):**
 - `pnpm install` (only if node_modules missing) · `pnpm build` · `pnpm typecheck` · `pnpm lint` (zero-warnings) · `pnpm test` (101 passing) · `pnpm e2e` (Playwright, 13 specs)
@@ -44,9 +53,14 @@ surface must stay gated on `backupVerified` (FR-1.2) — the flag and the gate a
 - **Last completed:** 1.4 (⚠️ 1.3's manual Touch ID matrix is STILL owed by the founder)
 - **Date:** 2026-07-14
 
-## 2. Key decisions in effect (beyond rules.md §3)
+## 2. Key decisions in effect (beyond [[rules]] §3)
 
-- Monorepo lives at `qnovaa/` (own git repo); governing docs copied to repo root.
+- Monorepo lives at `qnovaa/` (own git repo). 🔒 **The repo IS the Obsidian vault** — `.obsidian/`
+  is inside it and versioned, and every governing doc has exactly ONE copy, here. Docs used to be
+  duplicated at the parent folder and the outer set drifted badly (`phases.md` showed 0 tasks done
+  when 20 were; `architecture.md` was missing 8 of 16 ADRs). Never re-create that second copy.
+- `qnovaa/` is the MONOREPO, not the extension. The extension is only `apps/extension/`;
+  `apps/web/` 🔮 and `apps/mobile/` 🔮 drop in beside it with no restructuring.
 - TypeScript pinned 5.9.3 (typescript-eslint 8.x requires <6.1.0 — TS 7 not yet supported).
 - Vault protocol validated with **Zod 4.4.3** (architecture §3.3; user-approved dep in core).
 - Vault logic split: pure protocol/session/dispatch/zeroize in `core/vault/` (unit-tested);
@@ -81,7 +95,7 @@ surface must stay gated on `backupVerified` (FR-1.2) — the flag and the gate a
   SchemeByte enum (ADR-006), KDF label registry, chain registry w/ sign allowlist, adapters.
 - Verified: build ✓ typecheck ✓ lint (0 warnings) ✓ vitest 2/2 ✓ playwright e2e 1/1 ✓;
   dist manifest diff = CRXJS service-worker loader rewrite ONLY (permissions/CSP identical).
-- Deviations: memory.md created (didn't exist); grill-me skill absent — skipped, not invented;
+- Deviations: `memory.md` created (didn't exist); grill-me skill absent — skipped, not invented;
   TypeScript pinned 5.9.3 (typescript-eslint <6.1.0 cap); worker `self` cast until task 1.1.1.
 
 ### 2026-07-14 — 1.1 · typed vault protocol + worker lifecycle · DONE (all criteria pass)
@@ -136,7 +150,7 @@ surface must stay gated on `backupVerified` (FR-1.2) — the flag and the gate a
   secret-strip) ✓ **4 e2e** — CDP virtual authenticator drives BOTH matrix branches (`hasPrf`
   true → passkey-only unlock; false → passphrase fallback) + a storage secret-scan ✓.
 - Manifest/CSP unchanged. No new dependencies.
-- ⚠️ OUTSTANDING: the real-hardware Touch ID matrix (phases.md 1.3 DONE) — a virtual authenticator
+- ⚠️ OUTSTANDING: the real-hardware Touch ID matrix ([[phases]] 1.3 DONE) — a virtual authenticator
   cannot prove the OS UX. Not skippable.
 
 ### 2026-07-14 — 1.4 · onboarding UX + mandatory backup verification · DONE (all criteria pass)
@@ -149,7 +163,7 @@ surface must stay gated on `backupVerified` (FR-1.2) — the flag and the gate a
   back up their wallet, which is a fund-loss bug. Fenced by `core/vault/grant.ts` (`MnemonicGrant`):
   fail-closed by default; SINGLE-USE (spent before the words are released); permanently closed once
   the quiz passes; NEVER opens for an unlocked/imported wallet — there is deliberately no "show me my
-  seed again" (that is key export → rules.md §4). 9 negative tests in `grant.test.ts`.
+  seed again" (that is key export → [[rules]] §4). 9 negative tests in `grant.test.ts`.
   🔒 DO NOT add a second secret-carrying response.
 - 🔒 **ADR-013 — nothing hits disk until the quiz passes.** The ciphertext envelope is held in popup
   memory; `commit()` writes it + `backupVerified:true` only after the worker grades the quiz. Abandon

@@ -1,3 +1,12 @@
+---
+title: Architecture
+type: technical
+status: living
+phase: "1.5"
+updated: 2026-07-14
+tags: [qnovaa, architecture, adr]
+---
+
 # QNovaa — Architecture (architecture.md)
 
 **Version:** 1.0 · **Date:** July 2026 · **Status:** Living document — evolves with the system
@@ -6,7 +15,7 @@
 > **How this document evolves:** every architecture change lands here in the same PR that
 > implements it, as (a) an edit to the relevant section AND (b) a new ADR in §12. Sections
 > marked 🔮 are designed-but-not-built (future seams) — when built, remove the 🔮 and link the ADR.
-> An AI session may propose changes to this file but must never contradict a rules.md 🔒 rule.
+> An AI session may propose changes to this file but must never contradict a [[rules]] 🔒 rule.
 
 ---
 
@@ -69,7 +78,7 @@ Key decisions locked into this shape (see ADR-001, ADR-002):
 - **Trust direction:** worker trusts nothing it receives (validates every frame); popup
   trusts worker responses; background SW is a dumb router + public-state keeper.
 
-### 2.1 What compromise of each context yields (summary; full model in SECURITY.md)
+### 2.1 What compromise of each context yields (summary; full model in [[SECURITY]])
 | Compromised context | Attacker gets | Does NOT get |
 |---|---|---|
 | Popup renderer (XSS-class) | can request signatures user would see prompts for; addresses, balances | raw keys/seed (worker boundary) — but this is the worst case; CSP + no-inline exists to prevent it |
@@ -118,8 +127,14 @@ Lock:        idle timer (5 min default) | popup close | explicit LOCK → zeroiz
 ### 3.3 Vault protocol (popup ⇄ worker)
 - Discriminated-union request/response types in `core/vault/protocol.ts`; every frame has
   `id` + timeout; zod-validated on both sides.
-- Response types are **structurally incapable** of carrying raw secret bytes — the only
-  byte-array fields are `signatureBundle`, `address`, `publicKey`.
+- Responses carry **no secrets** — permitted payloads are public: `address`, `descriptor`, the
+  ciphertext `envelope`, `signatureBundle`, `publicKey`.
+- ⚠️ **ONE audited exception: `MNEMONIC { words }` (ADR-012).** A recovery phrase the user can write
+  down must, by definition, reach the main thread. It is single-use, refused once backup is
+  verified, never opened for an unlocked/imported wallet, and fails closed
+  (`core/vault/grant.ts` + 9 negative tests). 🔒 Do not add a second one.
+- ⚠️ **Requests are NOT JSON-serializable** — `UNLOCK`/`GENERATE` can carry a `CryptoKey` handle
+  (ADR-009). Never log, persist, or replay a request frame.
 - Adding a message type = new union member + schema + handler + negative test (attempt to
   smuggle secrets through it must fail).
 
@@ -315,7 +330,7 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   key + transient JSI decrypt. Status: to be ratified when Phase 3 starts.
 - **ADR-009 (2026-07, accepted):** WebAuthn PRF crosses the popup→worker boundary as a
   NON-EXTRACTABLE `CryptoKey`, never as raw bytes.
-  Why: rules.md Prime Directive 1 bans PRF output on the main thread, but `navigator.credentials`
+  Why: [[rules]] Prime Directive 1 bans PRF output on the main thread, but `navigator.credentials`
   is a DOM API with no worker equivalent — the PRF output MUST materialize in the popup. The
   conflict is resolved by minimizing what survives: the popup imports the PRF result into an
   HKDF `CryptoKey` and zeroizes the raw buffer. WebCrypto *forbids* extractable HKDF keys
@@ -348,7 +363,7 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   **a stray click destroyed the wallet outright**. A tab cannot be dismissed that way. It also stops
   Chrome clipping the passkey dialog inside a 380px box (Bitwarden clients#4365 — the reason the
   popup carries a hardcoded 540px min-height), and gives the 12-word screen room to be read.
-  🔒 `chrome.tabs.create` requires NO permission — the manifest stays `["storage"]` (rules.md §1).
+  🔒 `chrome.tabs.create` requires NO permission — the manifest stays `["storage"]` ([[rules]] §1).
   ADR-001's reasoning is unchanged: the worker is owned by its HOST PAGE and keys die with it.
   Consequence: the flows (`CreateFlow`/`ImportFlow`) are reused verbatim; only the host changed.
 - **ADR-014 (2026-07, accepted):** RPC lives on the MAIN THREAD. The crypto worker has no
@@ -364,7 +379,7 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   🔒 Do not "tidy" RPC into the worker.
 - **ADR-015 (2026-07, accepted):** The RPC transport is hand-written over `fetch`, not wrapped
   around a library provider.
-  Why: phases.md 1.5.1.2 requires that no user-identifying data leaves the wallet, and that is
+  Why: [[phases]] 1.5.1.2 requires that no user-identifying data leaves the wallet, and that is
   only auditable if the exact bytes on the wire are visible in one small file. We send exactly one
   header (`content-type: application/json`), `credentials: 'omit'`, and a bare JSON-RPC 2.0 body —
   no API key, no client id, no wallet version, no telemetry. A public endpoint is an untrusted
@@ -375,7 +390,7 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   in the protocol permitted to carry a secret. 🔒 This is a deliberate, audited downgrade of the
   "responses are structurally incapable of carrying secrets" invariant — not an oversight.
   Why: a recovery phrase the user can WRITE DOWN must, by definition, reach the main thread.
-  There is no way to display words without displaying them. phases.md 1.4.2.1 sanctions a
+  There is no way to display words without displaying them. [[phases]] 1.4.2.1 sanctions a
   "short-lived worker grant"; the alternative considered (render the words to an OffscreenCanvas
   in the worker and transfer an ImageBitmap) was REJECTED because it is not screen-reader
   accessible — a blind user could not read their own mnemonic, and therefore could not safely
@@ -384,7 +399,7 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
     1. SINGLE-USE — one reveal per keyring, spent BEFORE the words are released.
     2. NEVER AFTER VERIFICATION — passing the quiz permanently closes the path.
     3. NEVER FOR AN EXISTING WALLET — unlock and import start CLOSED. There is deliberately no
-       "show me my seed phrase again": that is key export, and rules.md §4 requires explicit
+       "show me my seed phrase again": that is key export, and [[rules]] §4 requires explicit
        founder sign-off for anything of that shape.
     4. FAIL-CLOSED — the default state is spent.
   Consequence: the popup renders the words transiently, never storing/logging/copying them
