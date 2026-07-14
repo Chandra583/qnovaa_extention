@@ -23,10 +23,13 @@ async function launchExtension(): Promise<{ context: Awaited<ReturnType<typeof c
 }
 
 /** Installs a virtual platform authenticator, with or without PRF support. */
-async function addAuthenticator(page: Page, hasPrf: boolean): Promise<CDPSession> {
+async function addAuthenticator(
+  page: Page,
+  hasPrf: boolean,
+): Promise<{ cdp: CDPSession; authenticatorId: string }> {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('WebAuthn.enable', { enableUI: false });
-  await cdp.send('WebAuthn.addVirtualAuthenticator', {
+  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
     options: {
       protocol: 'ctap2',
       ctap2Version: 'ctap2_1',
@@ -38,7 +41,7 @@ async function addAuthenticator(page: Page, hasPrf: boolean): Promise<CDPSession
       automaticPresenceSimulation: true,
     },
   });
-  return cdp;
+  return { cdp, authenticatorId };
 }
 
 /** Reads the persisted envelope out of chrome.storage.local from the popup page. */
@@ -111,6 +114,63 @@ test('PRF-absent authenticator: falls back to the passphrase, same address', asy
     await page.getByTestId('passphrase').fill('e2e-pass-123');
     await page.getByTestId('unlock-passphrase').click();
     await expect(page.getByTestId('address')).toHaveText(created ?? '', { timeout: 20_000 });
+  } finally {
+    await context.close();
+  }
+});
+
+test('user-cancels the passkey prompt → clear error, passphrase still unlocks (1.3.4.2)', async () => {
+  const { context, extensionId } = await launchExtension();
+  try {
+    const page = await context.newPage();
+    const { cdp, authenticatorId } = await addAuthenticator(page, true);
+    await page.goto(`chrome-extension://${extensionId}/popup.html`);
+
+    await page.getByTestId('passphrase').fill('e2e-pass-123');
+    await page.getByTestId('create').click();
+    const created = await page.getByTestId('address').textContent({ timeout: 20_000 });
+
+    await page.reload();
+    await expect(page.getByTestId('lockstate')).toHaveText('vault: locked');
+
+    // Simulate the user dismissing Touch ID: user verification stops succeeding.
+    await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: false });
+    await page.getByTestId('unlock-passkey').click();
+    await expect(page.getByTestId('notice')).toHaveText(/passkey cancelled|passkey failed/);
+    // 🔒 A failed passkey must NOT unlock the vault.
+    await expect(page.getByTestId('lockstate')).toHaveText('vault: locked');
+
+    // The passphrase is still a real recovery path.
+    await page.getByTestId('passphrase').fill('e2e-pass-123');
+    await page.getByTestId('unlock-passphrase').click();
+    await expect(page.getByTestId('address')).toHaveText(created ?? '', { timeout: 20_000 });
+  } finally {
+    await context.close();
+  }
+});
+
+test('authenticator removed after enrolment → passphrase still opens the SAME vault', async () => {
+  const { context, extensionId } = await launchExtension();
+  try {
+    const page = await context.newPage();
+    const { cdp, authenticatorId } = await addAuthenticator(page, true);
+    await page.goto(`chrome-extension://${extensionId}/popup.html`);
+
+    await page.getByTestId('passphrase').fill('e2e-pass-123');
+    await page.getByTestId('create').click();
+    const created = await page.getByTestId('address').textContent({ timeout: 20_000 });
+
+    // The authenticator is gone (lost laptop's Touch ID, revoked key, …). The prf wrap is
+    // now dead weight — but the wrap SET is intact, so the passphrase must still work.
+    // This is the test that proves the pass wrap is a genuine recovery path, not decoration.
+    await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId });
+    await page.reload();
+    await expect(page.getByTestId('lockstate')).toHaveText('vault: locked');
+
+    await page.getByTestId('passphrase').fill('e2e-pass-123');
+    await page.getByTestId('unlock-passphrase').click();
+    await expect(page.getByTestId('address')).toHaveText(created ?? '', { timeout: 20_000 });
+    await expect(page.getByTestId('notice')).toHaveText('unlocked with passphrase');
   } finally {
     await context.close();
   }
