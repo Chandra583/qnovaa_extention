@@ -69,23 +69,23 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
 ## Step 1.1 — Process architecture & vault message protocol
 **Blocked by:** 1.0
 
-- [ ] 1.1.1 Define the three execution contexts and their contracts
-  - [ ] 1.1.1.1 Popup (React): UI only. Spawns the crypto worker. Holds zero secrets.
-  - [ ] 1.1.1.2 Crypto Worker (spawned BY the popup — MV3 service workers cannot reliably
+- [x] 1.1.1 Define the three execution contexts and their contracts
+  - [x] 1.1.1.1 Popup (React): UI only. Spawns the crypto worker. Holds zero secrets.
+  - [x] 1.1.1.2 Crypto Worker (spawned BY the popup — MV3 service workers cannot reliably
         own Web Workers): all key material, all signing, all KDF. Dies with the popup —
         keys evaporate (this is a feature; supports decision B).
-  - [ ] 1.1.1.3 Background service worker: message router + non-secret app state only
+  - [x] 1.1.1.3 Background service worker: message router + non-secret app state only
         (network selection, pending tx watch via chrome.alarms). 🔒 Never receives key material.
-- [ ] 1.1.2 Typed message protocol in `packages/core/src/vault/protocol.ts`
-  - [ ] 1.1.2.1 Discriminated union of request/response types (`VaultRequest`, `VaultResponse`);
+- [x] 1.1.2 Typed message protocol in `packages/core/src/vault/protocol.ts`
+  - [x] 1.1.2.1 Discriminated union of request/response types (`VaultRequest`, `VaultResponse`);
         every request has an `id` for correlation and a timeout
-  - [ ] 1.1.2.2 🔒 Response types are structurally incapable of carrying raw secrets:
+  - [x] 1.1.2.2 🔒 Response types are structurally incapable of carrying raw secrets:
         no field may contain seed/privkey bytes; signatures, addresses, pubkeys only
-  - [ ] 1.1.2.3 Zod (or hand-rolled) runtime validation on BOTH sides of postMessage
-- [ ] 1.1.3 Worker lifecycle
-  - [ ] 1.1.3.1 Auto-lock timer inside worker (config, default 5 min idle) → zeroizes memory
-  - [ ] 1.1.3.2 Explicit `LOCK` message; popup `beforeunload` best-effort lock
-  - [ ] 1.1.3.3 Zeroization helper: overwrite Uint8Arrays before release (best-effort in JS, do it anyway)
+  - [x] 1.1.2.3 Zod (or hand-rolled) runtime validation on BOTH sides of postMessage
+- [x] 1.1.3 Worker lifecycle
+  - [x] 1.1.3.1 Auto-lock timer inside worker (config, default 5 min idle) → zeroizes memory
+  - [x] 1.1.3.2 Explicit `LOCK` message; popup `beforeunload` best-effort lock
+  - [x] 1.1.3.3 Zeroization helper: overwrite Uint8Arrays before release (best-effort in JS, do it anyway)
 - **DONE when:** popup ⇄ worker round-trip demo message passes typed validation; worker
   auto-locks after idle in a manual test; unit tests cover protocol validation rejects malformed frames.
 

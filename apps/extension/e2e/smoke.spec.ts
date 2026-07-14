@@ -19,6 +19,8 @@ test('popup renders "QNovaa — scaffold OK"', async () => {
     const page = await context.newPage();
     await page.goto(`chrome-extension://${extensionId}/popup.html`);
     await expect(page.getByText('QNovaa — scaffold OK')).toBeVisible();
+    // task 1.1: popup spawns the crypto worker and completes a typed PING/PONG
+    await expect(page.getByTestId('roundtrip')).toHaveText('worker round-trip OK');
   } finally {
     await context.close();
   }

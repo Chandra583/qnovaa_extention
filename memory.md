@@ -8,14 +8,20 @@
 
 ## 1. Current state
 
-- **Current step:** 1.1
-- **Last completed:** 1.0
+- **Current step:** 1.2
+- **Last completed:** 1.1
 - **Date:** 2026-07-14
 
 ## 2. Key decisions in effect (beyond rules.md §3)
 
 - Monorepo lives at `qnovaa/` (own git repo); governing docs copied to repo root.
 - TypeScript pinned 5.9.3 (typescript-eslint 8.x requires <6.1.0 — TS 7 not yet supported).
+- Vault protocol validated with **Zod 4.4.3** (architecture §3.3; user-approved dep in core).
+- Vault logic split: pure protocol/session/dispatch/zeroize in `core/vault/` (unit-tested);
+  transport (worker entry + popup `VaultClient`) in the extension shell.
+- Worker typed via dedicated `apps/extension/tsconfig.worker.json` (WebWorker lib); `src/worker`
+  excluded from the main tsconfig. Resolved the 1.0 `WorkerScope` cast debt.
+- 1.1 `session.markActive` is a lifecycle STAND-IN for unlock — task 1.3 gates it behind passkey auth.
 
 ## 3. Open questions
 
@@ -37,3 +43,17 @@
   dist manifest diff = CRXJS service-worker loader rewrite ONLY (permissions/CSP identical).
 - Deviations: memory.md created (didn't exist); grill-me skill absent — skipped, not invented;
   TypeScript pinned 5.9.3 (typescript-eslint <6.1.0 cap); worker `self` cast until task 1.1.1.
+
+### 2026-07-14 — 1.1 · typed vault protocol + worker lifecycle · DONE (all criteria pass)
+- `core/vault/`: protocol.ts (Zod discriminated unions INIT/PING/STATUS/LOCK ⇄ READY/PONG/STATUS/
+  LOCKED/ERROR + AUTO_LOCKED event; parsers throw typed `VaultProtocolError`), session.ts (pure
+  state machine, injected `now`, idle auto-lock, zeroize-on-lock), dispatch.ts (pure handler),
+  zeroize.ts. 🔒 responses structurally secret-free (only future byte fields: sig/addr/pubkey).
+- Extension: `popup/vault/client.ts` (`VaultClient` — spawns module worker, id-correlated w/
+  crypto.randomUUID, per-req timeout, validates every inbound frame); `worker/crypto.worker.ts`
+  rewritten (validate→dispatch→post, idle timer, malformed frame → ERROR not crash); popup demo
+  (round-trip + Lock button); e2e asserts "worker round-trip OK" in the loaded extension.
+- Verified: build ✓ (module worker bundles: `crypto.worker-*.js`) typecheck ✓ (main + worker
+  tsconfig) lint 0 ✓ vitest 25/25 ✓ e2e 1/1 ✓; manifest permissions/CSP unchanged.
+- Scoping: background SW left minimal (contract documented) — runtime message channel is 1.5/1.6.
+- Manual auto-lock test: open `popup.html?idleLockMs=2000`, idle 2s → AUTO_LOCKED, vault shows locked.

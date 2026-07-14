@@ -1,25 +1,71 @@
 /**
  * THE VAULT — the only file allowed to hold secrets (rules.md §0.1).
- * Module Web Worker, spawned by the POPUP (ADR-001). All key material, KDF, and
- * signing will live here and NOWHERE else. Protocol handling lands in task 1.1;
- * until then every message is answered with a typed NOT_IMPLEMENTED error.
+ * Module Web Worker, spawned by the POPUP (ADR-001). Validates every inbound
+ * frame, dispatches through the pure core handler, and owns the idle auto-lock
+ * timer. A malformed frame becomes a typed ERROR response — it never throw-kills
+ * the worker (rules.md §2 Process boundaries). No key material until task 1.2.
  */
+import {
+  VaultErrorCode,
+  VaultProtocolError,
+  VaultSession,
+  handleVaultRequest,
+  parseVaultRequest,
+  type VaultEvent,
+  type VaultResponse,
+} from '@qnovaa/core';
 
-/** Minimal worker-global surface used by the scaffold; replaced by a dedicated
- * worker tsconfig (lib: webworker) in task 1.1.1. */
-interface WorkerScope {
-  onmessage: ((event: MessageEvent) => void) | null;
-  postMessage(message: unknown): void;
+const session = new VaultSession();
+let idleTimer: ReturnType<typeof setTimeout> | undefined;
+
+function post(message: VaultResponse | VaultEvent): void {
+  self.postMessage(message);
 }
 
-// cast reason: the app tsconfig loads "dom", which types `self` as Window; a
-// dedicated worker tsconfig replaces this in task 1.1.1 — task 1.1.1
-const workerScope = self as unknown as WorkerScope;
+/** Re-arms the idle timer to fire exactly when the session would auto-lock. */
+function rearmIdleTimer(): void {
+  if (idleTimer !== undefined) {
+    clearTimeout(idleTimer);
+    idleTimer = undefined;
+  }
+  if (session.locked) {
+    return;
+  }
+  idleTimer = setTimeout(onIdle, session.msUntilExpiry(Date.now()));
+}
 
-workerScope.onmessage = (event: MessageEvent) => {
-  const data = event.data as { id?: string } | null;
-  workerScope.postMessage({
-    id: data?.id ?? null,
-    error: 'NOT_IMPLEMENTED task 1.1',
-  });
+function onIdle(): void {
+  if (session.isExpired(Date.now())) {
+    session.lock(); // 🔒 zeroizes registered secrets
+    post({ type: 'AUTO_LOCKED' });
+  }
+  rearmIdleTimer();
+}
+
+/** Best-effort id extraction for error responses when the frame is malformed. */
+function extractId(raw: unknown): string {
+  if (raw !== null && typeof raw === 'object' && 'id' in raw) {
+    const value = (raw as { id: unknown }).id;
+    if (typeof value === 'string' && value.length > 0) {
+      return value;
+    }
+  }
+  return 'unknown';
+}
+
+self.onmessage = (event: MessageEvent): void => {
+  try {
+    const req = parseVaultRequest(event.data);
+    post(handleVaultRequest(session, req, Date.now()));
+  } catch (err) {
+    // 🔒 never log the raw payload; surface a typed error only
+    post({
+      id: extractId(event.data),
+      kind: 'ERROR',
+      code: VaultErrorCode.MalformedRequest,
+      message: err instanceof VaultProtocolError ? err.message : 'invalid frame',
+    });
+    return;
+  }
+  rearmIdleTimer();
 };

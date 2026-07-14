@@ -6,5 +6,6 @@
     "resolveJsonModule": true,
     "types": ["chrome", "vite/client", "node"]
   },
-  "include": ["src", "e2e", "vite.config.ts", "playwright.config.ts", "manifest.json"]
+  "include": ["src", "e2e", "vite.config.ts", "playwright.config.ts", "manifest.json"],
+  "exclude": ["src/worker"]
 }
