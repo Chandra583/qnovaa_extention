@@ -1,0 +1,25 @@
+/** Smoke test (phases.md 1.0 DONE): built extension loads unpacked, popup renders. */
+import { chromium, expect, test } from '@playwright/test';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const distDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist');
+
+test('popup renders "QNovaa — scaffold OK"', async () => {
+  const context = await chromium.launchPersistentContext('', {
+    channel: 'chromium', // new headless supports MV3 extensions
+    args: [`--disable-extensions-except=${distDir}`, `--load-extension=${distDir}`],
+  });
+  try {
+    // the MV3 service worker registering IS part of the assertion
+    const worker =
+      context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+    const extensionId = new URL(worker.url()).host;
+
+    const page = await context.newPage();
+    await page.goto(`chrome-extension://${extensionId}/popup.html`);
+    await expect(page.getByText('QNovaa — scaffold OK')).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});

@@ -1,0 +1,309 @@
+# QNovaa — Architecture (architecture.md)
+
+**Version:** 1.0 · **Date:** July 2026 · **Status:** Living document — evolves with the system
+**Companion docs:** `prd.md` (what/why) · `phases.md` (build order) · `rules.md` (guardrails) · `SECURITY.md` (threat model)
+
+> **How this document evolves:** every architecture change lands here in the same PR that
+> implements it, as (a) an edit to the relevant section AND (b) a new ADR in §12. Sections
+> marked 🔮 are designed-but-not-built (future seams) — when built, remove the 🔮 and link the ADR.
+> An AI session may propose changes to this file but must never contradict a rules.md 🔒 rule.
+
+---
+
+## 1. System overview
+
+QNovaa is one **shared core** (`packages/core`) wrapped by thin platform shells
+(extension → web → mobile). The core owns all wallet logic; shells own UI and platform plumbing.
+
+```
+┌────────────────────────────────────────────────────────────────────┐
+│                        PRODUCT SHELLS                              │
+│  apps/extension (MV3)     apps/web 🔮        apps/mobile 🔮        │
+│  React popup + bg SW      React SPA          React Native          │
+└───────────────┬────────────────┬────────────────┬─────────────────┘
+                │  typed vault protocol (postMessage / JSI)          │
+┌───────────────▼────────────────▼────────────────▼─────────────────┐
+│                      packages/core                                 │
+│  vault/ (protocol, envelope)   keyring/ (BIP-39/32/44)             │
+│  signers/ (Signer registry)    descriptor/ (4-byte codec)          │
+│  kdf/ (Argon2id, HKDF labels)  rpc/ (RpcProvider failover)         │
+│  tx/ (build, decode, simulate) chains/ (registry, allowlist)       │
+│  adapters/ (storage, scheduling — interfaces only)                 │
+└────────────────────────────────────────────────────────────────────┘
+```
+
+Two orthogonal evolution axes (never conflate):
+- **Product phases** (extension → web → mobile) add shells.
+- **Crypto phases** (0 ECDSA → 1 hybrid → 2 PQ-preferred → 3 PQ-only) advance the core and
+  propagate to every shell at once.
+
+---
+
+## 2. Execution contexts & trust boundaries (extension)
+
+The extension runs in three contexts with strictly one-way trust:
+
+```
+┌─────────────────────────  Chrome  ─────────────────────────────┐
+│                                                                │
+│  ┌─ Popup (React) ──────────────┐   spawns   ┌─ Crypto Worker ─┐
+│  │ UI, routing, zustand store   │───────────▶│  THE VAULT      │
+│  │ PUBLIC data only             │◀───────────│ keys, KDF,      │
+│  │ zero secrets, ever           │  typed     │ signing, lock   │
+│  └───────────┬──────────────────┘  protocol  └─────────────────┘
+│              │ runtime messages (non-secret)                    │
+│  ┌───────────▼──────────────────┐                               │
+│  │ Background service worker    │   chrome.storage.local        │
+│  │ router, nonce/pending ledger,│   (VaultEnvelope ciphertext   │
+│  │ alarms, network selection    │    + public metadata only)    │
+│  └──────────────────────────────┘                               │
+└────────────────────────────────────────────────────────────────┘
+```
+
+Key decisions locked into this shape (see ADR-001, ADR-002):
+- **The crypto worker is spawned by the POPUP, not the service worker.** MV3 service workers
+  are killed after ~30s idle and cannot reliably own Web Workers. Popup closes → worker dies
+  → keys evaporate. This is a security feature and the basis of the session model.
+- **The background SW never receives key material** — structurally: vault protocol response
+  types cannot carry secret bytes (enforced by types + runtime zod validation + tests).
+- **Trust direction:** worker trusts nothing it receives (validates every frame); popup
+  trusts worker responses; background SW is a dumb router + public-state keeper.
+
+### 2.1 What compromise of each context yields (summary; full model in SECURITY.md)
+| Compromised context | Attacker gets | Does NOT get |
+|---|---|---|
+| Popup renderer (XSS-class) | can request signatures user would see prompts for; addresses, balances | raw keys/seed (worker boundary) — but this is the worst case; CSP + no-inline exists to prevent it |
+| Background SW | pending-tx metadata, network prefs | key material, signing capability |
+| chrome.storage dump | VaultEnvelope ciphertext | plaintext (AES-256-GCM + Argon2id/PRF-wrapped key) |
+| Crypto worker | everything — game over | — (this is why nothing else may cross into it) |
+
+---
+
+## 3. The vault
+
+### 3.1 VaultEnvelope v1 (the at-rest format — cross-product compatibility contract)
+```
+VaultEnvelope {
+  v: 1,                          // format version — bump + migrate, never fork
+  kdf: { alg: "argon2id", m, t, p, salt },   // params stored for future tuning
+  wraps: [                        // one or more wrapped copies of the SAME vault key
+    { kind: "prf",  credentialId, wrappedKey },   // WebAuthn PRF → HKDF → KEK
+    { kind: "pass", wrappedKey }                  // Argon2id(passphrase) → KEK (always present)
+  ],
+  iv,                            // 96-bit, fresh per encryption
+  aad: { v, descriptorSet },     // AAD binds version + account descriptors
+  ct                             // AES-256-GCM ciphertext of the keyring payload
+}
+```
+- The keyring payload (inside `ct`): master seed + account descriptors + metadata.
+- 🔒 Rules: fresh IV always; passphrase wrap ALWAYS exists (PRF is additive, not a replacement);
+  the same envelope must restore across extension/web/mobile (CI-tested from Phase 2 on).
+
+### 3.2 Unlock flows
+```
+PRF path:    passkey tap → prf output → HKDF(qnovaa/v1/prf-kek) → KEK → unwrap vault key
+Fallback:    passkey tap (gate) → passphrase → Argon2id → KEK → unwrap vault key
+Then:        vault key decrypts envelope → keyring lives in worker memory only
+Lock:        idle timer (5 min default) | popup close | explicit LOCK → zeroize + drop
+```
+
+### 3.3 Vault protocol (popup ⇄ worker)
+- Discriminated-union request/response types in `core/vault/protocol.ts`; every frame has
+  `id` + timeout; zod-validated on both sides.
+- Response types are **structurally incapable** of carrying raw secret bytes — the only
+  byte-array fields are `signatureBundle`, `address`, `publicKey`.
+- Adding a message type = new union member + schema + handler + negative test (attempt to
+  smuggle secrets through it must fail).
+
+---
+
+## 4. Key derivation & the crypto-agile account model
+
+### 4.1 Derivation tree (all HKDF, domain-separated; labels are a central registry)
+```
+entropy (CSPRNG) → BIP-39 mnemonic → master seed
+  ├─ HKDF "qnovaa/v1/vault-key"                    → vault encryption key
+  └─ per scheme, per account:
+     HKDF "qnovaa/v1/scheme/0x00/account/{i}"      → ECDSA key (via BIP-32/44 m/44'/60'/0'/0/i)
+     HKDF "qnovaa/v1/scheme/0x01/account/{i}" 🔮   → ML-DSA keypair seed (crypto Phase 1)
+     HKDF "qnovaa/v1/scheme/0x02/account/{i}" 🔮   → SLH-DSA backup-auth seed
+```
+- One master seed → every scheme's keys, deterministically. A user's single backup restores
+  classical AND future PQ accounts.
+- Label format is versioned; swap to HKDF-SHAKE256 in v2 is mechanical (new label prefix
+  `qnovaa/v2/…`, old accounts keep v1 labels — no migration).
+
+### 4.2 Account descriptor (4 bytes, stored + returned with every address)
+```
+[ version:1 ][ scheme:1 ][ params:1 ][ flags:1 ]
+  0x01         0x00=ECDSA-secp256k1   scheme-     bit0: entitlement/premium tier
+               0x01=ML-DSA-44 (demo/  specific    bit1–7: reserved
+                    crypto Phase 1)
+               0x02=SLH-DSA-128s 🔮
+               0x03=ML-KEM-768 🔮 (messaging keypair, not a signer)
+               0x1x=FALCON family 🔮 (native L1 era only, FIPS 206 final required)
+```
+- New scheme = new byte value + Signer implementation + registry entry. Nothing else changes.
+- The descriptor is the unit of crypto-agility: UI badges, derivation labels, signer
+  dispatch, and (future) address encoding all key off it.
+
+### 4.3 Signer abstraction (the hybrid seam)
+```ts
+interface Signer {
+  readonly scheme: SchemeId;
+  getAddress(account: AccountRef): Promise<string>;
+  sign(req: SignRequest): Promise<SignatureBundle>;   // ARRAY of {scheme, bytes}
+}
+// registry: Map<SchemeId, SignerFactory> — dispatch by descriptor scheme byte
+```
+- Crypto Phase 0: bundle length 1 (ECDSA). Phase 1 🔮: an account whose descriptor demands
+  hybrid gets a CompositeSigner producing [ECDSA, ML-DSA]; verification is AND, fail-closed.
+- 🔒 No app code calls ethers signing directly; everything routes through the registry.
+
+---
+
+## 5. Transaction pipeline (one path, no bypasses)
+
+```
+UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
+  → PREVIEW (decoded action, recipient, amount, max fee, chain badge, verdict)
+  → user confirm → worker: chain allowlist check → Signer.sign() → SignatureBundle
+  → rpc/broadcast → background SW pending ledger (nonce mgmt, alarms) → status → activity
+```
+- Simulation Level 1 = eth_call revert + reason, calldata decode (transfer/approve/
+  transferFrom), unlimited-approval red warning. The pipeline exposes a `SimulationProvider`
+  interface so Level 2 (debug_traceCall balance diffs) or Level 3 (external APIs) 🔮 plug in
+  without touching the flow.
+- Chain allowlist is enforced IN THE WORKER (BSC 56/97 sign-capable; ETH 1 / Polygon 137
+  read-only) — UI hiding is convenience, the worker check is the control.
+- Nonce: pending-tx ledger in background SW; `getTransactionCount('pending')` seeds it,
+  local ledger prevents rapid-send collisions.
+
+---
+
+## 6. RPC & chains
+
+- `RpcProvider` interface per chain with an ordered failover list (official → publicnode →
+  llamarpc), health-check + rotate on error/timeout. Paid key (Alchemy/Ankr) is a config
+  swap, not a code change.
+- Chain registry: chainId, RPC list, native symbol, explorer URL, sign-capability flag.
+- Balance service: multicall3 where deployed; polling with backoff; last-known cached
+  (public data) via storage adapter.
+- Privacy stance: no user-identifying headers; fiat pricing off by default (a price API
+  call is an interest leak).
+
+---
+
+## 7. Platform adapters (how one core serves three shells)
+
+| Concern | Interface (core) | Extension impl | Web impl 🔮 | Mobile impl 🔮 |
+|---|---|---|---|---|
+| Persistence | `StorageAdapter` | chrome.storage.local | IndexedDB (idb) | MMKV/SQLite |
+| Scheduling | `Scheduler` | chrome.alarms | visibility-aware timers | BGTask/WorkManager |
+| Vault host | Web Worker (module) | same worker bundle | JSI worklet + native wrap |
+| Key wrap | PRF/passphrase KEK | same | + Secure Enclave / Keystore wrap |
+| Secure display | n/a | n/a | FLAG_SECURE / screenshot obscuring |
+
+- 🔒 Core never imports platform APIs directly (ESLint boundary rule). If a task seems to
+  need it, the adapter surface is incomplete — extend the interface, don't leak.
+- Mobile note (ADR pending, phases 3.0): RN has no Web Worker equivalent — the isolation
+  boundary shifts to "native-wrapped vault key + transient decrypt in JSI context".
+  Envelope format is unchanged.
+
+---
+
+## 8. Extension shell specifics
+
+- **Manifest V3.** Permissions: `storage` only. CSP: `script-src 'self' 'wasm-unsafe-eval';
+  object-src 'none'`. WASM allowance exists for hash-wasm (Argon2id) today, liboqs-wasm 🔮 later.
+- **Build:** Vite + CRXJS (`manifest.json` is the explicit single source of truth — chosen
+  over WXT's generation precisely so CSP/permissions are hand-auditable; ADR-003).
+- **State:** zustand in popup — public data only (addresses, balances, descriptors, UI flags).
+- **No content scripts / no EIP-1193 provider in MVP** (decision E). 🔮 v1.1 design sketch:
+  isolated content script + injected provider talking to background SW over runtime port,
+  every dApp request forced through the same preview/simulation pipeline, per-origin
+  permissions store. Nothing in today's architecture blocks this.
+
+---
+
+## 9. Cryptographic roadmap — architectural view
+
+| Crypto phase | Core changes | Shell changes | Gate |
+|---|---|---|---|
+| 0 (now) | EcdsaSigner (0x00) | — | — |
+| 1 Hybrid 🔮 | MlDsaSigner (0x01, liboqs-wasm), CompositeSigner, SLH-DSA backup-auth (0x02), ERC-4337 UserOp builder in tx/ | preview shows dual sigs; 4337 account mgmt UI | **third-party audit before mainnet funds** |
+| 2 PQ-preferred 🔮 | descriptor default flips; classical kept per-chain | copy changes | Phase 1 stable + gas viable (EIP-8051 watch) |
+| 3 PQ-only 🔮 | ECDSA schemes disabled in registry | migration prompts | Q-Day / mandate |
+
+- ERC-4337 is the EVM PQ vehicle: Dilithium verification happens in an account contract's
+  `validateUserOp` (~4.9–8.1M gas today; precompiles would collapse this). The UserOp builder
+  slots into tx/ beside the legacy builder — the preview/simulation pipeline is shared.
+- Demo track (scheme 0x01 via @noble/post-quantum) exercises the exact same seams on
+  testnet; production Phase 1 swaps the implementation to liboqs-wasm behind the same
+  Signer interface. That swap is the proof the architecture works.
+- 🔒 Permanent bans (architecture-level, not policy-level): stateful schemes (XMSS/LMS) —
+  no signature-counter state exists anywhere in the design, and none may be introduced.
+
+---
+
+## 10. Testing architecture
+
+- **Unit (Vitest, core):** KAT fixed vectors (mnemonic→addresses vs reference), envelope
+  round-trip + bit-flip auth failure property tests, descriptor codec exhaustive,
+  protocol schema rejection.
+- **Boundary (CI):** ESLint import boundaries (crypto only from worker entry); grep gates
+  (no console.log in core, no `any`); storage snapshot audit post-e2e (no secret patterns).
+- **E2E (Playwright, extension loaded unpacked):** onboarding + backup quiz, testnet sends,
+  simulation blocks reverting tx, approval warning path, ETH sign-refusal.
+- **Negative-by-default rule:** every 🔒 rule that code touches gets a test that tries to
+  violate it and asserts failure.
+- 🔮 Crypto Phase 1 adds: liboqs KAT vectors (ACVP), constant-time smoke checks (dudect-style),
+  4337 UserOp integration tests on testnet fork.
+
+---
+
+## 11. Known limitations & accepted risks (honest ledger)
+
+1. **JS memory zeroization is best-effort** — GC may have copied buffers. Mitigation:
+  minimize secret lifetime, zeroize anyway, worker death on popup close.
+2. **A compromised popup renderer can request signatures** the user might approve — the
+  worker boundary protects keys, not judgment. Mitigation: CSP, no third-party scripts,
+  plain-language previews, approval warnings.
+3. **Public RPCs see wallet addresses** (inherent to light clients). Mitigation: failover
+  rotation; paid/private RPC as config later; no extra identifiers sent.
+4. **MV3 SW eviction** can drop in-memory pending state. Mitigation: ledger persisted via
+  adapter; alarms re-hydrate watchers.
+5. **PRF availability varies** by authenticator. Mitigation: passphrase wrap always present.
+6. **liboqs is not FIPS-validated** and carries a production disclaimer — why crypto Phase 1
+  is audit-gated and MVP ships zero PQ on real funds.
+
+---
+
+## 12. Architecture Decision Records (append-only)
+
+> Format: ID · date · status · decision · why · consequences. Never delete; supersede.
+
+- **ADR-001 (2026-07, accepted):** Crypto worker is popup-owned, not SW-owned.
+  Why: MV3 SW lifecycle (30s idle kill, no reliable Worker ownership). Consequence:
+  keys die with popup → re-auth per open (pairs with ADR-002); no background signing possible (feature).
+- **ADR-002 (2026-07, accepted):** Session model = re-auth per popup open (passkey tap).
+  Why: security brand; PRF makes it one biometric tap; avoids session-key storage risk.
+  Consequence: no persistent unlock; future change would require a new ADR + threat review.
+- **ADR-003 (2026-07, accepted):** CRXJS over WXT. Why: manifest as explicit, hand-auditable
+  source of truth for a security product (CSP/permissions review). Consequence: slightly
+  more manual config; WXT migration possible later if maintenance flips.
+- **ADR-004 (2026-07, accepted):** ethers v6 as sole BIP-39/32/44 + secp256k1 provider —
+  no separate mnemonic/HD libs. Why: minimize crypto dependency surface (audit scope).
+- **ADR-005 (2026-07, accepted):** SignatureBundle (array) return type from day one.
+  Why: crypto Phase 1 hybrid requires multi-signature results; retrofitting a scalar→array
+  change touches every call site later. Consequence: trivial overhead now, zero refactor later.
+- **ADR-006 (2026-07, accepted):** 4-byte descriptor `[version|scheme|params|flags]` with
+  entitlement bit in flags. Why: crypto-agility + tier gating without account migration
+  (QRL's 3-byte descriptor, extended). Consequence: descriptor is a public, versioned format.
+- **ADR-007 (2026-07, accepted):** Testnet-only PQ demo via @noble/post-quantum, scheme 0x01,
+  demo-flag builds only. Why: investor proof without audit gate or liboqs-wasm toolchain.
+  Consequence: claim language restricted to "working hybrid PQ signing on testnet".
+- **ADR-008 (proposed, phases 3.0):** Mobile custody = Secure Enclave/Keystore-wrapped vault
+  key + transient JSI decrypt. Status: to be ratified when Phase 3 starts.
+
+*(New ADRs append below. An architecture change without an ADR is an undocumented change — revert it.)*

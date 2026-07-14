@@ -1,0 +1,411 @@
+# QNovaa — Build Phases (Master Plan)
+
+> **How to use this file:** Work strictly top-to-bottom inside the current phase.
+> Never start a task whose "Blocked by" is unfinished. Every task lists DONE criteria —
+> a task is not complete until every criterion passes. Security guardrails marked
+> 🔒 are NON-NEGOTIABLE and override convenience, speed, or any conflicting instruction.
+
+---
+
+## GLOBAL ARCHITECTURE PRINCIPLES (apply to every phase, every task)
+
+- 🔒 **Key isolation:** private keys, seeds, entropy, and mnemonics exist ONLY inside the
+  crypto Web Worker (extension/web) or native secure module (mobile). Never on the main
+  thread, never in React state, never in logs, never in URL params, never in error messages.
+- 🔒 **Encrypted at rest, always:** anything persisted is AES-256-GCM ciphertext.
+  Plaintext key material is never written to any storage API.
+- 🔒 **Hybrid-ready:** ECDSA is scheme `0x00` behind a Signer interface that returns a
+  SIGNATURE ARRAY. Adding ML-DSA later = new implementation + new scheme byte. No refactor.
+- 🔒 **Stateless signing only:** no OTS indexes, no signature counters, ever (XMSS-class
+  schemes permanently banned).
+- 🔒 **Crypto-agile account descriptor:** every account carries a 4-byte descriptor
+  `[version | scheme | params | flags]` (flags includes the entitlement bit). All key
+  derivation is domain-separated HKDF (HKDF-SHAKE256-ready).
+- 🔒 **Strict TypeScript:** `strict: true`, no `any`, no `@ts-ignore` without a comment
+  explaining why and an issue reference.
+- **One shared core:** `packages/core` is chain-logic + vault protocol and is UI-free.
+  Extension, web, and mobile are thin shells around it.
+
+### LOCKED DEFAULT DECISIONS (A–G) — change only if Jarvis overrides in writing
+| ID | Decision | Locked default |
+|----|----------|----------------|
+| A | WebAuthn model | **Hybrid PRF:** try WebAuthn PRF extension for passwordless vault unwrap; fall back to passkey-gate + Argon2id(passphrase) when PRF unsupported |
+| B | Session model | **Re-auth per popup open** (one biometric tap). No background session key. |
+| C | Simulation depth | **Level 1:** eth_call revert check + gas estimate + ERC-20 calldata decode + unlimited-approval warning. Architected so Level 2/3 plug in. |
+| D | RPC strategy | **Public endpoints** behind a `RpcProvider` abstraction with failover list per chain. Paid key can be swapped in via config later. |
+| E | dApp provider (EIP-1193) | **OUT of MVP.** Content-script provider injection is v1.1, after beta starts. |
+| F | CSP / WASM | `wasm-unsafe-eval` present from day one (Argon2 WASM). No other CSP relaxations, ever. |
+| G | Beta distribution | **Chrome Web Store unlisted** + Sentry (errors only, no PII, no addresses) + in-popup feedback link. |
+
+---
+---
+
+# PHASE 1 — CHROME EXTENSION MVP
+
+Goal: a self-custody, passkey-first, worker-isolated wallet on BSC (transact) +
+ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, hybrid-ready.
+
+## Step 1.0 — Repository & tooling scaffold
+**Blocked by:** nothing. This is the first code.
+
+- [x] 1.0.1 Create pnpm workspace monorepo
+  - [x] 1.0.1.1 Root: `pnpm-workspace.yaml` with `packages/*` and `apps/*`
+  - [x] 1.0.1.2 `packages/core` — chain-agnostic wallet core (no React, no chrome.* APIs)
+  - [x] 1.0.1.3 `apps/extension` — MV3 React app (depends on `@qnovaa/core`)
+  - [x] 1.0.1.4 Shared root `tsconfig.base.json`: `strict`, `noUncheckedIndexedAccess`,
+        `exactOptionalPropertyTypes`, `noImplicitOverride`
+- [x] 1.0.2 Tooling
+  - [x] 1.0.2.1 Vite + CRXJS (`@crxjs/vite-plugin@latest`) in `apps/extension`
+  - [x] 1.0.2.2 ESLint (typescript-eslint strict) + Prettier; CI-enforced
+  - [x] 1.0.2.3 Vitest at root; Playwright in `apps/extension` (loads unpacked build)
+  - [x] 1.0.2.4 `.env.example` with RPC URL placeholders only — 🔒 never secrets in repo
+- [x] 1.0.3 Manifest V3 baseline (`apps/extension/manifest.json`)
+  - [x] 1.0.3.1 `manifest_version: 3`, action popup, background service worker (module)
+  - [x] 1.0.3.2 Permissions: `storage` only. 🔒 No `tabs`, `scripting`, `<all_urls>` in MVP (E: dApp provider is out)
+  - [x] 1.0.3.3 CSP: `script-src 'self' 'wasm-unsafe-eval'; object-src 'none'` (F)
+- **DONE when:** `pnpm build` produces a loadable unpacked extension showing a placeholder
+  popup; lint, typecheck, and a trivial Vitest test pass in CI.
+
+## Step 1.1 — Process architecture & vault message protocol
+**Blocked by:** 1.0
+
+- [ ] 1.1.1 Define the three execution contexts and their contracts
+  - [ ] 1.1.1.1 Popup (React): UI only. Spawns the crypto worker. Holds zero secrets.
+  - [ ] 1.1.1.2 Crypto Worker (spawned BY the popup — MV3 service workers cannot reliably
+        own Web Workers): all key material, all signing, all KDF. Dies with the popup —
+        keys evaporate (this is a feature; supports decision B).
+  - [ ] 1.1.1.3 Background service worker: message router + non-secret app state only
+        (network selection, pending tx watch via chrome.alarms). 🔒 Never receives key material.
+- [ ] 1.1.2 Typed message protocol in `packages/core/src/vault/protocol.ts`
+  - [ ] 1.1.2.1 Discriminated union of request/response types (`VaultRequest`, `VaultResponse`);
+        every request has an `id` for correlation and a timeout
+  - [ ] 1.1.2.2 🔒 Response types are structurally incapable of carrying raw secrets:
+        no field may contain seed/privkey bytes; signatures, addresses, pubkeys only
+  - [ ] 1.1.2.3 Zod (or hand-rolled) runtime validation on BOTH sides of postMessage
+- [ ] 1.1.3 Worker lifecycle
+  - [ ] 1.1.3.1 Auto-lock timer inside worker (config, default 5 min idle) → zeroizes memory
+  - [ ] 1.1.3.2 Explicit `LOCK` message; popup `beforeunload` best-effort lock
+  - [ ] 1.1.3.3 Zeroization helper: overwrite Uint8Arrays before release (best-effort in JS, do it anyway)
+- **DONE when:** popup ⇄ worker round-trip demo message passes typed validation; worker
+  auto-locks after idle in a manual test; unit tests cover protocol validation rejects malformed frames.
+
+## Step 1.2 — Crypto vault core (packages/core)
+**Blocked by:** 1.1
+
+- [ ] 1.2.1 Key derivation module
+  - [ ] 1.2.1.1 Argon2id via `hash-wasm` INSIDE the worker (m=64MB, t=3, p=1 baseline;
+        calibrate to ~500ms on mid hardware; parameters stored alongside ciphertext for future tuning)
+  - [ ] 1.2.1.2 HKDF (WebCrypto) with domain-separation labels:
+        `qnovaa/v1/vault-key`, `qnovaa/v1/scheme/0x00/account/{index}` — label format
+        documented in code so HKDF-SHAKE256 swap in v2 is mechanical
+  - [ ] 1.2.1.3 Master-seed → per-scheme keypair derivation function keyed by descriptor scheme byte
+- [ ] 1.2.2 Encryption module
+  - [ ] 1.2.2.1 AES-256-GCM via WebCrypto; fresh 96-bit IV per encryption; IV+salt+params+ciphertext
+        packed into a versioned envelope (`VaultEnvelope v1`)
+  - [ ] 1.2.2.2 🔒 Envelope integrity: AAD binds envelope version + descriptor
+  - [ ] 1.2.2.3 Property tests: decrypt(encrypt(x)) === x; any flipped bit fails authentication
+- [ ] 1.2.3 Account descriptor (4 bytes)
+  - [ ] 1.2.3.1 `[version:1][scheme:1][params:1][flags:1]`; scheme `0x00` = ECDSA-secp256k1;
+        flags bit0 = entitlement/premium; encode/decode + exhaustive unit tests
+  - [ ] 1.2.3.2 Descriptor stored per account in vault metadata AND returned with every address
+- [ ] 1.2.4 Signer interface (THE hybrid seam)
+  - [ ] 1.2.4.1 `interface Signer { scheme: SchemeId; getAddress(): Promise<string>;
+        sign(request: SignRequest): Promise<SignatureBundle> }` where `SignatureBundle`
+        is an ARRAY of `{scheme, bytes}` — length 1 for ECDSA today
+  - [ ] 1.2.4.2 `EcdsaSigner` implementation wrapping ethers v6 (SigningKey inside worker only)
+  - [ ] 1.2.4.3 Signer registry keyed by descriptor scheme byte (adding ML-DSA later = registry entry)
+- [ ] 1.2.5 Keyring
+  - [ ] 1.2.5.1 Generate: entropy (crypto.getRandomValues, 128/256-bit) → BIP-39 mnemonic
+        via ethers `Mnemonic` — 🔒 generated and held ONLY inside the worker
+  - [ ] 1.2.5.2 Import: mnemonic validation (checksum), normalization (NFKD), same worker-only rule
+  - [ ] 1.2.5.3 HD derivation m/44'/60'/0'/0/i via ethers `HDNodeWallet`
+  - [ ] 1.2.5.4 Vault persistence: encrypt keyring envelope → `chrome.storage.local` (adapter
+        interface so web/mobile swap storage backends)
+- **DONE when:** full unit suite green incl. KAT-style fixed-vector tests for derivation
+  (same mnemonic → same addresses as MetaMask/ethers reference), envelope property tests,
+  descriptor round-trip; zero crypto code imported on the main thread (enforced by an ESLint boundary rule).
+
+## Step 1.3 — WebAuthn passkey auth (decision A: hybrid PRF)
+**Blocked by:** 1.2
+
+- [ ] 1.3.1 Registration flow
+  - [ ] 1.3.1.1 `navigator.credentials.create()` platform authenticator, resident key,
+        with `prf` extension requested
+  - [ ] 1.3.1.2 Detect PRF support in the result; store `{credentialId, prfSupported}` (public metadata)
+- [ ] 1.3.2 PRF path (when supported)
+  - [ ] 1.3.2.1 PRF output → HKDF → KEK; KEK wraps the vault key (wrapped key stored;
+        KEK never stored) → true passwordless unlock
+  - [ ] 1.3.2.2 🔒 Passphrase (Argon2id path) is ALWAYS also set up as recovery — PRF-wrapped
+        and passphrase-wrapped copies of the same vault key coexist
+- [ ] 1.3.3 Fallback path (no PRF)
+  - [ ] 1.3.3.1 Passkey assertion = auth gate; vault key unwrap via Argon2id(passphrase)
+- [ ] 1.3.4 Unlock UX (decision B)
+  - [ ] 1.3.4.1 Every popup open: `credentials.get()` → unwrap → keys live in worker until
+        popup closes or idle-lock fires
+  - [ ] 1.3.4.2 Failure states: no credential / user-cancel / authenticator removed → clear
+        error + passphrase fallback screen
+- **DONE when:** manual matrix passes on (a) PRF-capable Chrome profile, (b) PRF-absent
+  authenticator → fallback; wrapped-key envelopes verified in storage; no PRF secret or KEK
+  ever leaves the worker (code-reviewed against protocol types).
+
+## Step 1.4 — Wallet create / import UX + mandatory backup verification
+**Blocked by:** 1.3
+
+- [ ] 1.4.1 Onboarding routes (popup React): Welcome → Create | Import
+- [ ] 1.4.2 Create flow
+  - [ ] 1.4.2.1 Passkey registration (1.3) → worker generates mnemonic → display ONCE for
+        writing down. 🔒 Render from a short-lived worker grant; not kept in React state
+        beyond the screen; cleared on navigation; copy-to-clipboard intentionally NOT offered
+  - [ ] 1.4.2.2 🔒 MANDATORY backup verification: user re-enters 3 randomly chosen word
+        positions; receive address & receive screen stay LOCKED until verification passes
+  - [ ] 1.4.2.3 On verify success: persist encrypted vault, mark `backupVerified=true`
+- [ ] 1.4.3 Import flow: 12/24-word entry with per-word validation against BIP-39 list,
+      checksum check in worker, same passkey setup, `backupVerified=true` implied
+- [ ] 1.4.4 Reset path: "wipe wallet" with double confirmation + type-to-confirm; clears
+      storage envelope + credential metadata
+- **DONE when:** Playwright e2e: create → forced backup quiz → receive unlocks; import of a
+  known test mnemonic yields expected address 0; refusing the quiz keeps receive locked
+  across popup reopen.
+
+## Step 1.5 — Send/receive BNB + BEP-20 on BSC
+**Blocked by:** 1.4
+
+- [ ] 1.5.1 RPC layer (decision D) in `packages/core/src/rpc/`
+  - [ ] 1.5.1.1 `RpcProvider` interface + failover list (official BSC, publicnode, llamarpc);
+        health-check + rotate on error/timeout; per-chain config
+  - [ ] 1.5.1.2 🔒 No user-identifying data in RPC requests beyond what JSON-RPC requires
+- [ ] 1.5.2 Receive screen: address display + QR (`qrcode`), descriptor-aware (shows scheme
+      badge — future-proofs UI for PQ accounts); gated on `backupVerified`
+- [ ] 1.5.3 Send flow — native BNB
+  - [ ] 1.5.3.1 Recipient input: EIP-55 checksum validation; warn on non-checksummed;
+        ENS explicitly out of scope for BSC MVP
+  - [ ] 1.5.3.2 Amount + fee: `eth_estimateGas`, EIP-1559-style fields where BSC supports,
+        legacy gasPrice fallback; max-amount helper accounting for fee
+  - [ ] 1.5.3.3 Nonce management: `getTransactionCount('pending')` + local pending-tx ledger
+        in background SW to prevent nonce collisions on rapid sends
+  - [ ] 1.5.3.4 Sign in worker via Signer interface → `eth_sendRawTransaction` → pending
+        watcher (background alarms) → confirmed/failed state in UI
+- [ ] 1.5.4 Send flow — BEP-20
+  - [ ] 1.5.4.1 Token registry: curated JSON (USDT, USDC, BUSD, QNC prefilled) + custom
+        token add by contract address (symbol/decimals fetched, user confirms)
+  - [ ] 1.5.4.2 `transfer(address,uint256)` calldata built in core; decimals-safe amount math
+        (bigint only — 🔒 never floating point for value math)
+- [ ] 1.5.5 Transaction preview & simulation (decision C: Level 1)
+  - [ ] 1.5.5.1 `eth_call` dry-run: surface revert + decoded revert reason
+  - [ ] 1.5.5.2 Calldata decoder: recognize `transfer`/`approve`/`transferFrom`;
+        plain-language rendering ("Send 25 USDT to 0xAB…12")
+  - [ ] 1.5.5.3 🔒 Unlimited-approval detection: `approve(x, MaxUint256-ish)` → explicit
+        red warning ("allows this contract to spend ALL your USDT, forever") + require
+        extra confirmation tap; offer exact-amount alternative
+  - [ ] 1.5.5.4 EIP-712 typed-data display component (structured, human-readable) — built
+        now, used for typed-data signing; architecture leaves a slot for Level 2/3 simulation
+- [ ] 1.5.6 Activity list: local tx history (storage adapter), status badges, explorer links (BscScan)
+- **DONE when:** on BSC TESTNET e2e — send tBNB and a test BEP-20 end-to-end from a fresh
+  wallet; simulation blocks a deliberately reverting tx with readable reason; unlimited
+  approval triggers the warning path; nonce ledger survives popup close/reopen mid-pending.
+
+## Step 1.6 — Multi-chain read-only balances (BSC + Ethereum + Polygon)
+**Blocked by:** 1.5
+
+- [ ] 1.6.1 Chain registry in core: chainId, RPC failover list, native symbol, explorer URL
+- [ ] 1.6.2 Balance service: native + ERC-20 balances via multicall3 where available;
+      polling with backoff; cached last-known in storage (public data)
+- [ ] 1.6.3 Dashboard UI: per-chain grouping, chain badges, fiat estimate OPTIONAL and
+      off by default (privacy: price API calls leak interest — if enabled, route through
+      a single aggregate endpoint)
+- [ ] 1.6.4 🔒 ETH/Polygon are READ-ONLY: send controls hidden + core refuses signing for
+      chainId ∉ {BSC mainnet, BSC testnet} (defense in depth, tested)
+- **DONE when:** dashboard shows correct balances for a funded test address on all 3 chains;
+  attempting a forged send message for ETH chainId is rejected by the worker with a typed error.
+
+## Step 1.7 — Hardening, security tests, and pre-beta review
+**Blocked by:** 1.6
+
+- [ ] 1.7.1 Static & boundary enforcement
+  - [ ] 1.7.1.1 ESLint boundary rule: `packages/core/crypto/**` importable ONLY by worker
+        entry; CI fails otherwise
+  - [ ] 1.7.1.2 grep-gate in CI: no `console.log` in core; no `any`; no `dangerouslySetInnerHTML`
+- [ ] 1.7.2 Security test suite
+  - [ ] 1.7.2.1 Attempt to extract secrets via every protocol message type → typed rejection
+  - [ ] 1.7.2.2 Storage snapshot audit test: after full e2e run, assert NOTHING in
+        chrome.storage matches mnemonic words, seed hex, or privkey patterns
+  - [ ] 1.7.2.3 Fuzz malformed postMessage frames (worker must never throw uncaught / leak)
+- [ ] 1.7.3 Dependency audit: `pnpm audit`, pin exact versions, `--frozen-lockfile` in CI;
+      document every crypto-adjacent dep + why (audit-scope prep)
+- [ ] 1.7.4 Threat-model doc `SECURITY.md`: contexts, trust boundaries, what compromise of
+      each context yields, known accepted risks (e.g., compromised-renderer limits)
+- **DONE when:** all suites green in CI; SECURITY.md reviewed; a manual "red-team hour"
+  (try to get a secret out via UI/devtools/storage) finds nothing.
+
+## Step 1.8 — Closed beta distribution (decision G)
+**Blocked by:** 1.7
+
+- [ ] 1.8.1 Chrome Web Store unlisted listing: assets, privacy policy page on qnovaa.com,
+      permissions justification text
+- [ ] 1.8.2 Sentry: errors only; 🔒 scrub addresses, tx hashes, and any 0x-prefixed strings
+      in beforeSend; no session replay
+- [ ] 1.8.3 Feedback: in-popup link (form or Telegram/Discord invite) + version display
+- [ ] 1.8.4 Release pipeline: version bump script, CHANGELOG, tagged build artifact,
+      staged rollout to first 20 → 100 → 500 users
+- **DONE when:** v0.1.0 installable from unlisted listing by an invited tester; a thrown
+  test error appears in Sentry with no PII; beta runs on TESTNET by default with an explicit
+  opt-in switch for mainnet.
+
+## Step 1.9 — PARALLEL TRACK: investor testnet hybrid demo
+**Blocked by:** 1.2 (needs Signer interface only). Runs alongside 1.5–1.8. NOT part of beta build.
+
+- [ ] 1.9.1 `MlDsaSigner` (ML-DSA-44 via `@noble/post-quantum`) registered as scheme `0x01`
+      behind the SAME Signer interface — proves the seam
+- [ ] 1.9.2 Minimal ERC-4337 path on BSC TESTNET: prebuilt Dilithium verifier contract +
+      simple account contract; public bundler (Pimlico/testnet) acceptable
+- [ ] 1.9.3 Demo build flag (`VITE_DEMO_HYBRID=1`): send flow produces SignatureBundle of
+      [ECDSA, ML-DSA]; UserOp verified on testnet; UI shows both signatures + sizes (64 B vs 2,420 B)
+- [ ] 1.9.4 🔒 Guardrails: demo signer refuses mainnet chainIds at the core level; demo flag
+      excluded from beta/store builds; claim language = "working hybrid PQ signing on testnet"
+- **DONE when:** screen-recordable flow: create PQ-flagged account → send testnet tx with
+  both signatures → on-chain verification link on testnet BscScan.
+
+---
+---
+
+# PHASE 2 — WEB APPLICATION
+
+Goal: the same wallet as a web app at app.qnovaa.com, reusing `packages/core` unchanged.
+Crypto phase may be 0 or 1 depending on audit timing — the core decides, not the shell.
+
+## Step 2.0 — Core portability audit
+**Blocked by:** Phase 1 complete (or at 1.7+)
+
+- [ ] 2.0.1 Verify `packages/core` has zero `chrome.*` references (storage/alarms behind adapters)
+- [ ] 2.0.2 Extract any leaked extension-isms found; version core as `0.2.0`
+- [ ] 2.0.3 Define web adapters: storage → IndexedDB (idb), scheduling → visibility-aware timers
+- **DONE when:** core test suite passes in a plain browser environment (no extension APIs) via Vitest browser mode.
+
+## Step 2.1 — Web app scaffold (`apps/web`)
+**Blocked by:** 2.0
+
+- [ ] 2.1.1 Vite + React + TS app; same tsconfig base; Tailwind shared preset with marketing site
+- [ ] 2.1.2 Crypto worker: same worker code, bundled as module worker; 🔒 same isolation rules
+- [ ] 2.1.3 Security headers (host-level): strict CSP incl. `wasm-unsafe-eval` only,
+      COOP/COEP, HSTS, no third-party scripts on wallet routes
+- [ ] 2.1.4 🔒 Web-specific threat note in SECURITY.md: XSS blast radius is bigger than in
+      an extension popup — CSP + zero inline scripts + framework escaping mandatory;
+      no analytics scripts on any route that can hold an unlocked vault
+- **DONE when:** placeholder app deploys (static hosting + headers verified via securityheaders.com scan).
+
+## Step 2.2 — Auth & vault on the web
+**Blocked by:** 2.1
+
+- [ ] 2.2.1 WebAuthn bound to the app.qnovaa.com RP ID; PRF-first, passphrase fallback (same A)
+- [ ] 2.2.2 Vault storage in IndexedDB via adapter; same VaultEnvelope format —
+      🔒 envelope format is now a cross-product compatibility contract; version it, never fork it
+- [ ] 2.2.3 Session model: re-auth on tab focus loss beyond N minutes (web analog of B);
+      lock on tab close via pagehide best-effort
+- [ ] 2.2.4 Optional encrypted export/import (file-based, passphrase-wrapped) for moving
+      between extension and web — 🔒 export is ciphertext envelope only, never plaintext mnemonic
+- **DONE when:** create/unlock/lock e2e green in Playwright (chromium + webkit); envelope
+  created in extension imports cleanly into web build.
+
+## Step 2.3 — Feature parity port
+**Blocked by:** 2.2
+
+- [ ] 2.3.1 Send/receive/simulation/multi-chain dashboards ported (core logic untouched —
+      this step is UI + adapters only; if core changes are needed, STOP and fix the abstraction instead)
+- [ ] 2.3.2 Responsive layout (this app is the mobile-web stopgap until Phase 3)
+- [ ] 2.3.3 Activity history with IndexedDB persistence
+- **DONE when:** the Phase-1 e2e suite (rewritten against web selectors) passes fully on testnet.
+
+## Step 2.4 — Web-only additions
+**Blocked by:** 2.3
+
+- [ ] 2.4.1 WalletConnect v2 (wallet side) — replaces the extension's deferred dApp story
+      on web; session approval UI reuses the tx-preview/simulation components
+      - [ ] 2.4.1.1 🔒 Every WC request routes through the SAME simulation + preview path;
+            no silent signing; origin shown prominently
+- [ ] 2.4.2 Beta cohort expansion + Sentry web project (same scrubbing rules)
+- **DONE when:** connect to a testnet dApp via WC, receive a tx request, simulation renders,
+  sign, confirm on-chain; rejecting works; sessions listable & revocable.
+
+---
+---
+
+# PHASE 3 — MOBILE APP
+
+Goal: iOS + Android app, same core (TS), native key security. Crypto phase inherited from core.
+
+## Step 3.0 — Platform architecture decisions
+**Blocked by:** Phase 2 at 2.3+
+
+- [ ] 3.0.1 Framework: React Native (Expo dev-client) — reuses TS core; document the
+      alternative (native Swift/Kotlin) and why rejected (solo-founder velocity, one core)
+- [ ] 3.0.2 🔒 Key custody model — THE mobile-specific decision:
+  - [ ] 3.0.2.1 Vault key wrapped by a key held in Secure Enclave (iOS) / StrongBox-or-TEE
+        Keystore (Android), unlock gated by BiometricPrompt/LocalAuthentication
+  - [ ] 3.0.2.2 Seed/privkeys remain in the JS-side vault model (envelope format unchanged),
+        decrypted transiently in a JSI worklet context — document explicitly that mobile JS
+        has no Web Worker equivalent; the isolation boundary is the native wrap + transient decrypt
+  - [ ] 3.0.2.3 🔒 Envelope compatibility: same VaultEnvelope; a backup restores across
+        extension/web/mobile
+- [ ] 3.0.3 Storage adapter: MMKV or SQLite (encrypted values only — same rule)
+- **DONE when:** an ADR (architecture decision record) for 3.0.1–3.0.3 is written and committed.
+
+## Step 3.1 — Scaffold & native security plumbing
+**Blocked by:** 3.0
+
+- [ ] 3.1.1 Monorepo integration: `apps/mobile` consumes `@qnovaa/core` (metro config for pnpm workspace)
+- [ ] 3.1.2 Native keystore module: create/wrap/unwrap vault key; biometric gate;
+      invalidate-on-biometric-change enabled
+- [ ] 3.1.3 🔒 Screen security: FLAG_SECURE (Android) / screenshot obscuring (iOS) on all
+      screens that can show the mnemonic; blur app switcher snapshot
+- [ ] 3.1.4 Root/jailbreak detection → warning (not hard block), documented reasoning
+- **DONE when:** create-wallet → biometric unlock → relaunch → unlock flow works on one
+  physical iOS + one physical Android device; mnemonic screen provably absent from app-switcher snapshot.
+
+## Step 3.2 — Feature port
+**Blocked by:** 3.1
+
+- [ ] 3.2.1 Onboarding + mandatory backup verification (same quiz rule — no receive until verified)
+- [ ] 3.2.2 Send/receive/simulation/dashboard on testnet; QR SCANNING added (camera) for
+      recipient addresses — validate scanned payload strictly (address or EIP-681 URI only)
+- [ ] 3.2.3 Push/pending-tx notifications (local notifications from a foreground service /
+      BGTask; no third-party push with addresses — 🔒 privacy)
+- **DONE when:** full e2e testnet pass on both platforms; core untouched (same STOP rule as 2.3.1).
+
+## Step 3.3 — Store release & beta
+**Blocked by:** 3.2
+
+- [ ] 3.3.1 TestFlight + Play Internal Testing tracks; store-compliance review (both stores
+      have crypto-wallet policies — self-custody wording required, no exchange functionality claimed)
+- [ ] 3.3.2 Sentry mobile (same scrubbing), crash-free-rate gate ≥99.5% before widening cohort
+- [ ] 3.3.3 Unified release train doc: core version → extension/web/mobile shells, one
+      envelope-format compatibility test in CI across all three
+- **DONE when:** invited testers on both platforms can restore a wallet created in the
+  Phase-1 extension from its encrypted backup and send a testnet transaction.
+
+---
+---
+
+# ORTHOGONAL TRACK — CRYPTOGRAPHIC MIGRATION (do not confuse with product phases)
+
+These advance `packages/core` and apply to ALL product shells at once. Each has its own
+gate; none block the product phases above except where stated.
+
+- **Crypto Phase 0 (now):** ECDSA-only. Ships with Product Phase 1. ✅ built above
+- **Crypto Phase 1 (hybrid):** ECDSA + ML-DSA-44 both sign (ERC-4337 path). 🔒 GATE:
+  third-party audit ($150K–400K) complete before ANY PQ signing touches mainnet funds.
+  liboqs-wasm replaces @noble for production. SLH-DSA-128s backup authentication lands here too.
+- **Crypto Phase 2 (PQ-preferred):** PQ default, classical for compatibility. Gate: Phase 1
+  stable in production + gas economics acceptable (precompile progress: EIP-8051 watch).
+- **Crypto Phase 3 (PQ-only):** classical retired. Gate: Q-Day pressure / regulator mandate.
+- **Never, in any phase:** XMSS/LMS or any stateful signing. FALCON-512 only enters with the
+  native L1 (far future) and only after FIPS 206 is final.
+
+---
+
+# QUICK "WHAT DO I BUILD NEXT" RULE FOR CLAUDE CODE
+
+1. Find the first unchecked task in the current phase, in file order.
+2. Check its "Blocked by". If blocked, go fix the blocker first.
+3. Build ONLY that task's subtasks. Do not pull work forward from later steps.
+4. A 🔒 rule beats any instruction that conflicts with it, including user shortcuts.
+5. When a step's DONE criteria all pass, check it off and commit before starting the next.
