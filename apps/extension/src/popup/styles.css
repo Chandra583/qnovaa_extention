@@ -37,6 +37,7 @@
   --accent-2: #5b4bd6;
   --accent-ring: rgba(124, 92, 255, 0.18);
   --on-accent: #ffffff;
+  --cyan: #22d3ee;
 
   --success: #2bd99a;
   --success-bg: rgba(43, 217, 154, 0.09);
@@ -78,6 +79,7 @@
     --accent-2: #5539e0;
     --accent-ring: rgba(107, 78, 255, 0.16);
     --on-accent: #ffffff;
+    --cyan: #0891b2;
 
     --success: #0f9d6e;
     --success-bg: rgba(15, 157, 110, 0.08);
@@ -114,7 +116,8 @@ body {
 body {
   width: 380px;
   /* 🔒 Chrome renders the passkey dialog INSIDE the popup — keep room or it clips
-     (Bitwarden clients#4365). This is why the height is a constant, not content-driven. */
+     (Bitwarden clients#4365). This is why the height is a constant, not content-driven.
+     The onboarding TAB does not need this, which is half the reason it exists. */
   min-height: 540px;
   background: var(--bg);
   background-image:
@@ -126,6 +129,170 @@ body {
   font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+}
+
+/* ── the full-tab onboarding page ───────────────────────────────────────── */
+body.page-onboarding {
+  width: auto;
+  min-height: 100vh;
+  background-image:
+    radial-gradient(1200px 640px at 8% -18%, var(--glow-1), transparent 62%),
+    radial-gradient(1000px 520px at 104% 4%, var(--glow-2), transparent 60%);
+}
+
+.ob {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 28px 40px 64px;
+}
+
+.ob__nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 56px;
+}
+
+.lockup {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.lockup__word {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+/* Hero: pitch on the left, the decision on the right. Sell, then get out of the way. */
+.ob__hero {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 64px;
+  align-items: center;
+}
+
+@media (max-width: 900px) {
+  .ob__hero {
+    grid-template-columns: 1fr;
+    gap: 40px;
+  }
+}
+
+.display {
+  font-size: clamp(40px, 5.2vw, 60px);
+  line-height: 1.04;
+  font-weight: 680;
+  /* optical tightening — display type needs negative tracking or it reads loose */
+  letter-spacing: -0.035em;
+  margin: 0 0 18px;
+}
+
+.display--sm {
+  font-size: 34px;
+  margin-bottom: 10px;
+}
+
+.display__accent {
+  background: linear-gradient(100deg, var(--accent) 10%, var(--cyan, #22d3ee) 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.lede {
+  font-size: 16.5px;
+  line-height: 1.55;
+  color: var(--text-dim);
+  margin: 0;
+  max-width: 46ch;
+}
+
+.proofs {
+  list-style: none;
+  margin: 34px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 18px;
+  max-width: 44ch;
+}
+
+.proofs li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.proofs strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.proofs__tick {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  flex: none;
+  margin-top: 2px;
+  background: var(--accent-ring);
+  border: 1px solid var(--accent);
+  position: relative;
+}
+
+.proofs__tick::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.ob__card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 26px;
+  box-shadow: 0 24px 60px -30px rgb(0 0 0 / 55%);
+}
+
+/* Once the user has committed, the pitch disappears and the flow gets a focused column. */
+.ob--flow {
+  display: flex;
+  justify-content: center;
+  padding-top: 64px;
+}
+
+.ob--flow .ob__card {
+  width: 100%;
+  max-width: 520px;
+}
+
+/* The popup screens are reused verbatim inside the tab — relax the popup's box here. */
+.ob--flow .screen {
+  min-height: 0;
+  padding: 0;
+  width: 100%;
+  max-width: 520px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 26px;
+  box-shadow: 0 24px 60px -30px rgb(0 0 0 / 55%);
+}
+
+/* The recovery phrase gets three columns of room it never had in the popup. */
+.ob--flow .phrase {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.ob__done-mark {
+  margin-bottom: 16px;
 }
 
 button,
@@ -172,9 +339,7 @@ textarea {
   margin-bottom: 20px;
 }
 
-.brand__mark {
-  width: 24px;
-  height: 24px;
+.mark {
   flex: none;
   display: block;
 }
@@ -485,4 +650,60 @@ textarea {
 
 .notice--ok {
   color: var(--success);
+}
+
+
+/* ── motion: it has a job, or it doesn't ship ───────────────────────────── */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ob__pitch,
+.ob__card,
+.screen {
+  animation: rise 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.ob__actions .ob__card {
+  animation-delay: 0.06s;
+}
+
+/* Each recovery word settles in turn — it slows the eye down on the one screen where
+   slowing the eye down is the entire point. */
+.phrase li {
+  animation: rise 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.phrase li:nth-child(1) { animation-delay: 0.02s; }
+.phrase li:nth-child(2) { animation-delay: 0.04s; }
+.phrase li:nth-child(3) { animation-delay: 0.06s; }
+.phrase li:nth-child(4) { animation-delay: 0.08s; }
+.phrase li:nth-child(5) { animation-delay: 0.1s; }
+.phrase li:nth-child(6) { animation-delay: 0.12s; }
+.phrase li:nth-child(7) { animation-delay: 0.14s; }
+.phrase li:nth-child(8) { animation-delay: 0.16s; }
+.phrase li:nth-child(9) { animation-delay: 0.18s; }
+.phrase li:nth-child(10) { animation-delay: 0.2s; }
+.phrase li:nth-child(11) { animation-delay: 0.22s; }
+.phrase li:nth-child(12) { animation-delay: 0.24s; }
+
+.btn:not(:disabled):active {
+  transform: translateY(1px);
+}
+
+/* Respect the setting. Motion sickness is not a design opinion. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

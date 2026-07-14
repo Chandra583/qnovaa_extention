@@ -50,6 +50,49 @@ export async function openPopup(context: BrowserContext, extensionId: string): P
   return page;
 }
 
+/**
+ * The full-tab onboarding page (opened by the SW on install in the real product).
+ * Onboarding moved out of the popup because a stray click there closed it, killed the worker, and
+ * destroyed an un-persisted wallet mid-flow. The e2e follows the user, so it drives the tab.
+ */
+export async function openOnboarding(context: BrowserContext, extensionId: string): Promise<Page> {
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`chrome-extension://${extensionId}/onboarding.html`);
+  // WebAuthn REFUSES on an unfocused page ("the page does not have focus"). A real user clicking
+  // Create has focus by definition; a Playwright-opened tab does not necessarily. Not a product
+  // bug — but without this, every passkey test fails for a reason that has nothing to do with us.
+  await page.bringToFront();
+  return page;
+}
+
+/**
+ * Navigates an EXISTING page to the popup.
+ * Deliberately the same page object: a virtual authenticator is bound to its CDP session, which
+ * is bound to the target. Opening a second page would lose the passkey we just enrolled.
+ */
+export async function gotoPopup(page: Page, extensionId: string): Promise<void> {
+  await page.setViewportSize({ width: 380, height: 600 });
+  await page.goto(`chrome-extension://${extensionId}/popup.html`);
+  await page.bringToFront(); // WebAuthn needs focus — see openOnboarding
+}
+
+/**
+ * Onboarding finishes in the TAB; the wallet screen lives in the POPUP. This walks the real user
+ * path between them: open the popup (locked, always), unlock, land on the wallet.
+ */
+export async function unlockPopup(
+  page: Page,
+  extensionId: string,
+  passphrase = 'e2e-pass-123',
+): Promise<void> {
+  await gotoPopup(page, extensionId);
+  await expect(page.getByTestId('lockstate')).toHaveText('Locked'); // 🔒 always locked on open
+  await page.getByTestId('passphrase').fill(passphrase);
+  await page.getByTestId('unlock-passphrase').click();
+  await page.getByTestId('address').waitFor({ timeout: 20_000 });
+}
+
 /** Reads the 12 words off the "write these down" screen. */
 export async function readMnemonic(page: Page): Promise<string[]> {
   await page.getByTestId('mnemonic').waitFor({ timeout: 20_000 });

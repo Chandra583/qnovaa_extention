@@ -13,5 +13,13 @@ export default defineConfig({
   plugins: [react(), crx({ manifest: manifest as ManifestV3Export })],
   build: {
     target: 'es2022',
+    rollupOptions: {
+      // onboarding.html is a full-tab page, not referenced from the manifest (it is opened by
+      // the service worker on install via chrome.tabs.create — which needs NO permission).
+      // CRXJS only auto-discovers manifest-referenced HTML, so it is declared as an extra entry.
+      input: {
+        onboarding: 'onboarding.html',
+      },
+    },
   },
 });

@@ -13,8 +13,9 @@ import {
   VAULT_KEY,
   addAuthenticator,
   createWallet,
+  gotoPopup,
   launchExtension,
-  openPopup,
+  openOnboarding,
   storageDump,
 } from './helpers';
 
@@ -32,7 +33,7 @@ async function wraps(page: import('@playwright/test').Page): Promise<Wrap[]> {
 test('PRF-capable: the passkey alone unlocks the vault — no passphrase typed', async () => {
   const { context, extensionId } = await launchExtension();
   try {
-    const page = await openPopup(context, extensionId);
+    const page = await openOnboarding(context, extensionId);
     await addAuthenticator(page, true);
     await page.reload();
 
@@ -45,8 +46,8 @@ test('PRF-capable: the passkey alone unlocks the vault — no passphrase typed',
     expect(prf?.credentialId).toBeTruthy();
     expect(prf?.prfSalt).toBeTruthy();
 
-    // Reopen: the vault MUST be locked (the 1.1 free-unlock stand-in is gone).
-    await page.reload();
+    // Open the POPUP: the vault MUST be locked (the 1.1 free-unlock stand-in is gone).
+    await gotoPopup(page, extensionId);
     await expect(page.getByTestId('lockstate')).toHaveText('Locked');
 
     await page.getByTestId('unlock-passkey').click();
@@ -59,7 +60,7 @@ test('PRF-capable: the passkey alone unlocks the vault — no passphrase typed',
 test('PRF-absent: no prf wrap is written, and the passphrase unlocks the same vault', async () => {
   const { context, extensionId } = await launchExtension();
   try {
-    const page = await openPopup(context, extensionId);
+    const page = await openOnboarding(context, extensionId);
     await addAuthenticator(page, false);
     await page.reload();
 
@@ -68,7 +69,7 @@ test('PRF-absent: no prf wrap is written, and the passphrase unlocks the same va
     // 🔒 No PRF → only the passphrase wrap, which is ALWAYS present.
     expect((await wraps(page)).map((x) => x.kind)).toEqual(['pass']);
 
-    await page.reload();
+    await gotoPopup(page, extensionId);
     await expect(page.getByTestId('lockstate')).toHaveText('Locked');
     await expect(page.getByTestId('unlock-passkey')).toHaveCount(0);
 
@@ -83,12 +84,12 @@ test('PRF-absent: no prf wrap is written, and the passphrase unlocks the same va
 test('user-cancels the passkey prompt → error, vault stays LOCKED, passphrase still works', async () => {
   const { context, extensionId } = await launchExtension();
   try {
-    const page = await openPopup(context, extensionId);
+    const page = await openOnboarding(context, extensionId);
     const { cdp, authenticatorId } = await addAuthenticator(page, true);
     await page.reload();
 
     const address = await createWallet(page);
-    await page.reload();
+    await gotoPopup(page, extensionId);
 
     // Simulate dismissing Touch ID: user verification stops succeeding.
     await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: false });
@@ -110,7 +111,7 @@ test('user-cancels the passkey prompt → error, vault stays LOCKED, passphrase 
 test('authenticator destroyed after enrolment → the passphrase still opens the SAME vault', async () => {
   const { context, extensionId } = await launchExtension();
   try {
-    const page = await openPopup(context, extensionId);
+    const page = await openOnboarding(context, extensionId);
     const { cdp, authenticatorId } = await addAuthenticator(page, true);
     await page.reload();
 
@@ -120,7 +121,7 @@ test('authenticator destroyed after enrolment → the passphrase still opens the
     // but the wrap SET is intact — so the passphrase must still work. This is the test that
     // proves the passphrase wrap is a genuine recovery path, not decoration.
     await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId });
-    await page.reload();
+    await gotoPopup(page, extensionId);
 
     await page.getByTestId('passphrase').fill('e2e-pass-123');
     await page.getByTestId('unlock-passphrase').click();
@@ -146,7 +147,7 @@ function fieldNames(value: unknown, into = new Set<string>()): Set<string> {
 test('🔒 storage holds ciphertext + public metadata only — no PRF output, KEK, or seed', async () => {
   const { context, extensionId } = await launchExtension();
   try {
-    const page = await openPopup(context, extensionId);
+    const page = await openOnboarding(context, extensionId);
     await addAuthenticator(page, true);
     await page.reload();
     await createWallet(page);

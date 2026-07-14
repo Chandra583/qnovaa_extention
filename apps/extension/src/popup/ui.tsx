@@ -11,19 +11,44 @@ import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactElement, ReactNode
 
 /* ── brand ──────────────────────────────────────────────────────────────── */
 
-/** The QNovaa mark: a nova core with an orbital ring. Inline SVG — no icon font. */
-function Mark(): ReactElement {
+/**
+ * The QNovaa mark: a nova core with a tilted orbit.
+ *
+ * The previous mark was a ring plus a diagonal stroke, which — at 24px — read unmistakably as a
+ * MAGNIFYING GLASS. A wallet whose logo looks like a search icon is a wallet nobody trusts. This
+ * one is a four-point nova (the brand) inside an orbital ellipse (the "every era" thesis), and it
+ * still resolves at 20px. Inline SVG: 🔒 no icon font, no third-party asset (rules.md §1).
+ */
+export function Mark({ size = 24 }: { size?: number | undefined }): ReactElement {
   return (
-    <svg className="brand__mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <svg
+      className="mark"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+    >
       <defs>
-        <linearGradient id="qn" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#9b83ff" />
+        <linearGradient id="qn-grad" x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#a78bff" />
           <stop offset="1" stopColor="#22d3ee" />
         </linearGradient>
       </defs>
-      <circle cx="12" cy="12" r="9.25" stroke="url(#qn)" strokeWidth="1.5" opacity="0.55" />
-      <circle cx="12" cy="12" r="4.25" fill="url(#qn)" />
-      <path d="M15 15L20 20" stroke="url(#qn)" strokeWidth="2.25" strokeLinecap="round" />
+      {/* the ring — the era the key outlives. Thin, so it frames rather than competes. */}
+      <circle
+        cx="12"
+        cy="12"
+        r="10.4"
+        stroke="url(#qn-grad)"
+        strokeWidth="1.2"
+        opacity="0.42"
+      />
+      {/* the nova — solid and crisp, so the mark still reads at 20px */}
+      <path
+        d="M12 3.6c.72 4.35 3.33 6.96 7.68 7.68-4.35.72-6.96 3.33-7.68 7.68-.72-4.35-3.33-6.96-7.68-7.68 4.35-.72 6.96-3.33 7.68-7.68Z"
+        fill="url(#qn-grad)"
+      />
     </svg>
   );
 }
@@ -31,7 +56,7 @@ function Mark(): ReactElement {
 export function Brand({ meta }: { meta?: string | undefined }): ReactElement {
   return (
     <header className="brand">
-      <Mark />
+      <Mark size={22} />
       <h1 className="brand__name">QNovaa</h1>
       {meta !== undefined && <span className="brand__meta">{meta}</span>}
     </header>

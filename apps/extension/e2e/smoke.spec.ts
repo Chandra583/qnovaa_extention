@@ -9,9 +9,9 @@ test('popup loads and completes a worker round-trip', async () => {
     const page = await openPopup(context, extensionId);
     await expect(page.getByRole('heading', { name: 'QNovaa' })).toBeVisible();
     await expect(page.getByTestId('roundtrip')).toHaveText('worker round-trip OK');
-    // A fresh profile has no vault → onboarding, not the unlock screen.
-    await expect(page.getByTestId('goto-create')).toBeVisible();
-    await expect(page.getByTestId('goto-import')).toBeVisible();
+    // A fresh profile has no vault. The popup does NOT onboard — it hands off to the full tab,
+    // because a stray click closes the popup and would destroy an un-persisted wallet mid-flow.
+    await expect(page.getByTestId('goto-onboarding')).toBeVisible();
   } finally {
     await context.close();
   }

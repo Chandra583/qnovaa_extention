@@ -1,32 +1,31 @@
 /**
- * Popup router (phases.md 1.4.1): Welcome → Create | Import, then Unlock → Wallet.
- * A tiny state machine rather than a router library — 🔒 no new dependency, and nothing
- * third-party runs on a surface that can hold an unlocked vault (rules.md §1).
+ * Popup router. The popup does what a popup should: unlock → wallet.
  *
- * 🔒 The zustand store holds PUBLIC data only (address, lock state, notices). The mnemonic,
- * the passphrase, and the PRF key handle never enter it — they live in transient component
- * state inside the flow that needs them, and are wiped when it ends.
+ * 🔒 ONBOARDING IS NOT HERE ANY MORE, and that is a safety fix, not a layout preference. The
+ * popup closes on focus loss, which kills the crypto worker — and during the recovery-phrase step
+ * nothing is persisted yet (ADR-013), so a stray click destroyed the wallet outright. Onboarding
+ * now runs in a full tab (`onboarding.html`, opened by the service worker on install, the way
+ * MetaMask and Phantom do). A tab cannot be dismissed by a click elsewhere. It also stops Chrome
+ * clipping the passkey dialog inside a 380px box (Bitwarden clients#4365).
+ *
+ * 🔒 The zustand store holds PUBLIC data only (address, lock state, notices). The mnemonic, the
+ * passphrase, and the PRF key handle never enter it.
  */
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
-import type { PrfEnrollment } from '@qnovaa/core';
 import { VaultClient } from './vault/client';
 import { ChromeStorageAdapter } from './vault/storage';
 import { useUiStore } from './state/store';
-import {
-  enrollment,
-  evaluatePrf,
-  isPasskeyAvailable,
-  newPrfSalt,
-  registerPasskey,
-  type PasskeyMeta,
-} from './auth/webauthn';
-import { CreateFlow } from './onboarding/CreateFlow';
-import { ImportFlow } from './onboarding/ImportFlow';
+import { isPasskeyAvailable, type PasskeyMeta } from './auth/webauthn';
 import { UnlockScreen } from './wallet/UnlockScreen';
 import { WalletScreen } from './wallet/WalletScreen';
 import { Button, Notice, Screen } from './ui';
 
-type Route = 'loading' | 'welcome' | 'create' | 'import' | 'locked' | 'wallet';
+type Route = 'loading' | 'welcome' | 'locked' | 'wallet';
+
+/** Opens the full-tab onboarding page. 🔒 `chrome.tabs.create` needs no permission. */
+function openOnboarding(): void {
+  void chrome.tabs.create({ url: chrome.runtime.getURL('onboarding.html') });
+}
 
 export function App(): ReactElement {
   const version = chrome.runtime.getManifest().version;
@@ -36,7 +35,6 @@ export function App(): ReactElement {
   const clientRef = useRef<VaultClient | null>(null);
   const [route, setRoute] = useState<Route>('loading');
   const [passkey, setPasskey] = useState<PasskeyMeta | null>(null);
-  const [canUsePasskey, setCanUsePasskey] = useState(false);
   const [backupVerified, setBackupVerified] = useState(false);
 
   useEffect(() => {
@@ -54,12 +52,12 @@ export function App(): ReactElement {
         // 🔒 After INIT the vault is LOCKED — there is no free unlock (task 1.3).
         setLocked((await client.status()).locked);
         setPasskey(await client.loadPasskey());
-        setCanUsePasskey(await isPasskeyAvailable());
+        void isPasskeyAvailable(); // warm the platform check; the unlock screen reads meta
         setBackupVerified(await client.isBackupVerified());
         setRoute((await client.hasVault()) ? 'locked' : 'welcome');
       } catch {
         setRoundtrip('fail');
-        setNotice('could not start the vault worker');
+        setNotice('Could not start the vault worker.');
         setRoute('welcome');
       }
     })();
@@ -69,46 +67,6 @@ export function App(): ReactElement {
       clientRef.current = null;
     };
   }, [setAddress, setLocked, setNotice, setRoundtrip]);
-
-  /**
-   * Enrols a passkey and evaluates its PRF (task 1.3). 🔒 Credential metadata is persisted the
-   * INSTANT create() resolves: a passkey cannot be deleted, so losing track of one here would
-   * strand an orphan on the authenticator with every retry. An existing credential is reused.
-   */
-  const enrolPasskey = useCallback(
-    async (client: VaultClient): Promise<PrfEnrollment | undefined> => {
-      if (!canUsePasskey) {
-        return undefined;
-      }
-      const salt = newPrfSalt();
-      let meta = passkey;
-      let key: CryptoKey | null = null;
-      if (!meta) {
-        const registration = await registerPasskey(salt);
-        meta = registration.meta;
-        key = registration.key; // non-null iff create() already returned PRF results
-        await client.savePasskey(meta); // 🔒 orphan guard — before anything else can fail
-        setPasskey(meta);
-      }
-      if (!meta.prfSupported) {
-        return undefined; // passkey works, no PRF → passphrase fallback (1.3.3)
-      }
-      key ??= await evaluatePrf(meta.credentialId, salt);
-      return enrollment(meta, salt, key);
-    },
-    [canUsePasskey, passkey],
-  );
-
-  const onOnboarded = useCallback(
-    (addr: string): void => {
-      setAddress(addr);
-      setLocked(false);
-      setBackupVerified(true);
-      setNotice(null);
-      setRoute('wallet');
-    },
-    [setAddress, setLocked, setNotice],
-  );
 
   const onUnlocked = useCallback(
     (addr: string): void => {
@@ -132,7 +90,7 @@ export function App(): ReactElement {
     setLocked(true);
     setPasskey(null);
     setBackupVerified(false);
-    setNotice('wallet erased');
+    setNotice(null);
     setRoute('welcome');
   }, [setAddress, setLocked, setNotice]);
 
@@ -144,28 +102,6 @@ export function App(): ReactElement {
           Starting the vault…
         </p>
       </Screen>
-    );
-  }
-
-  if (route === 'create') {
-    return (
-      <CreateFlow
-        client={client}
-        enrolPasskey={enrolPasskey}
-        onDone={onOnboarded}
-        onCancel={() => setRoute('welcome')}
-      />
-    );
-  }
-
-  if (route === 'import') {
-    return (
-      <ImportFlow
-        client={client}
-        enrolPasskey={enrolPasskey}
-        onDone={onOnboarded}
-        onCancel={() => setRoute('welcome')}
-      />
     );
   }
 
@@ -194,14 +130,13 @@ export function App(): ReactElement {
     );
   }
 
+  // No wallet yet. The popup does NOT onboard — it hands off to the tab (see the file header).
   return (
     <Screen
       meta={`v${version}`}
-      title="A wallet built to outlive RSA"
-      subtitle="Self-custody, passkey-first, and ready for post-quantum signatures."
+      title="One seed. Every era."
+      subtitle="Set up your wallet in a full tab — you'll need room, and a pen."
       footer={
-        // Diagnostics belong in the footer, not the headline. It was a headline because this
-        // screen used to be a test rig; it is a product now.
         <p data-testid="roundtrip" className="faint">
           {workerRoundtrip === 'ok'
             ? 'worker round-trip OK'
@@ -212,11 +147,8 @@ export function App(): ReactElement {
       }
     >
       <div className="stack">
-        <Button data-testid="goto-create" onClick={() => setRoute('create')}>
-          Create a new wallet
-        </Button>
-        <Button data-testid="goto-import" variant="secondary" onClick={() => setRoute('import')}>
-          Import an existing wallet
+        <Button data-testid="goto-onboarding" onClick={openOnboarding}>
+          Get started
         </Button>
         <Notice text={notice} />
       </div>

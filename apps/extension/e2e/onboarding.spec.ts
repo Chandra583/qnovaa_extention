@@ -13,26 +13,28 @@ import {
   addAuthenticator,
   completeQuiz,
   createWallet,
+  gotoPopup,
   launchExtension,
-  openPopup,
+  openOnboarding,
   readMnemonic,
   storageDump,
+  unlockPopup,
 } from './helpers';
 
 test('create → forced backup quiz → receive unlocks', async () => {
   const { context, extensionId } = await launchExtension();
   try {
-    const page = await openPopup(context, extensionId);
+    const page = await openOnboarding(context, extensionId);
     await addAuthenticator(page, true);
     await page.reload();
 
     const address = await createWallet(page);
     expect(address).toMatch(/^0x[0-9a-fA-F]{40}$/);
-    // 🔒 FR-1.2: receive is gated on backup verification, and only the quiz opens it.
-    await expect(page.getByTestId('receive-state')).toHaveText('Backed up');
+    expect((await storageDump(page))[META_KEY]).toBe(JSON.stringify({ backupVerified: true }));
 
-    const dump = await storageDump(page);
-    expect(dump[META_KEY]).toBe(JSON.stringify({ backupVerified: true }));
+    // 🔒 FR-1.2: receive is gated on backup verification, and only the quiz opens it.
+    await unlockPopup(page, extensionId);
+    await expect(page.getByTestId('receive-state')).toHaveText('Backed up');
   } finally {
     await context.close();
   }
@@ -41,7 +43,7 @@ test('create → forced backup quiz → receive unlocks', async () => {
 test('🔒 refusing the quiz persists NOTHING — across a popup reopen there is no wallet at all', async () => {
   const { context, extensionId } = await launchExtension();
   try {
-    const page = await openPopup(context, extensionId);
+    const page = await openOnboarding(context, extensionId);
     await addAuthenticator(page, true);
     await page.reload();
 
@@ -71,7 +73,7 @@ test('🔒 refusing the quiz persists NOTHING — across a popup reopen there is
 test('🔒 a wrong quiz answer does NOT unlock or persist — and the quiz can be retried', async () => {
   const { context, extensionId } = await launchExtension();
   try {
-    const page = await openPopup(context, extensionId);
+    const page = await openOnboarding(context, extensionId);
     await addAuthenticator(page, true);
     await page.reload();
 
@@ -98,7 +100,7 @@ test('🔒 a wrong quiz answer does NOT unlock or persist — and the quiz can b
 test('import of the known test mnemonic yields the reference address 0', async () => {
   const { context, extensionId } = await launchExtension();
   try {
-    const page = await openPopup(context, extensionId);
+    const page = await openOnboarding(context, extensionId);
     await addAuthenticator(page, true);
     await page.reload();
 
@@ -111,7 +113,9 @@ test('import of the known test mnemonic yields the reference address 0', async (
     await page.getByTestId('import').click();
 
     await expect(page.getByTestId('address')).toHaveText(TEST_ADDRESS_0, { timeout: 20_000 });
+
     // Import implies backup — the user already holds the phrase.
+    await unlockPopup(page, extensionId);
     await expect(page.getByTestId('receive-state')).toHaveText('Backed up');
   } finally {
     await context.close();
@@ -121,7 +125,7 @@ test('import of the known test mnemonic yields the reference address 0', async (
 test('import rejects a bad phrase: per-word flags, then a checksum failure', async () => {
   const { context, extensionId } = await launchExtension();
   try {
-    const page = await openPopup(context, extensionId);
+    const page = await openOnboarding(context, extensionId);
     await page.getByTestId('goto-import').click();
 
     // A word that is not in the BIP-39 list is flagged BY POSITION.
@@ -142,7 +146,7 @@ test('import rejects a bad phrase: per-word flags, then a checksum failure', asy
 test('wipe: type-to-confirm erases the envelope, meta, and credential (1.4.4)', async () => {
   const { context, extensionId } = await launchExtension();
   try {
-    const page = await openPopup(context, extensionId);
+    const page = await openOnboarding(context, extensionId);
     await addAuthenticator(page, true);
     await page.reload();
     await createWallet(page);
@@ -150,6 +154,7 @@ test('wipe: type-to-confirm erases the envelope, meta, and credential (1.4.4)', 
     const before = await storageDump(page);
     expect(Object.keys(before).sort()).toEqual([PASSKEY_KEY, META_KEY, VAULT_KEY].sort());
 
+    await unlockPopup(page, extensionId);
     await page.getByTestId('wipe').click();
     // Double confirmation: the button is inert until the exact word is typed.
     await expect(page.getByTestId('wipe-go')).toBeDisabled();
@@ -159,7 +164,7 @@ test('wipe: type-to-confirm erases the envelope, meta, and credential (1.4.4)', 
     await expect(page.getByTestId('wipe-go')).toBeEnabled();
     await page.getByTestId('wipe-go').click();
 
-    await expect(page.getByTestId('goto-create')).toBeVisible();
+    await expect(page.getByTestId('goto-onboarding')).toBeVisible();
     expect(await storageDump(page)).toEqual({}); // 🔒 everything gone
   } finally {
     await context.close();
@@ -173,12 +178,12 @@ test('🔒 a LOCKED-OUT user can reset and re-import — the way out does not re
   // having recovered is not a recovery path.
   const { context, extensionId } = await launchExtension();
   try {
-    const page = await openPopup(context, extensionId);
+    const page = await openOnboarding(context, extensionId);
     await addAuthenticator(page, false); // no PRF → passphrase is the only unlock
     await page.reload();
 
     await createWallet(page, 'the-forgotten-one');
-    await page.reload();
+    await gotoPopup(page, extensionId);
     await expect(page.getByTestId('lockstate')).toHaveText('Locked');
 
     // The user cannot unlock — wrong passphrase, forever.
@@ -192,16 +197,18 @@ test('🔒 a LOCKED-OUT user can reset and re-import — the way out does not re
     await page.getByTestId('reset-confirm').fill('RESET');
     await page.getByTestId('reset-go').click();
 
-    await expect(page.getByTestId('goto-create')).toBeVisible();
+    await expect(page.getByTestId('goto-onboarding')).toBeVisible();
     expect(await storageDump(page)).toEqual({}); // 🔒 everything gone
 
     // And they get back in with the 12 words they wrote down — which is the whole point.
-    await page.getByTestId('goto-import').click();
-    await page.getByTestId('phrase').fill(TEST_MNEMONIC);
-    await page.getByTestId('phrase').blur();
-    await page.getByTestId('passphrase').fill('a-brand-new-passphrase');
-    await page.getByTestId('import').click();
-    await expect(page.getByTestId('address')).toHaveText(TEST_ADDRESS_0, { timeout: 20_000 });
+    await openOnboarding(context, extensionId).then(async (tab) => {
+      await tab.getByTestId('goto-import').click();
+      await tab.getByTestId('phrase').fill(TEST_MNEMONIC);
+      await tab.getByTestId('phrase').blur();
+      await tab.getByTestId('passphrase').fill('a-brand-new-passphrase');
+      await tab.getByTestId('import').click();
+      await expect(tab.getByTestId('address')).toHaveText(TEST_ADDRESS_0, { timeout: 20_000 });
+    });
   } finally {
     await context.close();
   }
@@ -210,7 +217,7 @@ test('🔒 a LOCKED-OUT user can reset and re-import — the way out does not re
 test('🔒 the mnemonic never reaches storage, and there is no copy button', async () => {
   const { context, extensionId } = await launchExtension();
   try {
-    const page = await openPopup(context, extensionId);
+    const page = await openOnboarding(context, extensionId);
     await addAuthenticator(page, true);
     await page.reload();
 

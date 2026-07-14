@@ -5,28 +5,41 @@
  *
  * ESLint enforces the IMPORT rule; only the built bundle proves what SHIPPED.
  *
- * ⚠️ HOW NOT TO WRITE THIS TEST — two ways I got this wrong before landing it:
- *  1. Do NOT grep for words like "Mnemonic" / "argon2" / "wordlist". They legitimately appear in
- *     the popup as a method name (`revealMnemonic`), a Zod literal (`alg: 'argon2id'` — the popup
- *     validates envelopes), and UI copy ("not in the BIP-39 wordlist"). That test cries wolf.
- *  2. Do NOT grep for identifiers like `SigningKey` or `HDNodeWallet`. The bundle is MINIFIED;
- *     class names are mangled away, so the assertion silently tests nothing.
+ * ⚠️ HOW NOT TO WRITE THIS TEST — three ways I got it wrong before it worked:
+ *  1. Do NOT grep for words like "Mnemonic" / "argon2" / "wordlist". They legitimately appear on
+ *     the main thread as a method name (`revealMnemonic`), a Zod literal (`alg: 'argon2id'` — the
+ *     popup validates envelopes), and UI copy ("not in the BIP-39 wordlist"). That test cries wolf.
+ *  2. Do NOT grep for identifiers like `SigningKey`. The bundle is MINIFIED; class names are
+ *     mangled away, so the assertion silently tests nothing.
+ *  3. Do NOT read only the entry chunk. Rollup splits shared code into COMMON chunks — the popup
+ *     entry is ~7 kB and pulls a ~270 kB shared chunk alongside it. Reading just the entry means
+ *     asserting against a stub and passing for the wrong reason.
  *
- * Anchor on things a minifier CANNOT touch: cryptographic constants and data payloads. The
- * secp256k1 field prime is either in a bundle or it isn't — there is no ambiguity, and no
- * amount of renaming makes it disappear.
+ * So: parse the HTML for EVERY script it loads, concatenate them, and anchor on things a minifier
+ * cannot touch — cryptographic constants and data payloads. The secp256k1 field prime is either
+ * in a bundle or it isn't.
  */
 import { expect, test } from '@playwright/test';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const assetsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist/assets');
+const distDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist');
 
-function bundle(prefix: string): string {
-  const file = readdirSync(assetsDir).find((f) => f.startsWith(prefix) && f.endsWith('.js'));
-  expect(file, `no ${prefix}* bundle in dist/assets — run \`pnpm build\` first`).toBeDefined();
-  return readFileSync(path.join(assetsDir, file ?? ''), 'utf8');
+/** Everything a page actually executes: its entry chunk plus every shared chunk it pulls in. */
+function pageCode(htmlFile: string): string {
+  const html = readFileSync(path.join(distDir, htmlFile), 'utf8');
+  const refs = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+\.js)"/g)].map((m) => m[1] ?? '');
+  expect(refs.length, `${htmlFile} references no scripts — the parse is broken`).toBeGreaterThan(0);
+  return refs.map((ref) => readFileSync(path.join(distDir, ref), 'utf8')).join('\n');
+}
+
+function workerCode(): string {
+  const file = readdirSync(path.join(distDir, 'assets')).find(
+    (f) => f.startsWith('crypto.worker-') && f.endsWith('.js'),
+  );
+  expect(file, 'no crypto.worker bundle — run `pnpm build`').toBeDefined();
+  return readFileSync(path.join(distDir, 'assets', file ?? ''), 'utf8');
 }
 
 /** secp256k1 field prime — the curve ECDSA signs on. Survives any minifier. */
@@ -39,29 +52,31 @@ const BIP39_PAYLOAD = '0erleonalorenseince';
 /** Everything that means "key material is handled here". */
 const KEY_MACHINERY = [SECP256K1_PRIME, SECP256K1_ORDER, BIP39_PAYLOAD, 'WebAssembly'];
 
-test('🔒 the popup bundle carries NO key machinery — no curve, no wordlist, no WASM', () => {
-  const popup = bundle('popup.html-');
-  for (const marker of KEY_MACHINERY) {
-    expect(popup.includes(marker), `popup bundle must not contain ${marker.slice(0, 24)}…`).toBe(
-      false,
-    );
-  }
-});
+for (const page of ['popup.html', 'onboarding.html']) {
+  test(`🔒 ${page} carries NO key machinery — no curve, no wordlist, no WASM`, () => {
+    const code = pageCode(page);
+    // Sanity: we must be reading the REAL bundle, not a 7 kB stub (mistake #3 above).
+    expect(code.length, `${page} bundle looks too small — are we missing a shared chunk?`).toBeGreaterThan(50_000);
+    for (const marker of KEY_MACHINERY) {
+      expect(code.includes(marker), `${page} must not contain ${marker.slice(0, 24)}…`).toBe(false);
+    }
+  });
+}
 
 test('🔒 the crypto worker DOES carry it (it is the vault — the inverse must hold too)', () => {
-  // Without this, the popup check could go green for the WRONG reason: if someone deleted the
-  // crypto entirely, "no secp256k1 in the popup" would still pass. Assert it lives where it should.
-  const worker = bundle('crypto.worker-');
+  // Without this, the main-thread checks could go green for the WRONG reason: if someone deleted
+  // the crypto entirely, "no secp256k1 in the popup" would still pass.
+  const worker = workerCode();
   for (const marker of KEY_MACHINERY) {
-    expect(worker.includes(marker), `worker bundle must contain ${marker.slice(0, 24)}…`).toBe(true);
+    expect(worker.includes(marker), `worker must contain ${marker.slice(0, 24)}…`).toBe(true);
   }
 });
 
 test('🔒 ADR-014: the crypto worker has NO network client — it has nowhere to send keys', () => {
   // This is what makes a compromised worker survivable. RPC lives on the main thread and moves
-  // only public values (balances, gas, nonces, receipts, already-signed payloads). If a JSON-RPC
-  // client ever lands in the vault, the vault gains an exfiltration channel. It must not.
-  const worker = bundle('crypto.worker-');
+  // only public values. If a JSON-RPC client ever lands in the vault, the vault gains an
+  // exfiltration channel. It must not.
+  const worker = workerCode();
   for (const method of ['eth_sendRawTransaction', 'eth_getBalance', 'eth_call', 'eth_estimateGas']) {
     expect(worker.includes(method), `worker must not contain a ${method} client`).toBe(false);
   }

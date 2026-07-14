@@ -340,6 +340,17 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   LOSING an authenticator leaves the wrap set intact (the `prf` wrap is merely unusable), so the
   passphrase still opens the vault, exactly as decision A requires. Removing a passkey in a future
   task requires resealing `ct` (cheap: the payload is in hand while unlocked).
+- **ADR-016 (2026-07, accepted; AMENDS ADR-001):** Onboarding runs in a FULL TAB
+  (`onboarding.html`), opened by the service worker on install. The popup keeps only
+  unlock → wallet.
+  Why: this is a safety fix, not a layout preference. The popup closes on focus loss, which kills
+  the crypto worker — and during the recovery-phrase step nothing is persisted yet (ADR-013), so
+  **a stray click destroyed the wallet outright**. A tab cannot be dismissed that way. It also stops
+  Chrome clipping the passkey dialog inside a 380px box (Bitwarden clients#4365 — the reason the
+  popup carries a hardcoded 540px min-height), and gives the 12-word screen room to be read.
+  🔒 `chrome.tabs.create` requires NO permission — the manifest stays `["storage"]` (rules.md §1).
+  ADR-001's reasoning is unchanged: the worker is owned by its HOST PAGE and keys die with it.
+  Consequence: the flows (`CreateFlow`/`ImportFlow`) are reused verbatim; only the host changed.
 - **ADR-014 (2026-07, accepted):** RPC lives on the MAIN THREAD. The crypto worker has no
   network access and must never gain any.
   Why: the worker today cannot reach the network at all, and that is a real (if initially
