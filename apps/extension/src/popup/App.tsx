@@ -175,6 +175,7 @@ export function App(): ReactElement {
         client={client}
         passkey={passkey}
         onUnlocked={onUnlocked}
+        onReset={onWiped}
         notice={notice}
         setNotice={setNotice}
       />

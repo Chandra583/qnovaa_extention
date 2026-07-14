@@ -166,6 +166,47 @@ test('wipe: type-to-confirm erases the envelope, meta, and credential (1.4.4)', 
   }
 });
 
+test('🔒 a LOCKED-OUT user can reset and re-import — the way out does not require getting in', async () => {
+  // The bug this pins: wipe used to exist only on the UNLOCKED screen. A user who forgot their
+  // passphrase (or whose envelope became unopenable after the ADR-010 format change) was
+  // stranded with no path forward but DevTools. A recovery path you can only reach by already
+  // having recovered is not a recovery path.
+  const { context, extensionId } = await launchExtension();
+  try {
+    const page = await openPopup(context, extensionId);
+    await addAuthenticator(page, false); // no PRF → passphrase is the only unlock
+    await page.reload();
+
+    await createWallet(page, 'the-forgotten-one');
+    await page.reload();
+    await expect(page.getByTestId('lockstate')).toHaveText('Locked');
+
+    // The user cannot unlock — wrong passphrase, forever.
+    await page.getByTestId('passphrase').fill('not-the-passphrase');
+    await page.getByTestId('unlock-passphrase').click();
+    await expect(page.getByTestId('notice')).toContainText(/reset/i);
+
+    // …and the way out is right there, on the locked screen.
+    await page.getByTestId('reset').click();
+    await expect(page.getByTestId('reset-go')).toBeDisabled(); // type-to-confirm
+    await page.getByTestId('reset-confirm').fill('RESET');
+    await page.getByTestId('reset-go').click();
+
+    await expect(page.getByTestId('goto-create')).toBeVisible();
+    expect(await storageDump(page)).toEqual({}); // 🔒 everything gone
+
+    // And they get back in with the 12 words they wrote down — which is the whole point.
+    await page.getByTestId('goto-import').click();
+    await page.getByTestId('phrase').fill(TEST_MNEMONIC);
+    await page.getByTestId('phrase').blur();
+    await page.getByTestId('passphrase').fill('a-brand-new-passphrase');
+    await page.getByTestId('import').click();
+    await expect(page.getByTestId('address')).toHaveText(TEST_ADDRESS_0, { timeout: 20_000 });
+  } finally {
+    await context.close();
+  }
+});
+
 test('🔒 the mnemonic never reaches storage, and there is no copy button', async () => {
   const { context, extensionId } = await launchExtension();
   try {
