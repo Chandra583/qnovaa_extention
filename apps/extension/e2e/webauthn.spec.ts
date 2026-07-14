@@ -128,6 +128,19 @@ test('authenticator destroyed after enrolment → the passphrase still opens the
   }
 });
 
+/** Every field name in a parsed JSON tree, recursively. */
+function fieldNames(value: unknown, into = new Set<string>()): Set<string> {
+  if (Array.isArray(value)) {
+    for (const item of value) fieldNames(item, into);
+  } else if (value !== null && typeof value === 'object') {
+    for (const [key, child] of Object.entries(value)) {
+      into.add(key);
+      fieldNames(child, into);
+    }
+  }
+  return into;
+}
+
 test('🔒 storage holds ciphertext + public metadata only — no PRF output, KEK, or seed', async () => {
   const { context, extensionId } = await launchExtension();
   try {
@@ -139,9 +152,44 @@ test('🔒 storage holds ciphertext + public metadata only — no PRF output, KE
     const dump = await storageDump(page);
     expect(Object.keys(dump).sort()).toEqual([PASSKEY_KEY, META_KEY, VAULT_KEY].sort());
 
-    const raw = JSON.stringify(dump).toLowerCase();
-    for (const banned of ['mnemonic', 'phrase', 'seed', 'privatekey', 'kek', 'prfoutput', 'entropy']) {
-      expect(raw).not.toContain(banned);
+    // 🔒 Assert the SHAPE, not raw substrings. A substring scan over base64 is worthless here:
+    // random ciphertext will eventually contain "kek" or "seed" by chance (it did), which makes
+    // the test flaky — and a security test that fails at random is one people learn to ignore.
+    // The real invariant is that no secret-shaped FIELD exists, so check the field names.
+    const names = new Set<string>();
+    for (const value of Object.values(dump)) {
+      fieldNames(JSON.parse(value as string), names);
+    }
+
+    // The complete, exhaustive list of what is allowed at rest. Anything new must be justified.
+    expect([...names].sort()).toEqual(
+      [
+        'aad',
+        'alg',
+        'credentialId',
+        'ct',
+        'descriptorSet',
+        'iterations',
+        'iv',
+        'kdf',
+        'kind',
+        'memorySize',
+        'parallelism',
+        'prfSalt',
+        'prfSupported',
+        'salt',
+        'v',
+        'wrappedKey',
+        'wraps',
+        'backupVerified',
+      ].sort(),
+    );
+
+    // …and belt-and-braces: no secret-shaped field name slipped in under any casing.
+    for (const banned of ['mnemonic', 'phrase', 'seed', 'privatekey', 'kek', 'prf', 'entropy']) {
+      for (const name of names) {
+        expect(name.toLowerCase()).not.toBe(banned);
+      }
     }
   } finally {
     await context.close();

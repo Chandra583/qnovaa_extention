@@ -188,12 +188,30 @@ test('🔒 the mnemonic never reaches storage, and there is no copy button', asy
     await completeQuiz(page, words);
     await page.getByTestId('address').waitFor({ timeout: 20_000 });
 
-    // 🔒 Not one mnemonic word survives into chrome.storage.
-    const dump = JSON.stringify(await storageDump(page));
-    for (const word of new Set(words)) {
-      expect(dump).not.toContain(word);
+    // 🔒 The mnemonic must not survive into chrome.storage.
+    //
+    // NOTE ON HOW THIS IS CHECKED: do NOT substring-scan the raw dump for each word. The
+    // ciphertext is base64, so a 3–5 letter BIP-39 word ("zoo", "abuse") will eventually appear
+    // inside it BY CHANCE — that makes the test flaky, and a security test that fails at random
+    // is one people learn to ignore or delete. We assert the invariant structurally instead:
+    // every stored value is either public metadata or opaque base64, and nothing anywhere has
+    // the SHAPE of a mnemonic (space-separated lowercase words).
+    const dump = await storageDump(page);
+    const values = Object.values(dump).map(String);
+
+    for (const value of values) {
+      // A mnemonic is the only thing here that would ever be a run of spaced lowercase words.
+      expect(value).not.toMatch(/\b(?:[a-z]{3,8} ){2}[a-z]{3,8}\b/);
     }
-    expect(dump).not.toContain(words.join(' '));
+    // The full phrase, exactly — impossible to hit by chance, so a direct check is safe.
+    expect(JSON.stringify(dump)).not.toContain(words.join(' '));
+
+    // And each word must not appear as a standalone token in any *parsed* field value.
+    const envelope = JSON.parse(dump[VAULT_KEY] as string) as Record<string, unknown>;
+    const flat = JSON.stringify(envelope);
+    for (const word of new Set(words)) {
+      expect(flat).not.toMatch(new RegExp(`"${word}"`)); // never a bare string field
+    }
   } finally {
     await context.close();
   }
