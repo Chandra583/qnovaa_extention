@@ -53,4 +53,7 @@ export {
 export type { VaultRequest, VaultResponse, VaultEvent, VaultMessage } from './vault/protocol';
 export { VaultSession } from './vault/session';
 export { handleVaultRequest } from './vault/dispatch';
+// 🔒 The one-time mnemonic grant (ADR-012). Pure state machine, no secrets — the worker owns
+// an instance; it lives in core so it can be exhaustively negative-tested.
+export { MnemonicGrant } from './vault/grant';
 export { zeroize, zeroizeAll } from './vault/zeroize';

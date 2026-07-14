@@ -16,8 +16,14 @@ export {
 export { hkdf, type Ikm } from '../kdf/hkdf';
 export { deriveKek, ARGON2_DEFAULT, ARGON2_TEST, type Argon2Profile } from '../kdf/argon2';
 export { sealVault, openVault, VaultAuthError } from '../vault/envelope';
-export { createVault, openVaultKeyring } from '../vault/manager';
+export { createVault, importVault, openVaultKeyring } from '../vault/manager';
 export type { CreatedVault, OpenedVault } from '../vault/manager';
-export { Keyring, type DerivedAccount } from '../keyring/keyring';
+export {
+  Keyring,
+  checkPhrase,
+  normalizePhrase,
+  type DerivedAccount,
+  type PhraseCheck,
+} from '../keyring/keyring';
 export { EcdsaSigner } from '../signers/ecdsa';
 export { signerRegistry, type SignerFactory } from '../signers/registry';

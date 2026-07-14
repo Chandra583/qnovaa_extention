@@ -31,10 +31,20 @@ export interface AccountInfo {
   readonly descriptor: string;
 }
 
+/**
+ * A freshly created wallet, NOT yet on disk. The envelope is ciphertext, so holding it in
+ * popup memory is safe — it is committed only once the backup quiz passes (task 1.4.2.3).
+ */
+export interface CreatedWallet extends AccountInfo {
+  readonly envelope: VaultEnvelopeV1;
+}
+
 /** storage key for the encrypted vault envelope (ciphertext only). */
 const VAULT_STORAGE_KEY = 'qnovaa.vault.envelope.v1';
 /** storage key for PUBLIC passkey metadata — {credentialId, prfSupported}. 🔒 No secrets. */
 const PASSKEY_STORAGE_KEY = 'qnovaa.auth.credential.v1';
+/** storage key for PUBLIC vault metadata — {backupVerified}. 🔒 No secrets. */
+const META_STORAGE_KEY = 'qnovaa.vault.meta.v1';
 /** Crypto ops (Argon2id) need more headroom than a plain round-trip. */
 const CRYPTO_TIMEOUT_MS = 30_000;
 /** A passkey tap blocks on a human — the OS prompt has no deadline we control. */
@@ -134,19 +144,81 @@ export class VaultClient {
     return wrap?.kind === 'prf' ? wrap.prfSalt : null;
   }
 
+  /** True once the mnemonic has been written down and quizzed (task 1.4.2.3). */
+  async isBackupVerified(): Promise<boolean> {
+    const raw = await this.storage.get(META_STORAGE_KEY);
+    return raw !== null && (JSON.parse(raw) as { backupVerified?: boolean }).backupVerified === true;
+  }
+
   /**
-   * Creates a wallet in the worker and persists the returned ciphertext envelope.
-   * 🔒 `passphrase` is always required — enrolling a passkey ADDS a wrap, it never
-   * replaces the passphrase wrap (rules.md §3 Auth).
+   * Creates a wallet in the worker. 🔒 The envelope is NOT persisted here (task 1.4.2.3):
+   * it is returned as ciphertext and held in popup memory until the backup quiz passes.
+   * If the user walks away mid-onboarding, nothing reaches disk — no un-backed-up wallet
+   * can ever exist on the device.
+   * `passphrase` is always required: a passkey ADDS a wrap, it never replaces the passphrase.
    */
-  async generate(passphrase: string, prf?: PrfEnrollment): Promise<AccountInfo> {
+  async generate(passphrase: string, prf?: PrfEnrollment): Promise<CreatedWallet> {
     const req: VaultRequest =
       prf === undefined
         ? { id: newId(), kind: 'GENERATE', passphrase }
         : { id: newId(), kind: 'GENERATE', passphrase, prf };
     const res = this.expect(await this.send(req, CRYPTO_TIMEOUT_MS), 'GENERATED');
-    await this.storage.set(VAULT_STORAGE_KEY, JSON.stringify(res.envelope));
+    return { address: res.address, descriptor: res.descriptor, envelope: res.envelope };
+  }
+
+  /**
+   * Imports an existing wallet. Backup is implied (the user already has the phrase), so the
+   * envelope IS persisted immediately and `backupVerified` is set.
+   */
+  async importWallet(
+    phrase: string,
+    passphrase: string,
+    prf?: PrfEnrollment,
+  ): Promise<AccountInfo> {
+    const req: VaultRequest =
+      prf === undefined
+        ? { id: newId(), kind: 'IMPORT', phrase, passphrase }
+        : { id: newId(), kind: 'IMPORT', phrase, passphrase, prf };
+    const res = this.expect(await this.send(req, CRYPTO_TIMEOUT_MS), 'GENERATED');
+    await this.commit(res.envelope);
     return { address: res.address, descriptor: res.descriptor };
+  }
+
+  /**
+   * ⚠️🔒 Spends the ONE-TIME mnemonic grant (task 1.4.2.1). The worker refuses a second call.
+   * The caller MUST render these words transiently and never store, log, or copy them.
+   */
+  async revealMnemonic(): Promise<readonly string[]> {
+    return this.expect(await this.send({ id: newId(), kind: 'REVEAL' }), 'MNEMONIC').words;
+  }
+
+  /** 🔒 Submits quiz answers; the WORKER grades them. We only ever learn pass/fail. */
+  async verifyBackup(answers: readonly { index: number; word: string }[]): Promise<boolean> {
+    const req: VaultRequest = { id: newId(), kind: 'VERIFY_BACKUP', answers: [...answers] };
+    return this.expect(await this.send(req), 'BACKUP').ok;
+  }
+
+  /** Per-word BIP-39 validation for the import UI — the wordlist stays in the worker. */
+  async checkPhrase(words: readonly string[]): Promise<{ wordValid: boolean[]; checksumOk: boolean }> {
+    const req: VaultRequest = { id: newId(), kind: 'CHECK_PHRASE', words: [...words] };
+    const res = this.expect(await this.send(req), 'PHRASE_CHECK');
+    return { wordValid: res.wordValid, checksumOk: res.checksumOk };
+  }
+
+  /**
+   * Writes the vault to disk and marks it backed up. 🔒 This is the ONLY place the envelope
+   * is persisted for a newly-created wallet, and it runs only after the quiz passes.
+   */
+  async commit(envelope: VaultEnvelopeV1): Promise<void> {
+    await this.storage.set(VAULT_STORAGE_KEY, JSON.stringify(envelope));
+    await this.storage.set(META_STORAGE_KEY, JSON.stringify({ backupVerified: true }));
+  }
+
+  /** 🔒 Wipes everything (task 1.4.4): ciphertext envelope, vault meta, credential meta. */
+  async wipe(): Promise<void> {
+    await this.storage.remove(VAULT_STORAGE_KEY);
+    await this.storage.remove(META_STORAGE_KEY);
+    await this.storage.remove(PASSKEY_STORAGE_KEY);
   }
 
   /** Loads the persisted envelope and unlocks it with either credential kind. */

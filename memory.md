@@ -11,7 +11,7 @@
 **Project:** QNovaa — post-quantum-ready, self-custody crypto wallet (MV3 extension). Product = QNovaa, token = QNC.
 **Repo:** this dir is the git root (pnpm workspace: `packages/core` + `apps/extension`).
 
-**Done & committed:** 1.0 scaffold (`4890194`) · 1.1 typed vault protocol + worker lifecycle (`75f7c63`) · 1.2 crypto core: keyring, AES-256-GCM envelope, EcdsaSigner (`fc33e02`) · 1.3 WebAuthn passkey auth, hybrid PRF (this commit).
+**Done & committed:** 1.0 scaffold (`4890194`) · 1.1 typed vault protocol + worker lifecycle (`75f7c63`) · 1.2 crypto core (`fc33e02`) · 1.3 WebAuthn passkey auth, hybrid PRF (`37d53f6`, `eb378ab`) · 1.4 onboarding UX + mandatory backup verification (this commit).
 
 **⚠️ 1.3 CODE-COMPLETE, ONE THING OUTSTANDING:** the automated matrix is green (CDP virtual
 authenticator, both `hasPrf: true` and `false`), but `phases.md` 1.3 DONE also requires the
@@ -19,16 +19,15 @@ authenticator, both `hasPrf: true` and `false`), but `phases.md` 1.3 DONE also r
 **The founder must run it** (see Manual below) before 1.3 is truly done. Boxes are ticked for the
 implemented sub-tasks; do not treat the manual run as skippable.
 
-**▶ NEXT: Step 1.4 — Wallet create/import UX + mandatory backup verification.** See `phases.md`
-§1.4. Note 1.4.4 (reset/wipe) must clear BOTH `qnovaa.vault.envelope.v1` AND
-`qnovaa.auth.credential.v1`. Note also: a passkey cannot be deleted programmatically — a wipe
-strands the credential on the authenticator; the create flow reuses existing metadata rather than
-re-registering (see `popup/auth/webauthn.ts`).
+**▶ NEXT: Step 1.5 — Send/receive BNB + BEP-20 on BSC.** See `phases.md` §1.5. The receive
+surface must stay gated on `backupVerified` (FR-1.2) — the flag and the gate already exist in
+`WalletScreen.tsx`. 🔒 Every signing flow goes through simulation/preview; the chain allowlist
+(BSC 56/97 sign-capable; ETH 1 / Polygon 137 read-only) is enforced IN THE WORKER, not the UI.
 
 **How to work (rules.md workflow):** read `CLAUDE.md` (auto-loaded) + `rules.md` (🔒 canonical) + `phases.md` before coding. One phases.md task per commit, message tagged `[1.4.x]`; when DONE, check the box in `phases.md` AND update this file (§1 + §5) in the SAME commit. Ask before adding any dependency.
 
 **Run/verify (from repo root):**
-- `pnpm install` (only if node_modules missing) · `pnpm build` · `pnpm typecheck` · `pnpm lint` (zero-warnings) · `pnpm test` (66 passing) · `pnpm e2e` (Playwright, 4 specs incl. the PRF matrix)
+- `pnpm install` (only if node_modules missing) · `pnpm build` · `pnpm typecheck` · `pnpm lint` (zero-warnings) · `pnpm test` (101 passing) · `pnpm e2e` (Playwright, 13 specs)
 - Manual (⚠️ the outstanding 1.3 DONE criterion): load `apps/extension/dist` at `chrome://extensions`.
   (a) PRF-capable: passphrase → Create → Touch ID (register, then PRF eval) → address appears.
   (b) Close + reopen popup → MUST read `vault: locked` → "Unlock with passkey" → same address.
@@ -41,8 +40,8 @@ re-registering (see `popup/auth/webauthn.ts`).
 
 ## 1. Current state
 
-- **Current step:** 1.4
-- **Last completed:** 1.3 (code-complete; ⚠️ manual Touch ID matrix still owed by the founder)
+- **Current step:** 1.5
+- **Last completed:** 1.4 (⚠️ 1.3's manual Touch ID matrix is STILL owed by the founder)
 - **Date:** 2026-07-14
 
 ## 2. Key decisions in effect (beyond rules.md §3)
@@ -99,6 +98,18 @@ re-registering (see `popup/auth/webauthn.ts`).
 - Scoping: background SW left minimal (contract documented) — runtime message channel is 1.5/1.6.
 - Manual auto-lock test: open `popup.html?idleLockMs=2000`, idle 2s → AUTO_LOCKED, vault shows locked.
 
+### 2026-07-14 — 1.2 · crypto vault core (keyring, envelope, ecdsa) · DONE (all criteria pass)
+- Core crypto (worker-only): crypto/{random,aes,bytes}, kdf/{hkdf,argon2}, vault/{envelope,manager},
+  descriptor codec bodies, EcdsaSigner (ethers) + registry, Keyring (generate/import/derive m/44'/60'/0'/0/i).
+- Dev demo (user-opted): protocol GENERATE/UNLOCK ⇄ GENERATED/UNLOCKED (envelope = ciphertext, address/descriptor
+  public); worker holds keyring while unlocked (guards double-unlock); ChromeStorageAdapter persists envelope;
+  popup passphrase + Create/Unlock/Lock shows the derived address. Passphrase in transient component state only.
+- Verified: build ✓ (worker bundles wasm) typecheck ✓ lint 0 ✓ **44 unit tests** (KAT: test-mnemonic → Hardhat
+  addresses 0xf39F…2266 / 0x7099…79C8; envelope round-trip + bit-flip + AAD-tamper + wrong-pass fail; argon2
+  deterministic; descriptor round-trip; sign→ethers-recover) ✓ e2e create-wallet ✓; manifest unchanged.
+- Boundary proven: popup bundle has NO WebAssembly/SigningKey/Mnemonic markers; ESLint errors on popup crypto import.
+- Manual: load dist, enter passphrase → Create (address + envelope in chrome.storage), Lock, reload, Unlock → same address.
+
 ### 2026-07-14 — 1.3 · WebAuthn passkey auth (hybrid PRF) · CODE-COMPLETE (manual matrix outstanding)
 - Core: `wraps[]` → discriminated union (`pass` | `prf{credentialId,prfSalt,iv,wrappedKey}`), envelope
   stays **v:1** (architecture §3.1 always specified both kinds). ONE random vaultSecret, wrapped twice.
@@ -128,14 +139,32 @@ re-registering (see `popup/auth/webauthn.ts`).
 - ⚠️ OUTSTANDING: the real-hardware Touch ID matrix (phases.md 1.3 DONE) — a virtual authenticator
   cannot prove the OS UX. Not skippable.
 
-### 2026-07-14 — 1.2 · crypto vault core (keyring, envelope, ecdsa) · DONE (all criteria pass)
-- Core crypto (worker-only): crypto/{random,aes,bytes}, kdf/{hkdf,argon2}, vault/{envelope,manager},
-  descriptor codec bodies, EcdsaSigner (ethers) + registry, Keyring (generate/import/derive m/44'/60'/0'/0/i).
-- Dev demo (user-opted): protocol GENERATE/UNLOCK ⇄ GENERATED/UNLOCKED (envelope = ciphertext, address/descriptor
-  public); worker holds keyring while unlocked (guards double-unlock); ChromeStorageAdapter persists envelope;
-  popup passphrase + Create/Unlock/Lock shows the derived address. Passphrase in transient component state only.
-- Verified: build ✓ (worker bundles wasm) typecheck ✓ lint 0 ✓ **44 unit tests** (KAT: test-mnemonic → Hardhat
-  addresses 0xf39F…2266 / 0x7099…79C8; envelope round-trip + bit-flip + AAD-tamper + wrong-pass fail; argon2
-  deterministic; descriptor round-trip; sign→ethers-recover) ✓ e2e create-wallet ✓; manifest unchanged.
-- Boundary proven: popup bundle has NO WebAssembly/SigningKey/Mnemonic markers; ESLint errors on popup crypto import.
-- Manual: load dist, enter passphrase → Create (address + envelope in chrome.storage), Lock, reload, Unlock → same address.
+### 2026-07-14 — 1.4 · onboarding UX + mandatory backup verification · DONE (all criteria pass)
+- Routes (no router dep — a state machine in `App.tsx`): Welcome → Create | Import → Unlock → Wallet.
+  New: `popup/onboarding/{CreateFlow,ImportFlow,quiz}`, `popup/wallet/{WalletScreen,UnlockScreen}`, `popup/ui.tsx`.
+- 🔒 **ADR-012 — THE ONE SECRET-CARRYING RESPONSE.** `MNEMONIC { words }` is now the only response
+  permitted to carry a secret; founder-approved, and a deliberate downgrade of the "structurally
+  incapable" invariant (a phrase you can write down MUST reach the main thread). Rejected the
+  OffscreenCanvas/ImageBitmap alternative: not screen-reader accessible → a blind user could not
+  back up their wallet, which is a fund-loss bug. Fenced by `core/vault/grant.ts` (`MnemonicGrant`):
+  fail-closed by default; SINGLE-USE (spent before the words are released); permanently closed once
+  the quiz passes; NEVER opens for an unlocked/imported wallet — there is deliberately no "show me my
+  seed again" (that is key export → rules.md §4). 9 negative tests in `grant.test.ts`.
+  🔒 DO NOT add a second secret-carrying response.
+- 🔒 **ADR-013 — nothing hits disk until the quiz passes.** The ciphertext envelope is held in popup
+  memory; `commit()` writes it + `backupVerified:true` only after the worker grades the quiz. Abandon
+  onboarding → the wallet never existed. (Beats persisting-then-flagging, which would leave
+  funds-capable keys on disk that the user never wrote down.)
+- Quiz is graded IN THE WORKER (`Keyring.verifyBackup`) and returns pass/fail ONLY — the popup is never
+  told the correct words, so it cannot be walked into a mnemonic oracle. Fails closed on empty /
+  duplicate / out-of-range positions. Positions picked with `crypto.getRandomValues`.
+- 🔒 No copy-to-clipboard for the mnemonic (asserted ABSENT in e2e). No skip button on the quiz.
+- Import: per-word BIP-39 validation + checksum run in the WORKER (`checkPhrase`) — the 2048-word list
+  stays in core, so ethers never enters the popup bundle and the 1.2 boundary holds.
+- Wipe (1.4.4): double confirmation + type-to-confirm `WIPE`; clears envelope + vault meta + credential meta.
+- Verified: build ✓ typecheck ✓ lint 0 ✓ **101 unit** ✓ **13 e2e** ✓ — incl. the 1.4 DONE criteria
+  verbatim (create→quiz→receive unlocks; import of the test mnemonic → 0xf39F…2266; refusing the quiz
+  leaves NOTHING on disk across a reopen) plus "no mnemonic word survives into chrome.storage".
+- Caught during the refactor: renaming `adoptKeyring`'s param inverted its meaning at all 3 call sites —
+  a fresh wallet would have refused to reveal, and an UNLOCKED one would have handed the mnemonic over.
+  Extracting the grant into a tested state machine is what surfaced it. Manifest/CSP unchanged. No new deps.

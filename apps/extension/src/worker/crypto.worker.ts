@@ -8,6 +8,7 @@
 import {
   VaultErrorCode,
   VaultProtocolError,
+  MnemonicGrant,
   VaultSession,
   handleVaultRequest,
   parseVaultRequest,
@@ -15,11 +16,37 @@ import {
   type VaultRequest,
   type VaultResponse,
 } from '@qnovaa/core';
-import { type Keyring, bytesToHex, createVault, openVaultKeyring } from '@qnovaa/core/crypto';
+import {
+  type Keyring,
+  bytesToHex,
+  checkPhrase,
+  createVault,
+  importVault,
+  openVaultKeyring,
+} from '@qnovaa/core/crypto';
 
 const session = new VaultSession();
 let keyring: Keyring | undefined; // 🔒 the live keyring while unlocked — worker memory only
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * 🔒 THE ONE-TIME MNEMONIC GRANT (task 1.4.2.1, ADR-012) — a tested state machine in core,
+ * not loose booleans here. Fails closed; single-use; never opens for an existing wallet;
+ * permanently closed once the backup quiz passes. See core/vault/grant.ts + grant.test.ts.
+ */
+const grant = new MnemonicGrant();
+
+/**
+ * Called whenever a keyring enters the worker. `freshlyGenerated` is the ONLY thing that opens
+ * the reveal window — an unlocked or imported wallet already had its phrase, so there is
+ * deliberately no "show me my seed phrase again" path (that would be key export; rules.md §4).
+ */
+function adoptKeyring(kr: Keyring, freshlyGenerated: boolean): void {
+  keyring = kr;
+  grant.openFor(freshlyGenerated);
+  session.markActive(Date.now());
+  rearmIdleTimer();
+}
 
 function post(message: VaultResponse | VaultEvent): void {
   self.postMessage(message);
@@ -33,6 +60,7 @@ function errorResponse(id: string, code: VaultErrorCode, message: string): Vault
 function syncKeyringToLock(): void {
   if (session.locked) {
     keyring = undefined;
+    grant.close(); // 🔒 back to fail-closed
   }
 }
 
@@ -50,7 +78,7 @@ function rearmIdleTimer(): void {
 function onIdle(): void {
   if (session.isExpired(Date.now())) {
     session.lock();
-    keyring = undefined;
+    syncKeyringToLock();
     post({ type: 'AUTO_LOCKED' });
   }
   rearmIdleTimer();
@@ -75,9 +103,8 @@ async function handleGenerate(req: Extract<VaultRequest, { kind: 'GENERATE' }>):
     post(errorResponse(req.id, VaultErrorCode.AuthFailed, 'could not create vault'));
     return;
   }
-  keyring = created.keyring;
-  session.markActive(Date.now());
-  rearmIdleTimer();
+  // 🔒 A brand-new wallet is the ONLY state that opens the reveal window (grant.openFor(true)).
+  adoptKeyring(created.keyring, true);
   post({
     id: req.id,
     kind: 'GENERATED',
@@ -85,6 +112,84 @@ async function handleGenerate(req: Extract<VaultRequest, { kind: 'GENERATE' }>):
     descriptor: bytesToHex(created.account.descriptor),
     envelope: created.envelope,
   });
+}
+
+/**
+ * Imports an existing wallet (task 1.4.3). The user already HAS the phrase, so backup is
+ * implied — 🔒 and the grant stays CLOSED: an imported wallet can never be made to cough its
+ * mnemonic back up.
+ */
+async function handleImport(req: Extract<VaultRequest, { kind: 'IMPORT' }>): Promise<void> {
+  if (keyring) {
+    post(errorResponse(req.id, VaultErrorCode.Internal, 'vault already unlocked'));
+    return;
+  }
+  let imported;
+  try {
+    imported = await importVault(req.phrase, req.passphrase, undefined, req.prf);
+  } catch {
+    // ethers rejects a bad checksum — the phrase never leaves the worker either way.
+    post(errorResponse(req.id, VaultErrorCode.BadPhrase, 'invalid recovery phrase'));
+    return;
+  }
+  adoptKeyring(imported.keyring, false); // 🔒 not freshly generated → no reveal, ever
+  post({
+    id: req.id,
+    kind: 'GENERATED',
+    address: imported.account.address,
+    descriptor: bytesToHex(imported.account.descriptor),
+    envelope: imported.envelope,
+  });
+}
+
+/**
+ * ⚠️🔒 THE ONE-TIME MNEMONIC GRANT (task 1.4.2.1, ADR-012). The only response in the whole
+ * protocol that carries a secret. Refused if already spent, if backup is already verified,
+ * or if there is no fresh keyring — so it exists ONLY in the window between "wallet created"
+ * and "user wrote it down", and can never become a key-export path.
+ */
+function handleReveal(req: Extract<VaultRequest, { kind: 'REVEAL' }>): void {
+  if (!keyring) {
+    post(errorResponse(req.id, VaultErrorCode.RevealRefused, 'vault locked'));
+    return;
+  }
+  // 🔒 Burn the grant BEFORE releasing the words — a throw mid-flight must not yield a second.
+  if (!grant.spend()) {
+    post(errorResponse(req.id, VaultErrorCode.RevealRefused, 'mnemonic grant already spent'));
+    return;
+  }
+  session.touch(Date.now());
+  rearmIdleTimer();
+  post({ id: req.id, kind: 'MNEMONIC', words: [...keyring.words] });
+}
+
+/**
+ * 🔒 Grades the backup quiz INSIDE the worker (task 1.4.2.2). The popup submits
+ * {position, word} pairs and learns only pass/fail — it is never told the correct words, so
+ * it cannot be turned into a mnemonic oracle by guessing one position at a time.
+ */
+function handleVerifyBackup(req: Extract<VaultRequest, { kind: 'VERIFY_BACKUP' }>): void {
+  if (!keyring) {
+    post(errorResponse(req.id, VaultErrorCode.BackupFailed, 'vault locked'));
+    return;
+  }
+  const ok = keyring.verifyBackup(req.answers);
+  if (ok) {
+    grant.markVerified(); // 🔒 permanently closes the reveal path for this keyring
+  }
+  session.touch(Date.now());
+  rearmIdleTimer();
+  post({ id: req.id, kind: 'BACKUP', ok });
+}
+
+/**
+ * Per-word BIP-39 validation for the import UI (task 1.4.3). Draft words travel IN; only
+ * booleans come back. 🔒 The 2048-word list stays in the worker — importing ethers into the
+ * popup would put BIP-39 machinery on the main thread and break the 1.2 boundary.
+ */
+function handleCheckPhrase(req: Extract<VaultRequest, { kind: 'CHECK_PHRASE' }>): void {
+  const { wordValid, checksumOk } = checkPhrase(req.words);
+  post({ id: req.id, kind: 'PHRASE_CHECK', wordValid: [...wordValid], checksumOk });
 }
 
 /** Unlocks with either credential kind. This — not INIT — is what activates the session. */
@@ -102,9 +207,10 @@ async function handleUnlock(req: Extract<VaultRequest, { kind: 'UNLOCK' }>): Pro
     post(errorResponse(req.id, VaultErrorCode.AuthFailed, 'unlock failed'));
     return;
   }
-  keyring = opened.keyring;
-  session.markActive(Date.now());
-  rearmIdleTimer();
+  // 🔒 An existing (persisted) wallet was necessarily backed up already — so no REVEAL for it.
+  // There is deliberately NO "show me my seed phrase again" path: that would be a key-export
+  // feature, and rules.md §4 requires explicit founder sign-off for anything of that shape.
+  adoptKeyring(opened.keyring, false);
   post({
     id: req.id,
     kind: 'UNLOCKED',
@@ -139,17 +245,31 @@ self.onmessage = (event: MessageEvent): void => {
     return;
   }
 
-  if (req.kind === 'GENERATE') {
-    void handleGenerate(req);
-    return;
+  switch (req.kind) {
+    // Async crypto ops (Argon2id / BIP-39) — handled here because they touch key material.
+    case 'GENERATE':
+      void handleGenerate(req);
+      return;
+    case 'IMPORT':
+      void handleImport(req);
+      return;
+    case 'UNLOCK':
+      void handleUnlock(req);
+      return;
+    // Onboarding ops — synchronous, but keyring-aware, so they stay in the worker too.
+    case 'REVEAL':
+      handleReveal(req);
+      return;
+    case 'VERIFY_BACKUP':
+      handleVerifyBackup(req);
+      return;
+    case 'CHECK_PHRASE':
+      handleCheckPhrase(req);
+      return;
+    default:
+      // Pure lifecycle messages (INIT/PING/STATUS/LOCK) — no key material.
+      post(handleVaultRequest(session, req, Date.now()));
+      syncKeyringToLock();
+      rearmIdleTimer();
   }
-  if (req.kind === 'UNLOCK') {
-    void handleUnlock(req);
-    return;
-  }
-
-  // Pure lifecycle messages (INIT/PING/STATUS/LOCK) — synchronous, no key material.
-  post(handleVaultRequest(session, req, Date.now()));
-  syncKeyringToLock();
-  rearmIdleTimer();
 };

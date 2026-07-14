@@ -151,17 +151,17 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
 ## Step 1.4 — Wallet create / import UX + mandatory backup verification
 **Blocked by:** 1.3
 
-- [ ] 1.4.1 Onboarding routes (popup React): Welcome → Create | Import
-- [ ] 1.4.2 Create flow
-  - [ ] 1.4.2.1 Passkey registration (1.3) → worker generates mnemonic → display ONCE for
+- [x] 1.4.1 Onboarding routes (popup React): Welcome → Create | Import
+- [x] 1.4.2 Create flow
+  - [x] 1.4.2.1 Passkey registration (1.3) → worker generates mnemonic → display ONCE for
         writing down. 🔒 Render from a short-lived worker grant; not kept in React state
         beyond the screen; cleared on navigation; copy-to-clipboard intentionally NOT offered
-  - [ ] 1.4.2.2 🔒 MANDATORY backup verification: user re-enters 3 randomly chosen word
+  - [x] 1.4.2.2 🔒 MANDATORY backup verification: user re-enters 3 randomly chosen word
         positions; receive address & receive screen stay LOCKED until verification passes
-  - [ ] 1.4.2.3 On verify success: persist encrypted vault, mark `backupVerified=true`
-- [ ] 1.4.3 Import flow: 12/24-word entry with per-word validation against BIP-39 list,
+  - [x] 1.4.2.3 On verify success: persist encrypted vault, mark `backupVerified=true`
+- [x] 1.4.3 Import flow: 12/24-word entry with per-word validation against BIP-39 list,
       checksum check in worker, same passkey setup, `backupVerified=true` implied
-- [ ] 1.4.4 Reset path: "wipe wallet" with double confirmation + type-to-confirm; clears
+- [x] 1.4.4 Reset path: "wipe wallet" with double confirmation + type-to-confirm; clears
       storage envelope + credential metadata
 - **DONE when:** Playwright e2e: create → forced backup quiz → receive unlocks; import of a
   known test mnemonic yields expected address 0; refusing the quiz keeps receive locked

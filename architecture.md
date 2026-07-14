@@ -340,6 +340,31 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   LOSING an authenticator leaves the wrap set intact (the `prf` wrap is merely unusable), so the
   passphrase still opens the vault, exactly as decision A requires. Removing a passkey in a future
   task requires resealing `ct` (cheap: the payload is in hand while unlocked).
+- **ADR-012 (2026-07, accepted, FOUNDER-APPROVED):** `MNEMONIC { words }` is the ONE response
+  in the protocol permitted to carry a secret. 🔒 This is a deliberate, audited downgrade of the
+  "responses are structurally incapable of carrying secrets" invariant — not an oversight.
+  Why: a recovery phrase the user can WRITE DOWN must, by definition, reach the main thread.
+  There is no way to display words without displaying them. phases.md 1.4.2.1 sanctions a
+  "short-lived worker grant"; the alternative considered (render the words to an OffscreenCanvas
+  in the worker and transfer an ImageBitmap) was REJECTED because it is not screen-reader
+  accessible — a blind user could not read their own mnemonic, and therefore could not safely
+  back up the wallet. An accessibility failure on the backup path is a fund-loss bug.
+  The fence (`core/vault/grant.ts`, exhaustively negative-tested in `grant.test.ts`):
+    1. SINGLE-USE — one reveal per keyring, spent BEFORE the words are released.
+    2. NEVER AFTER VERIFICATION — passing the quiz permanently closes the path.
+    3. NEVER FOR AN EXISTING WALLET — unlock and import start CLOSED. There is deliberately no
+       "show me my seed phrase again": that is key export, and rules.md §4 requires explicit
+       founder sign-off for anything of that shape.
+    4. FAIL-CLOSED — the default state is spent.
+  Consequence: the popup renders the words transiently, never storing/logging/copying them
+  (copy-to-clipboard is deliberately absent). 🔒 DO NOT add a second secret-carrying response.
+- **ADR-013 (2026-07, accepted):** Nothing is persisted until the backup quiz passes (1.4.2.3).
+  Why: persisting on create would put a wallet on disk that the user has never written down —
+  close the popup and they hold funds-capable keys with no recovery phrase. Consequence: the
+  ciphertext envelope is held in popup memory (safe — it is ciphertext) until the quiz passes,
+  then committed with `backupVerified: true`. Abandon onboarding and the wallet simply never
+  existed. The backup quiz is graded IN THE WORKER and returns only pass/fail, so the popup can
+  never be turned into a mnemonic oracle by guessing one position at a time.
 - **ADR-011 (2026-07, accepted):** The no-PRF "passkey gate" (phases 1.3.3.1) is UX, not security.
   Why: the worker never sees or verifies the assertion, so it provides zero cryptographic
   protection; the real protection on that path is Argon2id(passphrase). Consequence: it is

@@ -1,31 +1,17 @@
-/** Smoke test (phases.md 1.0 DONE): built extension loads unpacked, popup renders. */
-import { chromium, expect, test } from '@playwright/test';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+/** Smoke test (phases.md 1.0/1.1 DONE): the built extension loads unpacked and the popup
+ *  spawns the crypto worker, completing a typed PING/PONG across the boundary. */
+import { expect, test } from '@playwright/test';
+import { launchExtension, openPopup } from './helpers';
 
-const distDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist');
-
-test('popup renders "QNovaa — scaffold OK"', async () => {
-  const context = await chromium.launchPersistentContext('', {
-    channel: 'chromium', // new headless supports MV3 extensions
-    args: [`--disable-extensions-except=${distDir}`, `--load-extension=${distDir}`],
-  });
+test('popup loads and completes a worker round-trip', async () => {
+  const { context, extensionId } = await launchExtension();
   try {
-    // the MV3 service worker registering IS part of the assertion
-    const worker =
-      context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
-    const extensionId = new URL(worker.url()).host;
-
-    const page = await context.newPage();
-    await page.goto(`chrome-extension://${extensionId}/popup.html`);
-    await expect(page.getByText('QNovaa — scaffold OK')).toBeVisible();
-    // task 1.1: popup spawns the crypto worker and completes a typed PING/PONG
+    const page = await openPopup(context, extensionId);
+    await expect(page.getByRole('heading', { name: 'QNovaa' })).toBeVisible();
     await expect(page.getByTestId('roundtrip')).toHaveText('worker round-trip OK');
-
-    // task 1.2: create a real wallet end-to-end (generate → derive → seal → persist)
-    await page.getByTestId('passphrase').fill('e2e-pass-123');
-    await page.getByTestId('create').click();
-    await expect(page.getByTestId('address')).toHaveText(/^0x[0-9a-fA-F]{40}$/, { timeout: 15_000 });
+    // A fresh profile has no vault → onboarding, not the unlock screen.
+    await expect(page.getByTestId('goto-create')).toBeVisible();
+    await expect(page.getByTestId('goto-import')).toBeVisible();
   } finally {
     await context.close();
   }

@@ -45,14 +45,19 @@ export function handleVaultRequest(
       return { id: req.id, kind: 'LOCKED' };
     }
     case 'GENERATE':
-    case 'UNLOCK': {
-      // Async crypto ops are handled directly in the worker (they touch key material);
-      // this pure sync dispatcher never sees them in practice.
+    case 'IMPORT':
+    case 'UNLOCK':
+    case 'REVEAL':
+    case 'VERIFY_BACKUP':
+    case 'CHECK_PHRASE': {
+      // Keyring-touching ops are handled directly in the worker (they see key material);
+      // this pure sync dispatcher never sees them in practice. Reaching here means the
+      // worker's switch missed a kind — fail loudly rather than silently doing nothing.
       return {
         id: req.id,
         kind: 'ERROR',
         code: VaultErrorCode.Internal,
-        message: `${req.kind} must be handled asynchronously`,
+        message: `${req.kind} must be handled in the worker`,
       };
     }
     default: {

@@ -53,6 +53,35 @@ export async function createVault(
   return { keyring, account, envelope };
 }
 
+/**
+ * Imports an existing wallet from a mnemonic and seals it (task 1.4.3).
+ * 🔒 The checksum is validated HERE, in the worker (`Keyring.import` → ethers throws on a bad
+ * phrase) — never on the main thread. Backup verification is implied: the user already has
+ * the phrase, so there is nothing to make them write down.
+ */
+export async function importVault(
+  phrase: string,
+  passphrase: string,
+  profile: Argon2Profile = ARGON2_DEFAULT,
+  prf?: PrfEnrollment,
+): Promise<CreatedVault> {
+  const keyring = Keyring.import(phrase); // throws on bad checksum
+  const account = keyring.deriveAccount(0);
+  const descriptorHex = bytesToHex(account.descriptor);
+  const payload: VaultPayload = {
+    phrase: keyring.phrase,
+    accounts: [{ index: 0, descriptor: descriptorHex }],
+  };
+  const envelope = await sealVault(
+    utf8ToBytes(JSON.stringify(payload)),
+    passphrase,
+    [descriptorHex],
+    profile,
+    prf,
+  );
+  return { keyring, account, envelope };
+}
+
 /** Decrypts an envelope and rebuilds the keyring (wrong credential → throws). */
 export async function openVaultKeyring(
   envelope: VaultEnvelopeV1,

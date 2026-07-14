@@ -90,6 +90,73 @@ describe('vault credential (task 1.3)', () => {
   });
 });
 
+describe('onboarding messages (task 1.4)', () => {
+  it('accepts REVEAL and a MNEMONIC response', () => {
+    expect(parseVaultRequest({ id: 'r1', kind: 'REVEAL' })).toMatchObject({ kind: 'REVEAL' });
+    const words = Array<string>(12).fill('test');
+    expect(parseVaultResponse({ id: 'r1', kind: 'MNEMONIC', words })).toMatchObject({ words });
+  });
+
+  it('rejects a MNEMONIC response with an impossible word count', () => {
+    expect(() =>
+      parseVaultResponse({ id: 'r', kind: 'MNEMONIC', words: ['only', 'two'] }),
+    ).toThrow(VaultProtocolError);
+    expect(() =>
+      parseVaultResponse({ id: 'r', kind: 'MNEMONIC', words: Array<string>(25).fill('x') }),
+    ).toThrow(VaultProtocolError);
+  });
+
+  it('🔒 the BACKUP verdict is a bare boolean — it can NEVER carry the expected words', () => {
+    const parsed = parseVaultResponse({
+      id: 'b1',
+      kind: 'BACKUP',
+      ok: false,
+      expected: ['junk'], // a compromised worker tries to leak the answer
+      words: ['test'],
+    });
+    // Zod strips unknown keys, so the leak does not survive parsing.
+    expect(Object.keys(parsed).sort()).toEqual(['id', 'kind', 'ok']);
+    expect(parsed).not.toHaveProperty('expected');
+    expect(parsed).not.toHaveProperty('words');
+  });
+
+  it('🔒 PHRASE_CHECK returns booleans only — never the corrected words', () => {
+    const parsed = parseVaultResponse({
+      id: 'p1',
+      kind: 'PHRASE_CHECK',
+      wordValid: [true, false],
+      checksumOk: false,
+      suggestions: ['abandon'], // must not survive
+    });
+    expect(Object.keys(parsed).sort()).toEqual(['checksumOk', 'id', 'kind', 'wordValid']);
+  });
+
+  it('accepts VERIFY_BACKUP answers and rejects out-of-range positions', () => {
+    expect(
+      parseVaultRequest({
+        id: 'v1',
+        kind: 'VERIFY_BACKUP',
+        answers: [{ index: 3, word: 'junk' }],
+      }),
+    ).toMatchObject({ kind: 'VERIFY_BACKUP' });
+    expect(() =>
+      parseVaultRequest({ id: 'v2', kind: 'VERIFY_BACKUP', answers: [{ index: 99, word: 'x' }] }),
+    ).toThrow(VaultProtocolError);
+    expect(() =>
+      parseVaultRequest({ id: 'v3', kind: 'VERIFY_BACKUP', answers: [] }),
+    ).toThrow(VaultProtocolError);
+  });
+
+  it('🔒 IMPORT requires a passphrase (the wrap invariant reaches the protocol edge)', () => {
+    expect(() =>
+      parseVaultRequest({ id: 'i1', kind: 'IMPORT', phrase: 'a b c', passphrase: '' }),
+    ).toThrow(VaultProtocolError);
+    expect(
+      parseVaultRequest({ id: 'i2', kind: 'IMPORT', phrase: 'a b c', passphrase: 'pw' }),
+    ).toMatchObject({ kind: 'IMPORT' });
+  });
+});
+
 describe('parseVaultRequest', () => {
   it('accepts well-formed requests', () => {
     expect(parseVaultRequest({ id: 'a1', kind: 'PING' })).toEqual({ id: 'a1', kind: 'PING' });

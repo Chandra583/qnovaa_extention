@@ -4,10 +4,20 @@
  * Zod-validated on BOTH sides of postMessage — malformed frames become a typed
  * ERROR response, never an uncaught throw that kills the worker.
  *
- * 🔒 rules.md: responses are structurally INCAPABLE of carrying raw secret bytes.
- * The ONLY byte-array response fields ever permitted are `signatureBundle`,
- * `address`, `publicKey` (added in later tasks, each with a negative test).
- * No seed/privkey/PRF/entropy field may ever appear here.
+ * 🔒 rules.md: responses carry NO secrets — with exactly ONE audited exception.
+ *
+ * Permitted response payloads are public: `address`, `descriptor`, the ciphertext `envelope`,
+ * and (in later tasks) `signatureBundle` / `publicKey`. No seed, private key, PRF output,
+ * KEK, or entropy field may EVER appear here.
+ *
+ * THE EXCEPTION (task 1.4.2.1, ADR-012): `MNEMONIC { words }`. A phrase the user can write
+ * down must, by definition, reach the main thread — there is no way to display words without
+ * displaying them. It is single-use, refused after backup verification, never stored, and
+ * never copyable. See the schema member below for the full fence. Founder-approved.
+ * 🔒 DO NOT add a second one.
+ *
+ * NOTE (task 1.3): `VaultRequest` is NOT JSON-serializable — it can carry a `CryptoKey`
+ * handle. Never log, persist, or replay a request frame.
  */
 import { z } from 'zod';
 
@@ -22,6 +32,12 @@ export const VaultErrorCode = {
   UnknownKind: 'UNKNOWN_KIND',
   /** Wrong passphrase, wrong PRF key, or a tampered envelope — deliberately undifferentiated. */
   AuthFailed: 'AUTH_FAILED',
+  /** 🔒 The one-time mnemonic grant was already spent, or backup is already verified. */
+  RevealRefused: 'REVEAL_REFUSED',
+  /** The backup quiz answers did not match. */
+  BackupFailed: 'BACKUP_FAILED',
+  /** An import phrase failed BIP-39 word/checksum validation. */
+  BadPhrase: 'BAD_PHRASE',
   Internal: 'INTERNAL',
 } as const;
 export type VaultErrorCode = (typeof VaultErrorCode)[keyof typeof VaultErrorCode];
@@ -113,6 +129,29 @@ export const VaultRequestSchema = z.discriminatedUnion('kind', [
     credential: VaultCredentialSchema,
     envelope: VaultEnvelopeSchema,
   }),
+  // Task 1.4 — onboarding.
+  // 🔒 Import: the user TYPES the phrase, so it necessarily exists on the main thread; it
+  // travels IN (the allowed direction) and is checksum-validated inside the worker.
+  z.object({
+    id,
+    kind: z.literal('IMPORT'),
+    phrase: z.string().min(1),
+    passphrase,
+    prf: PrfEnrollmentSchema.optional(),
+  }),
+  /** Draft-phrase validation for the import UI. Words travel IN only; booleans come back. */
+  z.object({ id, kind: z.literal('CHECK_PHRASE'), words: z.array(z.string()).min(1).max(24) }),
+  /** 🔒 The single-use mnemonic grant. The worker REFUSES a second one. See MnemonicSchema. */
+  z.object({ id, kind: z.literal('REVEAL') }),
+  /** 🔒 Quiz answers are graded IN THE WORKER — the popup is never told the correct words. */
+  z.object({
+    id,
+    kind: z.literal('VERIFY_BACKUP'),
+    answers: z
+      .array(z.object({ index: z.number().int().min(0).max(23), word: z.string().min(1) }))
+      .min(1)
+      .max(24),
+  }),
 ]);
 export type VaultRequest = z.infer<typeof VaultRequestSchema>;
 
@@ -132,6 +171,33 @@ export const VaultResponseSchema = z.discriminatedUnion('kind', [
     envelope: VaultEnvelopeSchema,
   }),
   z.object({ id, kind: z.literal('UNLOCKED'), address: z.string(), descriptor: z.string() }),
+  /**
+   * ⚠️🔒 THE ONE EXCEPTION TO "RESPONSES CARRY NO SECRETS" (task 1.4.2.1, ADR-012).
+   *
+   * A mnemonic the user can WRITE DOWN is, by definition, a mnemonic that reached the main
+   * thread. There is no way to display words without displaying them. phases.md 1.4.2.1
+   * sanctions a "short-lived worker grant"; founder signed off on this shape.
+   *
+   * It is fenced as hard as the design allows:
+   *   - SINGLE-USE: the worker refuses a second REVEAL for the life of the keyring.
+   *   - PRE-VERIFICATION ONLY: refused once backup is verified — so it can never be used
+   *     later as an export/exfiltration path.
+   *   - The popup renders it in a transient component and NEVER puts it in the zustand
+   *     store, a log, storage, or the clipboard (copy is deliberately not offered).
+   *
+   * 🔒 DO NOT add any other secret-carrying response member. This one is audited, tested,
+   * and load-bearing for a product requirement. The next one will not be.
+   */
+  z.object({ id, kind: z.literal('MNEMONIC'), words: z.array(z.string()).min(12).max(24) }),
+  /** Quiz verdict. 🔒 Pass/fail ONLY — never the expected words. */
+  z.object({ id, kind: z.literal('BACKUP'), ok: z.boolean() }),
+  /** Draft-phrase verdict for the import UI. Booleans only. */
+  z.object({
+    id,
+    kind: z.literal('PHRASE_CHECK'),
+    wordValid: z.array(z.boolean()),
+    checksumOk: z.boolean(),
+  }),
   z.object({
     id,
     kind: z.literal('ERROR'),
