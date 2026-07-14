@@ -20,6 +20,8 @@ export const DEFAULT_REQUEST_TIMEOUT_MS = 5_000;
 export const VaultErrorCode = {
   MalformedRequest: 'MALFORMED_REQUEST',
   UnknownKind: 'UNKNOWN_KIND',
+  /** Wrong passphrase, wrong PRF key, or a tampered envelope — deliberately undifferentiated. */
+  AuthFailed: 'AUTH_FAILED',
   Internal: 'INTERNAL',
 } as const;
 export type VaultErrorCode = (typeof VaultErrorCode)[keyof typeof VaultErrorCode];
@@ -27,12 +29,27 @@ export type VaultErrorCode = (typeof VaultErrorCode)[keyof typeof VaultErrorCode
 const id = z.string().min(1);
 const passphrase = z.string().min(1);
 
-/** One KEK-wrapped copy of the shared vault secret (base64 fields). */
-export const VaultWrapSchema = z.object({
-  kind: z.literal('pass'),
-  iv: z.string(),
-  wrappedKey: z.string(),
-});
+/**
+ * One KEK-wrapped copy of the SHARED vault secret (base64 fields).
+ * `pass` (Argon2id) is ALWAYS present; `prf` (WebAuthn) is additive — never a
+ * replacement (rules.md §3 Auth; architecture.md §3.1 specifies both in the v1 layout).
+ * 🔒 `credentialId` and `prfSalt` are PUBLIC: the salt is a domain separator for the
+ * PRF evaluation, not a secret. The KEK itself is never stored, in either wrap.
+ */
+export const VaultWrapSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('pass'),
+    iv: z.string(),
+    wrappedKey: z.string(),
+  }),
+  z.object({
+    kind: z.literal('prf'),
+    credentialId: z.string(),
+    prfSalt: z.string(),
+    iv: z.string(),
+    wrappedKey: z.string(),
+  }),
+]);
 export type VaultWrap = z.infer<typeof VaultWrapSchema>;
 
 /**
@@ -56,14 +73,46 @@ export const VaultEnvelopeSchema = z.object({
 });
 export type VaultEnvelopeV1 = z.infer<typeof VaultEnvelopeSchema>;
 
-/** Requests: popup → worker. Passphrases travel IN (secrets only ever go IN, never OUT). */
+/**
+ * 🔒 The PRF key handle (task 1.3). WebAuthn is a DOM API, so the PRF output can only be
+ * obtained on the main thread — that is unavoidable. What IS avoidable is raw secret bytes
+ * crossing postMessage: the popup imports the PRF output into an HKDF `CryptoKey`
+ * (WebCrypto forces extractable=false) and wipes the raw buffer, so only an UNEXPORTABLE
+ * handle travels. `z.instanceof(CryptoKey)` makes that structural: a frame carrying raw
+ * bytes or a string in this slot is REJECTED by the schema, not merely discouraged.
+ */
+const prfKey = z.instanceof(CryptoKey);
+
+/** How the caller proves it may unwrap the vault secret. Secrets travel IN only, never OUT. */
+export const VaultCredentialSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('pass'), passphrase }),
+  z.object({ kind: z.literal('prf'), credentialId: z.string(), key: prfKey }),
+]);
+export type VaultCredential = z.infer<typeof VaultCredentialSchema>;
+
+/** Registration material for the additive PRF wrap, supplied at vault creation. */
+export const PrfEnrollmentSchema = z.object({
+  credentialId: z.string(),
+  prfSalt: z.string(),
+  key: prfKey,
+});
+export type PrfEnrollment = z.infer<typeof PrfEnrollmentSchema>;
+
+/** Requests: popup → worker. Secrets travel IN (they only ever go IN, never OUT). */
 export const VaultRequestSchema = z.discriminatedUnion('kind', [
   z.object({ id, kind: z.literal('INIT'), idleLockMs: z.number().int().positive().optional() }),
   z.object({ id, kind: z.literal('PING') }),
   z.object({ id, kind: z.literal('STATUS') }),
   z.object({ id, kind: z.literal('LOCK') }),
-  z.object({ id, kind: z.literal('GENERATE'), passphrase }),
-  z.object({ id, kind: z.literal('UNLOCK'), passphrase, envelope: VaultEnvelopeSchema }),
+  // 🔒 `passphrase` is REQUIRED even when enrolling a passkey: the passphrase wrap is always
+  // present, so PRF can never become the sole unlock path (rules.md §3 Auth).
+  z.object({ id, kind: z.literal('GENERATE'), passphrase, prf: PrfEnrollmentSchema.optional() }),
+  z.object({
+    id,
+    kind: z.literal('UNLOCK'),
+    credential: VaultCredentialSchema,
+    envelope: VaultEnvelopeSchema,
+  }),
 ]);
 export type VaultRequest = z.infer<typeof VaultRequestSchema>;
 

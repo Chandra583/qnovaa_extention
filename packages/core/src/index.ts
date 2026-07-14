@@ -11,6 +11,14 @@ export type { Scheduler } from './adapters/scheduler';
 export type { RpcProvider, ChainRpcConfig } from './rpc/provider';
 export type { SignRequest, TxIntent } from './tx/types';
 
+// Byte codecs — PURE ENCODING (TextEncoder/btoa), zero crypto dependencies. Safe on the main
+// thread: the popup needs them to move public base64 (credentialId, prfSalt) across the WebAuthn
+// boundary in task 1.3. 🔒 This is NOT a crypto export — the crypto runtime stays behind
+// @qnovaa/core/crypto, which ESLint still bans on the main thread.
+// `bufferSource` is the repo-standard narrowing helper for the TS 5.7+ typed-array generic
+// split (Uint8Array<ArrayBufferLike> → BufferSource). Identity cast, zero runtime cost.
+export { bytesToBase64, base64ToBytes, bytesToHex, hexToBytes, bufferSource } from './crypto/bytes';
+
 // Descriptor codec (task 1.2) — pure byte ops, safe for any context.
 export {
   SchemeByte,
@@ -23,7 +31,14 @@ export {
 export type { AccountDescriptor } from './descriptor/descriptor';
 
 // VaultEnvelope TYPE only — the crypto runtime lives in @qnovaa/core/crypto (worker-only).
-export type { VaultEnvelopeV1, VaultWrap } from './vault/protocol';
+// 🔒 VaultCredential/PrfEnrollment are types the POPUP legitimately constructs (task 1.3):
+// the PRF secret inside them is an unexportable CryptoKey handle, never raw bytes.
+export type {
+  VaultEnvelopeV1,
+  VaultWrap,
+  VaultCredential,
+  PrfEnrollment,
+} from './vault/protocol';
 
 // Vault protocol (task 1.1) — runtime API + types.
 export {

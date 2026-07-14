@@ -22,8 +22,10 @@ export function handleVaultRequest(
       if (req.idleLockMs !== undefined) {
         session.configure(req.idleLockMs);
       }
-      // 1.1 lifecycle stand-in — task 1.3 gates activation behind passkey auth.
-      session.markActive(nowMs);
+      // 🔒 INIT configures the session; it does NOT activate it. The vault stays LOCKED
+      // until a real credential unwraps it (GENERATE/UNLOCK in the worker call markActive).
+      // This deletes the 1.1 stand-in that used to unlock for free — task 1.3, decision B:
+      // re-auth on every popup open.
       return { id: req.id, kind: 'READY', idleLockMs: session.idleLockMs };
     }
     case 'PING': {

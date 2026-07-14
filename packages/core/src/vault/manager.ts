@@ -7,7 +7,7 @@ import { bytesToHex, bytesToUtf8, utf8ToBytes } from '../crypto/bytes';
 import { ARGON2_DEFAULT, type Argon2Profile } from '../kdf/argon2';
 import { Keyring, type DerivedAccount } from '../keyring/keyring';
 import { openVault, sealVault } from './envelope';
-import type { VaultEnvelopeV1 } from './protocol';
+import type { PrfEnrollment, VaultCredential, VaultEnvelopeV1 } from './protocol';
 
 /** The plaintext sealed inside the envelope. 🔒 Contains the mnemonic — worker-only. */
 interface VaultPayload {
@@ -26,10 +26,15 @@ export interface CreatedVault extends OpenedVault {
   readonly envelope: VaultEnvelopeV1;
 }
 
-/** Generates a new wallet, derives account 0, and seals it under `passphrase`. */
+/**
+ * Generates a new wallet, derives account 0, and seals it under `passphrase`.
+ * When `prf` is supplied, the passkey gets an additive second wrap of the same vault
+ * secret — 🔒 the passphrase wrap is written either way (task 1.3, decision A).
+ */
 export async function createVault(
   passphrase: string,
   profile: Argon2Profile = ARGON2_DEFAULT,
+  prf?: PrfEnrollment,
 ): Promise<CreatedVault> {
   const keyring = Keyring.generate();
   const account = keyring.deriveAccount(0);
@@ -43,16 +48,17 @@ export async function createVault(
     passphrase,
     [descriptorHex],
     profile,
+    prf,
   );
   return { keyring, account, envelope };
 }
 
-/** Decrypts an envelope and rebuilds the keyring (wrong passphrase → throws). */
+/** Decrypts an envelope and rebuilds the keyring (wrong credential → throws). */
 export async function openVaultKeyring(
   envelope: VaultEnvelopeV1,
-  passphrase: string,
+  credential: VaultCredential,
 ): Promise<OpenedVault> {
-  const payload = JSON.parse(bytesToUtf8(await openVault(envelope, passphrase))) as VaultPayload;
+  const payload = JSON.parse(bytesToUtf8(await openVault(envelope, credential))) as VaultPayload;
   const keyring = Keyring.import(payload.phrase);
   return { keyring, account: keyring.deriveAccount(0) };
 }

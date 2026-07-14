@@ -13,9 +13,9 @@ export {
   bytesToHex,
   hexToBytes,
 } from './bytes';
-export { hkdf } from '../kdf/hkdf';
+export { hkdf, type Ikm } from '../kdf/hkdf';
 export { deriveKek, ARGON2_DEFAULT, ARGON2_TEST, type Argon2Profile } from '../kdf/argon2';
-export { sealVault, openVault } from '../vault/envelope';
+export { sealVault, openVault, VaultAuthError } from '../vault/envelope';
 export { createVault, openVaultKeyring } from '../vault/manager';
 export type { CreatedVault, OpenedVault } from '../vault/manager';
 export { Keyring, type DerivedAccount } from '../keyring/keyring';

@@ -56,24 +56,38 @@ function onIdle(): void {
   rearmIdleTimer();
 }
 
+/**
+ * Creates a wallet. When `prf` is present the passkey gets an additive second wrap of the
+ * SAME vault secret — 🔒 the passphrase wrap is written regardless (task 1.3, decision A).
+ * The PRF arrives as an unexportable CryptoKey handle; the KEK is derived from it HERE,
+ * inside the worker, and never leaves.
+ */
 async function handleGenerate(req: Extract<VaultRequest, { kind: 'GENERATE' }>): Promise<void> {
   if (keyring) {
     post(errorResponse(req.id, VaultErrorCode.Internal, 'vault already unlocked'));
     return;
   }
-  const { keyring: kr, account, envelope } = await createVault(req.passphrase);
-  keyring = kr;
+  let created;
+  try {
+    created = await createVault(req.passphrase, undefined, req.prf);
+  } catch {
+    // 🔒 never leak which step failed
+    post(errorResponse(req.id, VaultErrorCode.AuthFailed, 'could not create vault'));
+    return;
+  }
+  keyring = created.keyring;
   session.markActive(Date.now());
   rearmIdleTimer();
   post({
     id: req.id,
     kind: 'GENERATED',
-    address: account.address,
-    descriptor: bytesToHex(account.descriptor),
-    envelope,
+    address: created.account.address,
+    descriptor: bytesToHex(created.account.descriptor),
+    envelope: created.envelope,
   });
 }
 
+/** Unlocks with either credential kind. This — not INIT — is what activates the session. */
 async function handleUnlock(req: Extract<VaultRequest, { kind: 'UNLOCK' }>): Promise<void> {
   if (keyring) {
     post(errorResponse(req.id, VaultErrorCode.Internal, 'vault already unlocked'));
@@ -81,10 +95,11 @@ async function handleUnlock(req: Extract<VaultRequest, { kind: 'UNLOCK' }>): Pro
   }
   let opened;
   try {
-    opened = await openVaultKeyring(req.envelope, req.passphrase);
+    opened = await openVaultKeyring(req.envelope, req.credential);
   } catch {
-    // 🔒 wrong passphrase / tampered envelope — do not leak details
-    post(errorResponse(req.id, VaultErrorCode.Internal, 'unlock failed'));
+    // 🔒 wrong passphrase, wrong PRF key, and a tampered envelope are DELIBERATELY
+    // indistinguishable to the caller — no oracle, no details, no raw error.
+    post(errorResponse(req.id, VaultErrorCode.AuthFailed, 'unlock failed'));
     return;
   }
   keyring = opened.keyring;

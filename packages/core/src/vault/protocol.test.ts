@@ -1,4 +1,10 @@
-/** Protocol validation (phases.md 1.1 DONE): malformed frames are rejected. */
+/**
+ * Protocol validation (phases.md 1.1 DONE + 1.3 DONE): malformed frames are rejected.
+ *
+ * 🔒 The 1.3 headline negative: the PRF credential slot accepts ONLY an unexportable
+ * CryptoKey handle. A frame that tries to smuggle raw PRF bytes (or a base64 string) into
+ * it is rejected by the schema — the safe handoff is structural, not a convention.
+ */
 import { describe, expect, it } from 'vitest';
 import {
   VaultProtocolError,
@@ -6,6 +12,83 @@ import {
   parseVaultRequest,
   parseVaultResponse,
 } from './protocol';
+
+const CRED_ID = 'Y3JlZC0x';
+
+/** The unexportable HKDF handle the popup is allowed to send. */
+function prfKey(): Promise<CryptoKey> {
+  return crypto.subtle.importKey('raw', new Uint8Array(32).fill(1), 'HKDF', false, ['deriveBits']);
+}
+
+/** A minimal valid envelope, so UNLOCK frames parse for reasons other than the envelope. */
+const ENVELOPE = {
+  v: 1,
+  kdf: { alg: 'argon2id', memorySize: 512, iterations: 1, parallelism: 1, salt: 'c2FsdA==' },
+  wraps: [{ kind: 'pass', iv: 'aXY=', wrappedKey: 'd2s=' }],
+  iv: 'aXY=',
+  aad: { v: 1, descriptorSet: ['01000000'] },
+  ct: 'Y3Q=',
+};
+
+describe('vault credential (task 1.3)', () => {
+  it('accepts a passphrase credential', () => {
+    const frame = {
+      id: 'u1',
+      kind: 'UNLOCK',
+      credential: { kind: 'pass', passphrase: 'pw' },
+      envelope: ENVELOPE,
+    };
+    expect(parseVaultRequest(frame)).toMatchObject({ kind: 'UNLOCK' });
+  });
+
+  it('accepts a PRF credential carrying a CryptoKey handle', async () => {
+    const frame = {
+      id: 'u2',
+      kind: 'UNLOCK',
+      credential: { kind: 'prf', credentialId: CRED_ID, key: await prfKey() },
+      envelope: ENVELOPE,
+    };
+    expect(parseVaultRequest(frame)).toMatchObject({ kind: 'UNLOCK' });
+  });
+
+  it('🔒 REJECTS raw PRF bytes in the key slot (no raw secrets in a frame, ever)', () => {
+    const frame = {
+      id: 'u3',
+      kind: 'UNLOCK',
+      credential: { kind: 'prf', credentialId: CRED_ID, key: new Uint8Array(32).fill(1) },
+      envelope: ENVELOPE,
+    };
+    expect(() => parseVaultRequest(frame)).toThrow(VaultProtocolError);
+  });
+
+  it('🔒 REJECTS a base64 string in the key slot', () => {
+    const frame = {
+      id: 'u4',
+      kind: 'UNLOCK',
+      credential: { kind: 'prf', credentialId: CRED_ID, key: 'AAAAAAAAAAAAAAAAAAAAAA==' },
+      envelope: ENVELOPE,
+    };
+    expect(() => parseVaultRequest(frame)).toThrow(VaultProtocolError);
+  });
+
+  it('🔒 GENERATE always requires a passphrase, even when enrolling a passkey', async () => {
+    const noPass = {
+      id: 'g1',
+      kind: 'GENERATE',
+      prf: { credentialId: CRED_ID, prfSalt: 'c2FsdA==', key: await prfKey() },
+    };
+    expect(() => parseVaultRequest(noPass)).toThrow(VaultProtocolError);
+    expect(() => parseVaultRequest({ id: 'g2', kind: 'GENERATE', passphrase: '' })).toThrow(
+      VaultProtocolError,
+    );
+  });
+
+  it('accepts GENERATE with passphrase only (no passkey enrolled)', () => {
+    expect(parseVaultRequest({ id: 'g3', kind: 'GENERATE', passphrase: 'pw' })).toMatchObject({
+      kind: 'GENERATE',
+    });
+  });
+});
 
 describe('parseVaultRequest', () => {
   it('accepts well-formed requests', () => {
@@ -69,5 +152,23 @@ describe('parseVaultResponse / parseVaultMessage', () => {
     expect(() =>
       parseVaultResponse({ id: 'r', kind: 'ERROR', code: 'WAT', message: 'x' }),
     ).toThrow(VaultProtocolError);
+  });
+
+  it('🔒 STRIPS smuggled secret fields from a response (worker→popup carries no secrets)', () => {
+    // Zod strips unknown keys rather than rejecting them — so the STRIP is the defense.
+    // client.ts resolves the PARSED message, so even a misbehaving/compromised worker cannot
+    // hand the main thread a seed, a PRF output, or a key handle: the fields do not survive.
+    const hostile = {
+      id: 'r9',
+      kind: 'UNLOCKED',
+      address: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266',
+      descriptor: '01000000',
+      seed: new Uint8Array(32).fill(7),
+      prfOutput: 'c2VjcmV0',
+    };
+    const parsed = parseVaultResponse(hostile);
+    expect(Object.keys(parsed).sort()).toEqual(['address', 'descriptor', 'id', 'kind']);
+    expect(parsed).not.toHaveProperty('seed');
+    expect(parsed).not.toHaveProperty('prfOutput');
   });
 });

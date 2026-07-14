@@ -128,21 +128,21 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
 ## Step 1.3 — WebAuthn passkey auth (decision A: hybrid PRF)
 **Blocked by:** 1.2
 
-- [ ] 1.3.1 Registration flow
-  - [ ] 1.3.1.1 `navigator.credentials.create()` platform authenticator, resident key,
+- [x] 1.3.1 Registration flow
+  - [x] 1.3.1.1 `navigator.credentials.create()` platform authenticator, resident key,
         with `prf` extension requested
-  - [ ] 1.3.1.2 Detect PRF support in the result; store `{credentialId, prfSupported}` (public metadata)
-- [ ] 1.3.2 PRF path (when supported)
-  - [ ] 1.3.2.1 PRF output → HKDF → KEK; KEK wraps the vault key (wrapped key stored;
+  - [x] 1.3.1.2 Detect PRF support in the result; store `{credentialId, prfSupported}` (public metadata)
+- [x] 1.3.2 PRF path (when supported)
+  - [x] 1.3.2.1 PRF output → HKDF → KEK; KEK wraps the vault key (wrapped key stored;
         KEK never stored) → true passwordless unlock
-  - [ ] 1.3.2.2 🔒 Passphrase (Argon2id path) is ALWAYS also set up as recovery — PRF-wrapped
+  - [x] 1.3.2.2 🔒 Passphrase (Argon2id path) is ALWAYS also set up as recovery — PRF-wrapped
         and passphrase-wrapped copies of the same vault key coexist
-- [ ] 1.3.3 Fallback path (no PRF)
-  - [ ] 1.3.3.1 Passkey assertion = auth gate; vault key unwrap via Argon2id(passphrase)
-- [ ] 1.3.4 Unlock UX (decision B)
-  - [ ] 1.3.4.1 Every popup open: `credentials.get()` → unwrap → keys live in worker until
+- [x] 1.3.3 Fallback path (no PRF)
+  - [x] 1.3.3.1 Passkey assertion = auth gate; vault key unwrap via Argon2id(passphrase)
+- [x] 1.3.4 Unlock UX (decision B)
+  - [x] 1.3.4.1 Every popup open: `credentials.get()` → unwrap → keys live in worker until
         popup closes or idle-lock fires
-  - [ ] 1.3.4.2 Failure states: no credential / user-cancel / authenticator removed → clear
+  - [x] 1.3.4.2 Failure states: no credential / user-cancel / authenticator removed → clear
         error + passphrase fallback screen
 - **DONE when:** manual matrix passes on (a) PRF-capable Chrome profile, (b) PRF-absent
   authenticator → fallback; wrapped-key envelopes verified in storage; no PRF secret or KEK

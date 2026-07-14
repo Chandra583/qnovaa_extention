@@ -7,11 +7,14 @@
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
   parseVaultMessage,
+  type PrfEnrollment,
   type StorageAdapter,
+  type VaultCredential,
   type VaultEnvelopeV1,
   type VaultRequest,
   type VaultResponse,
 } from '@qnovaa/core';
+import type { PasskeyMeta } from '../auth/webauthn';
 
 interface Pending {
   readonly resolve: (res: VaultResponse) => void;
@@ -30,8 +33,12 @@ export interface AccountInfo {
 
 /** storage key for the encrypted vault envelope (ciphertext only). */
 const VAULT_STORAGE_KEY = 'qnovaa.vault.envelope.v1';
+/** storage key for PUBLIC passkey metadata — {credentialId, prfSupported}. 🔒 No secrets. */
+const PASSKEY_STORAGE_KEY = 'qnovaa.auth.credential.v1';
 /** Crypto ops (Argon2id) need more headroom than a plain round-trip. */
 const CRYPTO_TIMEOUT_MS = 30_000;
+/** A passkey tap blocks on a human — the OS prompt has no deadline we control. */
+const PASSKEY_TIMEOUT_MS = 120_000;
 
 export class VaultClient {
   private readonly worker: Worker;
@@ -98,25 +105,61 @@ export class VaultClient {
     return (await this.storage.get(VAULT_STORAGE_KEY)) !== null;
   }
 
-  /** Creates a wallet in the worker and persists the returned ciphertext envelope. */
-  async generate(passphrase: string): Promise<AccountInfo> {
-    const res = this.expect(
-      await this.send({ id: newId(), kind: 'GENERATE', passphrase }, CRYPTO_TIMEOUT_MS),
-      'GENERATED',
+  /** Reads the persisted envelope (ciphertext — safe on the main thread). */
+  async loadEnvelope(): Promise<VaultEnvelopeV1 | null> {
+    const raw = await this.storage.get(VAULT_STORAGE_KEY);
+    return raw === null ? null : (JSON.parse(raw) as VaultEnvelopeV1);
+  }
+
+  /** Public passkey metadata, or null if no passkey was ever enrolled. */
+  async loadPasskey(): Promise<PasskeyMeta | null> {
+    const raw = await this.storage.get(PASSKEY_STORAGE_KEY);
+    return raw === null ? null : (JSON.parse(raw) as PasskeyMeta);
+  }
+
+  /** 🔒 Persists PUBLIC passkey metadata only — credentialId + a support flag. */
+  async savePasskey(meta: PasskeyMeta): Promise<void> {
+    await this.storage.set(PASSKEY_STORAGE_KEY, JSON.stringify(meta));
+  }
+
+  /**
+   * The public PRF salt for this vault, read back from the envelope's prf wrap.
+   * Needed to re-evaluate the PRF at unlock. Null when no passkey wrap exists.
+   */
+  async prfSaltFor(credentialId: string): Promise<string | null> {
+    const envelope = await this.loadEnvelope();
+    const wrap = envelope?.wraps.find(
+      (w) => w.kind === 'prf' && w.credentialId === credentialId,
     );
+    return wrap?.kind === 'prf' ? wrap.prfSalt : null;
+  }
+
+  /**
+   * Creates a wallet in the worker and persists the returned ciphertext envelope.
+   * 🔒 `passphrase` is always required — enrolling a passkey ADDS a wrap, it never
+   * replaces the passphrase wrap (rules.md §3 Auth).
+   */
+  async generate(passphrase: string, prf?: PrfEnrollment): Promise<AccountInfo> {
+    const req: VaultRequest =
+      prf === undefined
+        ? { id: newId(), kind: 'GENERATE', passphrase }
+        : { id: newId(), kind: 'GENERATE', passphrase, prf };
+    const res = this.expect(await this.send(req, CRYPTO_TIMEOUT_MS), 'GENERATED');
     await this.storage.set(VAULT_STORAGE_KEY, JSON.stringify(res.envelope));
     return { address: res.address, descriptor: res.descriptor };
   }
 
-  /** Loads the persisted envelope and unlocks it in the worker (wrong pass → throws). */
-  async unlock(passphrase: string): Promise<AccountInfo> {
-    const raw = await this.storage.get(VAULT_STORAGE_KEY);
-    if (raw === null) {
+  /** Loads the persisted envelope and unlocks it with either credential kind. */
+  async unlock(credential: VaultCredential): Promise<AccountInfo> {
+    const envelope = await this.loadEnvelope();
+    if (envelope === null) {
       throw new Error('no vault to unlock');
     }
-    const envelope = JSON.parse(raw) as VaultEnvelopeV1;
     const res = this.expect(
-      await this.send({ id: newId(), kind: 'UNLOCK', passphrase, envelope }, CRYPTO_TIMEOUT_MS),
+      await this.send(
+        { id: newId(), kind: 'UNLOCK', credential, envelope },
+        credential.kind === 'prf' ? PASSKEY_TIMEOUT_MS : CRYPTO_TIMEOUT_MS,
+      ),
       'UNLOCKED',
     );
     return { address: res.address, descriptor: res.descriptor };

@@ -11,21 +11,38 @@
 **Project:** QNovaa — post-quantum-ready, self-custody crypto wallet (MV3 extension). Product = QNovaa, token = QNC.
 **Repo:** this dir is the git root (pnpm workspace: `packages/core` + `apps/extension`).
 
-**Done & committed:** 1.0 scaffold (`4890194`) · 1.1 typed vault protocol + worker lifecycle (`75f7c63`) · 1.2 crypto core: keyring, AES-256-GCM envelope, EcdsaSigner (`fc33e02`). Working tree clean.
+**Done & committed:** 1.0 scaffold (`4890194`) · 1.1 typed vault protocol + worker lifecycle (`75f7c63`) · 1.2 crypto core: keyring, AES-256-GCM envelope, EcdsaSigner (`fc33e02`) · 1.3 WebAuthn passkey auth, hybrid PRF (this commit).
 
-**▶ NEXT: Step 1.3 — WebAuthn passkey auth (decision A: hybrid PRF).** See `phases.md` §1.3 — build the FIRST unchecked task only. It replaces the 1.1 `session.markActive` unlock STAND-IN (`core/vault/session.ts`) and adds the PRF-derived KEK wrap alongside the existing passphrase wrap in the envelope (`core/vault/envelope.ts` — `wraps[]`, second `kind:'prf'`). WebAuthn/PRF is a popup-side (DOM) API → the popup gets the PRF output and passes it to the worker; keys stay worker-only.
+**⚠️ 1.3 CODE-COMPLETE, ONE THING OUTSTANDING:** the automated matrix is green (CDP virtual
+authenticator, both `hasPrf: true` and `false`), but `phases.md` 1.3 DONE also requires the
+**MANUAL matrix on real hardware** — a virtual authenticator cannot prove the Touch ID UX.
+**The founder must run it** (see Manual below) before 1.3 is truly done. Boxes are ticked for the
+implemented sub-tasks; do not treat the manual run as skippable.
 
-**How to work (rules.md workflow):** read `CLAUDE.md` (auto-loaded) + `rules.md` (🔒 canonical) + `phases.md` before coding. One phases.md task per commit, message tagged `[1.3.x]`; when DONE, check the box in `phases.md` AND update this file (§1 + §5) in the SAME commit. Ask before adding any dependency.
+**▶ NEXT: Step 1.4 — Wallet create/import UX + mandatory backup verification.** See `phases.md`
+§1.4. Note 1.4.4 (reset/wipe) must clear BOTH `qnovaa.vault.envelope.v1` AND
+`qnovaa.auth.credential.v1`. Note also: a passkey cannot be deleted programmatically — a wipe
+strands the credential on the authenticator; the create flow reuses existing metadata rather than
+re-registering (see `popup/auth/webauthn.ts`).
+
+**How to work (rules.md workflow):** read `CLAUDE.md` (auto-loaded) + `rules.md` (🔒 canonical) + `phases.md` before coding. One phases.md task per commit, message tagged `[1.4.x]`; when DONE, check the box in `phases.md` AND update this file (§1 + §5) in the SAME commit. Ask before adding any dependency.
 
 **Run/verify (from repo root):**
-- `pnpm install` (only if node_modules missing) · `pnpm build` · `pnpm typecheck` · `pnpm lint` (zero-warnings) · `pnpm test` (44 passing) · `pnpm e2e` (Playwright, loads the built extension)
-- Manual: load `apps/extension/dist` at `chrome://extensions` (Developer mode → Load unpacked). Demo: passphrase → Create wallet → address appears; Lock; reload; Unlock.
+- `pnpm install` (only if node_modules missing) · `pnpm build` · `pnpm typecheck` · `pnpm lint` (zero-warnings) · `pnpm test` (66 passing) · `pnpm e2e` (Playwright, 4 specs incl. the PRF matrix)
+- Manual (⚠️ the outstanding 1.3 DONE criterion): load `apps/extension/dist` at `chrome://extensions`.
+  (a) PRF-capable: passphrase → Create → Touch ID (register, then PRF eval) → address appears.
+  (b) Close + reopen popup → MUST read `vault: locked` → "Unlock with passkey" → same address.
+  (c) Cancel the Touch ID prompt → clear error + passphrase fallback unlocks.
+  (d) Service-worker console: `chrome.storage.local.get(console.log)` → envelope has BOTH wraps,
+      no secret material.
 - 🔒 Crypto is worker-only behind `@qnovaa/core/crypto` (ESLint-enforced). Popup imports `@qnovaa/core` only.
+  Exception (1.3): `popup/auth/webauthn.ts` calls `crypto.subtle.importKey` ONCE, to turn raw PRF
+  bytes into an unexportable handle. That is the lesser evil and is documented in ADR-009.
 
 ## 1. Current state
 
-- **Current step:** 1.3
-- **Last completed:** 1.2
+- **Current step:** 1.4
+- **Last completed:** 1.3 (code-complete; ⚠️ manual Touch ID matrix still owed by the founder)
 - **Date:** 2026-07-14
 
 ## 2. Key decisions in effect (beyond rules.md §3)
@@ -81,6 +98,35 @@
   tsconfig) lint 0 ✓ vitest 25/25 ✓ e2e 1/1 ✓; manifest permissions/CSP unchanged.
 - Scoping: background SW left minimal (contract documented) — runtime message channel is 1.5/1.6.
 - Manual auto-lock test: open `popup.html?idleLockMs=2000`, idle 2s → AUTO_LOCKED, vault shows locked.
+
+### 2026-07-14 — 1.3 · WebAuthn passkey auth (hybrid PRF) · CODE-COMPLETE (manual matrix outstanding)
+- Core: `wraps[]` → discriminated union (`pass` | `prf{credentialId,prfSalt,iv,wrappedKey}`), envelope
+  stays **v:1** (architecture §3.1 always specified both kinds). ONE random vaultSecret, wrapped twice.
+  `hkdf()` now takes `Uint8Array | CryptoKey`. `sealVault` THROWS without a passphrase → a PRF-only
+  vault is impossible by construction. New `VaultErrorCode.AUTH_FAILED` (wrong pass / wrong PRF key /
+  tampered envelope are deliberately indistinguishable — no oracle).
+- 🔒 **ADR-009 — the PRF handoff.** WebAuthn is DOM-only, so PRF output MUST appear in the popup.
+  It is imported to a **non-extractable HKDF CryptoKey** (WebCrypto FORBIDS extractable HKDF keys)
+  and the raw buffer is zeroized; `z.instanceof(CryptoKey)` makes the schema REJECT raw bytes in
+  that slot. Honest limit, recorded: PRF protects **at-rest**, NOT against a compromised popup.
+- 🔒 **ADR-010 — AAD now binds the WRAP SET.** Caught in adversarial review: without it, an attacker
+  with storage write access strips the prf wrap → silent downgrade to a *typed* (keyloggable)
+  passphrase. Now strip/swap fails the outer GCM tag. Losing an authenticator still opens by
+  passphrase (the wrap set is intact) — recovery is preserved.
+- 🔒 **The 1.1 stand-in is DEAD:** `INIT` no longer calls `session.markActive`. Only a successful
+  GENERATE/UNLOCK activates the session. Popup now opens **locked**.
+- Extension: `popup/auth/webauthn.ts` is the ONLY file touching `navigator.credentials`. `rp.id` is
+  **omitted** (Chrome defaults to the extension origin; naming a domain would need host permissions
+  we're banned from adding). Credential metadata is persisted the INSTANT `create()` resolves —
+  a passkey can't be deleted, so a cancelled 2nd tap must not strand orphans on retry.
+- ADR-011: the no-PRF "passkey gate" (1.3.3.1) is UX only — the worker never verifies the assertion.
+- Verified: build ✓ typecheck ✓ lint 0 ✓ **66 unit tests** (PRF round-trip, open-with-either,
+  wrong-PRF-key fails, strip/credentialId/prfSalt tamper all rejected, INIT-leaves-locked, response
+  secret-strip) ✓ **4 e2e** — CDP virtual authenticator drives BOTH matrix branches (`hasPrf`
+  true → passkey-only unlock; false → passphrase fallback) + a storage secret-scan ✓.
+- Manifest/CSP unchanged. No new dependencies.
+- ⚠️ OUTSTANDING: the real-hardware Touch ID matrix (phases.md 1.3 DONE) — a virtual authenticator
+  cannot prove the OS UX. Not skippable.
 
 ### 2026-07-14 — 1.2 · crypto vault core (keyring, envelope, ecdsa) · DONE (all criteria pass)
 - Core crypto (worker-only): crypto/{random,aes,bytes}, kdf/{hkdf,argon2}, vault/{envelope,manager},

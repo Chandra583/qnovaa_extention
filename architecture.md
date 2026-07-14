@@ -86,18 +86,26 @@ Key decisions locked into this shape (see ADR-001, ADR-002):
 VaultEnvelope {
   v: 1,                          // format version — bump + migrate, never fork
   kdf: { alg: "argon2id", m, t, p, salt },   // params stored for future tuning
-  wraps: [                        // one or more wrapped copies of the SAME vault key
-    { kind: "prf",  credentialId, wrappedKey },   // WebAuthn PRF → HKDF → KEK
-    { kind: "pass", wrappedKey }                  // Argon2id(passphrase) → KEK (always present)
+  wraps: [                        // one or more wrapped copies of the SAME vault secret
+    { kind: "prf",  credentialId, prfSalt, iv, wrappedKey },  // WebAuthn PRF → HKDF → KEK
+    { kind: "pass", iv, wrappedKey }               // Argon2id(passphrase) → KEK (always present)
   ],
   iv,                            // 96-bit, fresh per encryption
-  aad: { v, descriptorSet },     // AAD binds version + account descriptors
+  aad: { v, descriptorSet },     // stored shape; see AAD DERIVATION below
   ct                             // AES-256-GCM ciphertext of the keyring payload
 }
 ```
 - The keyring payload (inside `ct`): master seed + account descriptors + metadata.
-- 🔒 Rules: fresh IV always; passphrase wrap ALWAYS exists (PRF is additive, not a replacement);
-  the same envelope must restore across extension/web/mobile (CI-tested from Phase 2 on).
+- Each wrap carries its OWN fresh IV. `credentialId` and `prfSalt` are PUBLIC — the salt is a
+  domain separator for the PRF evaluation, not a secret. 🔒 `prfSalt` must stay STABLE for the
+  life of the wrap: regenerating it derives a different KEK and bricks the wrap.
+- **AAD derivation (ADR-010):** the AAD is computed as
+  `{v, descriptorSet, wraps: [{kind, credentialId?, prfSalt?}]}` — i.e. it binds the WRAP SET, not
+  merely the stored `aad` field. Stripping or swapping a wrap therefore fails the outer GCM tag.
+  The stored `aad` field shape is unchanged.
+- 🔒 Rules: fresh IV always; passphrase wrap ALWAYS exists (PRF is additive, not a replacement) —
+  enforced in code, `sealVault` throws otherwise; the same envelope must restore across
+  extension/web/mobile (CI-tested from Phase 2 on).
 
 ### 3.2 Unlock flows
 ```
@@ -305,5 +313,38 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   Consequence: claim language restricted to "working hybrid PQ signing on testnet".
 - **ADR-008 (proposed, phases 3.0):** Mobile custody = Secure Enclave/Keystore-wrapped vault
   key + transient JSI decrypt. Status: to be ratified when Phase 3 starts.
+- **ADR-009 (2026-07, accepted):** WebAuthn PRF crosses the popup→worker boundary as a
+  NON-EXTRACTABLE `CryptoKey`, never as raw bytes.
+  Why: rules.md Prime Directive 1 bans PRF output on the main thread, but `navigator.credentials`
+  is a DOM API with no worker equivalent — the PRF output MUST materialize in the popup. The
+  conflict is resolved by minimizing what survives: the popup imports the PRF result into an
+  HKDF `CryptoKey` and zeroizes the raw buffer. WebCrypto *forbids* extractable HKDF keys
+  (`importKey` with `extractable=true` throws `SyntaxError`; `exportKey` throws
+  `NotSupportedError`), so the handle is unexportable by construction, and `z.instanceof(CryptoKey)`
+  in `protocol.ts` makes the schema *reject* a frame carrying raw bytes in that slot.
+  Consequence: no raw secret ever enters a serializable frame, a log, or React state.
+  🔒 LIMIT — state this honestly, do not oversell it: PRF protects against an AT-REST/offline
+  attacker (stolen disk, exfiltrated `chrome.storage`), because the ciphertext is useless without
+  the authenticator and a user-verification gesture. It does NOT restore the worker boundary
+  against a COMPROMISED POPUP: popup-level code holds the handle, can derive the KEK with it, and
+  the envelope is public. The passphrase path has the identical property. Also: `VaultRequest` is
+  no longer JSON-serializable — never log, persist, or replay a request frame.
+- **ADR-010 (2026-07, accepted):** The VaultEnvelope AAD binds the WRAP SET, not just
+  `{version, descriptorSet}`.
+  Why: without it, an attacker with storage write access could DELETE the `prf` wrap, leaving a
+  valid passphrase-only envelope. The popup would silently fall back to asking for the passphrase
+  — keylogger-capturable, where a passkey is not. That downgrades "attacker needs your physical
+  authenticator" to "attacker needs a keylogger". Binding wrap metadata (kind + credentialId +
+  prfSalt; never `wrappedKey`) into the AAD makes any strip/swap fail the outer GCM tag.
+  Consequence: mutating the wrap set is a hard failure, by design. This costs nothing legitimate —
+  LOSING an authenticator leaves the wrap set intact (the `prf` wrap is merely unusable), so the
+  passphrase still opens the vault, exactly as decision A requires. Removing a passkey in a future
+  task requires resealing `ct` (cheap: the payload is in hand while unlocked).
+- **ADR-011 (2026-07, accepted):** The no-PRF "passkey gate" (phases 1.3.3.1) is UX, not security.
+  Why: the worker never sees or verifies the assertion, so it provides zero cryptographic
+  protection; the real protection on that path is Argon2id(passphrase). Consequence: it is
+  implemented as specified and commented as a shoulder-surf gate. Making it meaningful would
+  require storing the credential public key and verifying the assertion signature IN the worker —
+  deferred, and named here so it is not silently forgotten.
 
 *(New ADRs append below. An architecture change without an ADR is an undocumented change — revert it.)*
