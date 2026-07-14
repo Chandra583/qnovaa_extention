@@ -65,23 +65,34 @@ export function Brand({ meta }: { meta?: string | undefined }): ReactElement {
 
 /* ── layout ─────────────────────────────────────────────────────────────── */
 
+/** Says what the product IS, above the line that says why you'd care. */
+export function Eyebrow({ children }: { children: ReactNode }): ReactElement {
+  return <span className="eyebrow">{children}</span>;
+}
+
 export function Screen({
   title,
   subtitle,
+  eyebrow,
   meta,
+  center = false,
   children,
   footer,
 }: {
   title?: string | undefined;
   subtitle?: string | undefined;
+  eyebrow?: string | undefined;
   meta?: string | undefined;
+  /** Centres the body. Used for the popup welcome — one message, one action, nothing competing. */
+  center?: boolean | undefined;
   children: ReactNode;
   footer?: ReactNode | undefined;
 }): ReactElement {
   return (
-    <main className="screen">
+    <main className={center ? 'screen screen--center' : 'screen'}>
       <Brand meta={meta} />
       <div className="screen__body">
+        {eyebrow !== undefined && <Eyebrow>{eyebrow}</Eyebrow>}
         {title !== undefined && <h2 className="title">{title}</h2>}
         {subtitle !== undefined && <p className="subtitle">{subtitle}</p>}
         {children}

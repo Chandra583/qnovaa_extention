@@ -131,11 +131,18 @@ export function App(): ReactElement {
   }
 
   // No wallet yet. The popup does NOT onboard — it hands off to the tab (see the file header).
+  //
+  // 🔒 COPY GUARDRAIL: "quantum-READY", never "quantum-proof". We ship ECDSA only — zero PQ
+  // signing (rules.md §3; product.md §6, §9). Claiming immunity we do not have, on a product that
+  // holds people's money, is what product.md §8 calls "a fireable offense for the brand".
+  // "The wallet you won't have to abandon" IS true, and it is product.md §1's own one-liner.
   return (
     <Screen
       meta={`v${version}`}
-      title="One seed. Every era."
-      subtitle="Set up your wallet in a full tab — you'll need room, and a pen."
+      center
+      eyebrow="The quantum-ready wallet"
+      title="Your wallet has an expiry date."
+      subtitle="This one doesn't. Set it up in a full tab — you'll need room, and a pen."
       footer={
         <p data-testid="roundtrip" className="faint">
           {workerRoundtrip === 'ok'
@@ -146,7 +153,7 @@ export function App(): ReactElement {
         </p>
       }
     >
-      <div className="stack">
+      <div className="stack" style={{ width: '100%' }}>
         <Button data-testid="goto-onboarding" onClick={openOnboarding}>
           Get started
         </Button>

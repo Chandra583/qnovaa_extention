@@ -30,9 +30,18 @@ type Route = 'welcome' | 'create' | 'import' | 'done';
 
 /** The three things that are true TODAY. No forward-looking claims. */
 const PROOFS = [
-  { title: 'Passkey unlock', body: 'Your fingerprint, not a password. Nothing to forget, nothing to phish.' },
-  { title: 'Verified backup', body: 'You must prove you saved your phrase before you can receive a single coin.' },
-  { title: 'Built for post-quantum', body: 'One seed derives every future scheme. No migration, no new address.' },
+  {
+    title: 'Passkey unlock',
+    body: 'Your fingerprint, not a password. Nothing to forget, nothing to phish.',
+  },
+  {
+    title: 'Verified backup',
+    body: 'You must prove you saved your phrase before you can receive a single coin.',
+  },
+  {
+    title: 'One seed, every era',
+    body: 'The twelve words you write today already cover the post-quantum accounts you will need tomorrow.',
+  },
 ];
 
 export function Onboarding(): ReactElement {
@@ -145,15 +154,30 @@ export function Onboarding(): ReactElement {
 
       <div className="ob__hero">
         <div className="ob__pitch">
-          {/* 🔒 True today. Never "quantum-proof" — we ship ECDSA (product.md §6, §9). */}
+          {/*
+           * 🔒 COPY GUARDRAIL — READ BEFORE EDITING.
+           * "quantum-READY", never "quantum-PROOF". We ship ECDSA only; there is zero
+           * post-quantum signing in this build (rules.md §3; product.md §6 "engineered PQ-ready",
+           * §9 "production PQ waits for the audit"). Claiming immunity we do not have, on a
+           * product that holds people's money, is what product.md §8 calls "a fireable offense
+           * for the brand" — and the diligence engineer (§4.2) reads this repo.
+           *
+           * What IS true, and is product.md §1's own one-liner: this is "the wallet you won't
+           * have to abandon when quantum computers arrive." Every wallet the reader already owns
+           * signs with ECDSA. That fear is real, it is theirs, and we can name it honestly.
+           */}
+          <span className="eyebrow">The quantum-ready wallet</span>
           <h1 className="display">
-            One seed.
+            Your wallet has
             <br />
-            <span className="display__accent">Every era.</span>
+            an expiry date.
+            <br />
+            <span className="display__accent">This one doesn&apos;t.</span>
           </h1>
           <p className="lede">
-            Most people who lose crypto aren&apos;t hacked — they lose their keys. QNovaa is built
-            so you don&apos;t.
+            Every wallet you own signs with ECDSA — the same maths a quantum computer breaks.
+            QNovaa is built to change its cryptography without changing your address. No migration.
+            No new wallet. Nothing to move.
           </p>
 
           <ul className="proofs">

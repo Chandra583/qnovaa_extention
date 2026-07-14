@@ -313,6 +313,31 @@ textarea {
   flex: 1;
 }
 
+/* The popup welcome screen: one message, one action, centred. Nothing else competes. */
+.screen--center .screen__body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.screen--center .title,
+.screen--center .subtitle {
+  max-width: 30ch;
+}
+
+/* ── eyebrow: says what this IS, above the line that says why you'd care ── */
+.eyebrow {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 10px;
+}
+
 .screen__foot {
   padding-top: 14px;
 }
