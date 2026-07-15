@@ -100,6 +100,19 @@ Allowed crypto sources are **exhaustive**. Anything not listed here is banned un
   refuse raw bytes (`z.instanceof(CryptoKey)` — ADR-009).
 - **Audit status:** widely used; validation library, no key material.
 
+### `qrcode` — pinned **1.5.4** · `jsqr` — pinned **1.4.0** (dev-only) — UI, NOT crypto
+- **Used for:** rendering a wallet ADDRESS as a QR code on the receive screen (task 1.5.2). `jsqr`
+  is dev-only, used solely to prove `decode(encode(address)) === address` in a unit test.
+- **Why:** a QR is expected UX for receiving; the round-trip test is why a decoder earns a place —
+  🔒 a silently-wrong QR sends funds into a black hole, so correctness is tested, not eyeballed.
+- 🔒 **Not cryptographic and no key material.** The QR encodes a PUBLIC address; it runs on the main
+  thread and never enters the worker. We use ONLY `qrcode.create()`'s module matrix (rendered as
+  React `<rect>`s), never its SVG/PNG string paths — so `dangerouslySetInnerHTML` stays out of the
+  codebase (rules.md §1) and qrcode's `yargs` (CLI) + `pngjs` (PNG) dependencies are never reached.
+  A bundle assertion (`e2e/boundary.spec.ts`) proves both are tree-shaken out of what ships.
+- **Audit status:** widely used; no independent audit. Acceptable because it touches no secret and
+  its output is verified by the round-trip test.
+
 ### 🔮 `@noble/post-quantum` — NOT SHIPPED
 Reserved for the **testnet-only** investor demo (scheme `0x01`, ML-DSA-44, demo-flag builds only —
 [[phases]] 1.9, ADR-007). It must never reach a mainnet chain ID. Production PQ replaces it with

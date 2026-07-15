@@ -15,12 +15,15 @@ import { useCallback, useEffect, useRef, useState, type ReactElement } from 'rea
 import { VaultClient } from './vault/client';
 import { ChromeStorageAdapter } from './vault/storage';
 import { useUiStore } from './state/store';
+import type { AccountInfo } from './vault/client';
 import { isPasskeyAvailable, type PasskeyMeta } from './auth/webauthn';
 import { UnlockScreen } from './wallet/UnlockScreen';
 import { WalletScreen } from './wallet/WalletScreen';
+import { ReceiveScreen } from './wallet/ReceiveScreen';
+import { DEFAULT_CHAIN_ID, chainConfig } from '../config/chains';
 import { Button, Notice, Screen } from './ui';
 
-type Route = 'loading' | 'welcome' | 'locked' | 'wallet';
+type Route = 'loading' | 'welcome' | 'locked' | 'wallet' | 'receive';
 
 /** Opens the full-tab onboarding page. 🔒 `chrome.tabs.create` needs no permission. */
 function openOnboarding(): void {
@@ -29,8 +32,8 @@ function openOnboarding(): void {
 
 export function App(): ReactElement {
   const version = chrome.runtime.getManifest().version;
-  const { address, notice, workerRoundtrip } = useUiStore();
-  const { setAddress, setLocked, setNotice, setRoundtrip } = useUiStore();
+  const { address, descriptor, notice, workerRoundtrip } = useUiStore();
+  const { setAccount, setLocked, setNotice, setRoundtrip } = useUiStore();
 
   const clientRef = useRef<VaultClient | null>(null);
   const [route, setRoute] = useState<Route>('loading');
@@ -42,7 +45,7 @@ export function App(): ReactElement {
     clientRef.current = client;
     const off = client.onAutoLock(() => {
       setLocked(true);
-      setAddress(null);
+      setAccount(null, null);
       setRoute('locked');
     });
     void (async () => {
@@ -66,33 +69,33 @@ export function App(): ReactElement {
       client.terminate();
       clientRef.current = null;
     };
-  }, [setAddress, setLocked, setNotice, setRoundtrip]);
+  }, [setAccount, setLocked, setNotice, setRoundtrip]);
 
   const onUnlocked = useCallback(
-    (addr: string): void => {
-      setAddress(addr);
+    (account: AccountInfo): void => {
+      setAccount(account.address, account.descriptor);
       setLocked(false);
       setNotice(null);
       setRoute('wallet');
     },
-    [setAddress, setLocked, setNotice],
+    [setAccount, setLocked, setNotice],
   );
 
   const onLock = useCallback((): void => {
     void clientRef.current?.lock();
-    setAddress(null);
+    setAccount(null, null);
     setLocked(true);
     setRoute('locked');
-  }, [setAddress, setLocked]);
+  }, [setAccount, setLocked]);
 
   const onWiped = useCallback((): void => {
-    setAddress(null);
+    setAccount(null, null);
     setLocked(true);
     setPasskey(null);
     setBackupVerified(false);
     setNotice(null);
     setRoute('welcome');
-  }, [setAddress, setLocked, setNotice]);
+  }, [setAccount, setLocked, setNotice]);
 
   const client = clientRef.current;
   if (route === 'loading' || !client) {
@@ -124,8 +127,20 @@ export function App(): ReactElement {
         client={client}
         address={address}
         backupVerified={backupVerified}
+        onReceive={() => setRoute('receive')}
         onLock={onLock}
         onWiped={onWiped}
+      />
+    );
+  }
+
+  if (route === 'receive' && address !== null) {
+    return (
+      <ReceiveScreen
+        address={address}
+        descriptor={descriptor ?? '01000000'}
+        networkName={chainConfig(DEFAULT_CHAIN_ID).name}
+        onBack={() => setRoute('wallet')}
       />
     );
   }

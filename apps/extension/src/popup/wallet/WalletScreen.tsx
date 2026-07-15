@@ -17,6 +17,7 @@ interface Props {
   readonly client: VaultClient;
   readonly address: string;
   readonly backupVerified: boolean;
+  readonly onReceive: () => void;
   readonly onLock: () => void;
   readonly onWiped: () => void;
 }
@@ -25,6 +26,7 @@ export function WalletScreen({
   client,
   address,
   backupVerified,
+  onReceive,
   onLock,
   onWiped,
 }: Props): ReactElement {
@@ -76,6 +78,14 @@ export function WalletScreen({
           </Card>
         </div>
 
+        {/* 🔒 Receive is only reachable when the wallet is backed up (FR-1.2). With the
+            persist-after-quiz flow it always is here — belt-and-braces, and it stays because the
+            gate is the contract. */}
+        {backupVerified && (
+          <Button data-testid="goto-receive" onClick={onReceive}>
+            Receive
+          </Button>
+        )}
         <Button variant="secondary" data-testid="lock" onClick={onLock}>
           Lock now
         </Button>

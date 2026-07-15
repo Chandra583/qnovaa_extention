@@ -63,6 +63,19 @@ for (const page of ['popup.html', 'onboarding.html']) {
   });
 }
 
+test('🔒 the QR library ships its RENDER path only — no CLI (yargs) or PNG (pngjs) code', () => {
+  // `qrcode` declares yargs (CLI arg parser) and pngjs (PNG file output) as dependencies. A popup
+  // that renders an address to <rect>s reaches NEITHER — but that must be PROVEN, not assumed,
+  // because unused dependency code is unaudited attack surface in a wallet. If Vite ever stops
+  // tree-shaking them, this fails and we switch to a zero-dep QR lib.
+  for (const page of ['popup.html', 'onboarding.html']) {
+    const code = pageCode(page);
+    for (const marker of ['yargs', 'pngjs']) {
+      expect(code.includes(marker), `${page} must not ship qrcode's ${marker} code`).toBe(false);
+    }
+  }
+});
+
 test('🔒 the crypto worker DOES carry it (it is the vault — the inverse must hold too)', () => {
   // Without this, the main-thread checks could go green for the WRONG reason: if someone deleted
   // the crypto entirely, "no secp256k1 in the popup" would still pass.

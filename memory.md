@@ -50,7 +50,7 @@ surface must stay gated on `backupVerified` (FR-1.2) — the flag and the gate a
 ## 1. Current state
 
 - **Current step:** 1.5
-- **Last completed:** 1.4 (⚠️ 1.3's manual Touch ID matrix is STILL owed by the founder)
+- **Last completed:** 1.5.2 receive+QR (⚠️ 1.3's manual Touch ID matrix is STILL owed by the founder)
 - **Date:** 2026-07-14
 
 ## 2. Key decisions in effect (beyond [[rules]] §3)

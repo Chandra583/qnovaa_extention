@@ -14,10 +14,12 @@ interface UiState {
   readonly workerRoundtrip: Roundtrip;
   readonly locked: boolean;
   readonly address: string | null;
+  /** 4-byte account descriptor, hex — PUBLIC (drives the receive scheme badge, task 1.5.2). */
+  readonly descriptor: string | null;
   readonly notice: string | null;
   readonly setRoundtrip: (value: Roundtrip) => void;
   readonly setLocked: (value: boolean) => void;
-  readonly setAddress: (value: string | null) => void;
+  readonly setAccount: (address: string | null, descriptor: string | null) => void;
   readonly setNotice: (value: string | null) => void;
 }
 
@@ -26,9 +28,10 @@ export const useUiStore = create<UiState>()((set) => ({
   workerRoundtrip: 'pending',
   locked: true, // safe default until the worker reports otherwise
   address: null,
+  descriptor: null,
   notice: null,
   setRoundtrip: (workerRoundtrip) => set({ workerRoundtrip }),
   setLocked: (locked) => set({ locked }),
-  setAddress: (address) => set({ address }),
+  setAccount: (address, descriptor) => set({ address, descriptor }),
   setNotice: (notice) => set({ notice }),
 }));

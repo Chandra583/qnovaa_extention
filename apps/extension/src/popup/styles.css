@@ -732,3 +732,17 @@ textarea {
     transition: none !important;
   }
 }
+
+/* ── receive: the QR of a public address ────────────────────────────────── */
+.qr-card {
+  display: inline-flex;
+  padding: 14px;
+  background: #ffffff; /* QR needs a light quiet zone to scan in either theme */
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+}
+
+.qr {
+  display: block;
+  color: #0a0d18; /* dark modules — fixed dark-on-white so a scanner always has contrast */
+}

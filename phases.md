@@ -183,7 +183,7 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
   - [x] 1.5.1.1 `RpcProvider` interface + failover list (official BSC, publicnode, llamarpc);
         health-check + rotate on error/timeout; per-chain config
   - [x] 1.5.1.2 🔒 No user-identifying data in RPC requests beyond what JSON-RPC requires
-- [ ] 1.5.2 Receive screen: address display + QR (`qrcode`), descriptor-aware (shows scheme
+- [x] 1.5.2 Receive screen: address display + QR (`qrcode`), descriptor-aware (shows scheme
       badge — future-proofs UI for PQ accounts); gated on `backupVerified`
 - [ ] 1.5.3 Send flow — native BNB
   - [ ] 1.5.3.1 Recipient input: EIP-55 checksum validation; warn on non-checksummed;

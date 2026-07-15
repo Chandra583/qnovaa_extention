@@ -11,7 +11,7 @@
  * precisely for the user who still holds their 12 words and needs to re-import.
  */
 import { useCallback, useState, type ReactElement } from 'react';
-import type { VaultClient } from '../vault/client';
+import type { AccountInfo, VaultClient } from '../vault/client';
 import { assertPasskeyGate, prfCredential, type PasskeyMeta } from '../auth/webauthn';
 import { Alert, Badge, Button, Field, Notice, Or, Screen } from '../ui';
 
@@ -20,7 +20,7 @@ const CONFIRM_WORD = 'RESET';
 interface Props {
   readonly client: VaultClient;
   readonly passkey: PasskeyMeta | null;
-  readonly onUnlocked: (address: string) => void;
+  readonly onUnlocked: (account: AccountInfo) => void;
   readonly onReset: () => void;
   readonly notice: string | null;
   readonly setNotice: (value: string | null) => void;
@@ -54,7 +54,7 @@ export function UnlockScreen({
         return;
       }
       const credential = await prfCredential(passkey.credentialId, salt);
-      onUnlocked((await client.unlock(credential)).address);
+      onUnlocked(await client.unlock(credential));
     } catch {
       setNotice('Passkey cancelled — use your passphrase.');
     } finally {
@@ -70,7 +70,7 @@ export function UnlockScreen({
       if (passkey && !passkey.prfSupported) {
         await assertPasskeyGate(passkey.credentialId);
       }
-      onUnlocked((await client.unlock({ kind: 'pass', passphrase })).address);
+      onUnlocked(await client.unlock({ kind: 'pass', passphrase }));
     } catch {
       setNotice('Could not unlock. Check your passphrase, or reset and re-import your phrase.');
     } finally {
