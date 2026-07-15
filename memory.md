@@ -56,6 +56,10 @@ Polygon 137 rejected IN THE WORKER). `SignRequest` grows to `{accountIndex, chai
 
 ## 2. Key decisions in effect (beyond [[rules]] §3)
 
+- 🧑‍💻 **Git attribution (founder preference, 2026-07-15):** commit & push under the founder's
+  identity ONLY (`Chandrashekhar gowda KS <chandrashekhargawda2000@gmail.com>`). Do **NOT** add
+  `Co-Authored-By:` or any AI-assistant trailer to commit messages or PR bodies. History was
+  rewritten once (backup branch `backup/pre-coauthor-strip`) to strip prior Claude trailers.
 - Monorepo lives at `qnovaa/` (own git repo). 🔒 **The repo IS the Obsidian vault** — `.obsidian/`
   is inside it and versioned, and every governing doc has exactly ONE copy, here. Docs used to be
   duplicated at the parent folder and the outer set drifted badly (`phases.md` showed 0 tasks done
