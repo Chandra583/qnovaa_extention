@@ -20,23 +20,24 @@ tags: [qnovaa, memory, state]
 **Project:** QNovaa — post-quantum-ready, self-custody crypto wallet (MV3 extension). Product = QNovaa, token = QNC.
 **Repo:** this dir is the git root (pnpm workspace: `packages/core` + `apps/extension`).
 
-**Done & committed:** 1.0 scaffold (`4890194`) · 1.1 typed vault protocol + worker lifecycle (`75f7c63`) · 1.2 crypto core (`fc33e02`) · 1.3 WebAuthn passkey auth, hybrid PRF (`37d53f6`, `eb378ab`) · 1.4 onboarding UX + mandatory backup verification (this commit).
+**Done & committed:** 1.0–1.4 (scaffold → onboarding) · 1.5.1 RPC layer (`a040f42`) · 1.5.2 receive+QR (`ea38330`). Plus: full-tab onboarding (ADR-016), docs consolidated into the repo-vault + `SECURITY.md`, graphify knowledge-graph tooling installed.
 
-**⚠️ 1.3 CODE-COMPLETE, ONE THING OUTSTANDING:** the automated matrix is green (CDP virtual
-authenticator, both `hasPrf: true` and `false`), but `phases.md` 1.3 DONE also requires the
-**MANUAL matrix on real hardware** — a virtual authenticator cannot prove the Touch ID UX.
-**The founder must run it** (see Manual below) before 1.3 is truly done. Boxes are ticked for the
-implemented sub-tasks; do not treat the manual run as skippable.
+**⚠️ 1.3 STILL OWES A MANUAL RUN:** the automated matrix is green (CDP virtual authenticator, both
+`hasPrf` true/false), but `phases.md` 1.3 DONE also requires the **manual Touch ID matrix on real
+hardware** — a virtual authenticator cannot prove the biometric UX. **Founder must run it.** Not skippable.
 
-**▶ NEXT: Step 1.5 — Send/receive BNB + BEP-20 on BSC.** See `phases.md` §1.5. The receive
-surface must stay gated on `backupVerified` (FR-1.2) — the flag and the gate already exist in
-`WalletScreen.tsx`. 🔒 Every signing flow goes through simulation/preview; the chain allowlist
-(BSC 56/97 sign-capable; ETH 1 / Polygon 137 read-only) is enforced IN THE WORKER, not the UI.
+**▶ NEXT: Step 1.5.3 — Send flow, native BNB.** 🔒 A send may NOT ship before the simulation/preview
+path (1.5.5) — rules.md §1 "one path, no bypasses" makes 1.5.5 a PRECONDITION, so build them
+together. Worker builds the tx and enforces the chain allowlist (BSC 56/97 sign-capable; ETH 1 /
+Polygon 137 rejected IN THE WORKER). `SignRequest` grows to `{accountIndex, chainId, digest}`;
+`SignatureBundle` stays an array (ADR-005). **Needs Foundry/anvil** for the e2e:
+`curl -L https://foundry.paradigm.xyz | bash && foundryup` (see the approved plan for the full 1.5 design).
 
-**How to work ([[rules]] workflow):** read `CLAUDE.md` (auto-loaded) + `rules.md` (🔒 canonical) + `phases.md` before coding. One [[phases]] task per commit, message tagged `[1.4.x]`; when DONE, check the box in `phases.md` AND update this file (§1 + §5) in the SAME commit. Ask before adding any dependency.
+**How to work ([[rules]] workflow):** read `CLAUDE.md` (auto-loaded) + `rules.md` (🔒 canonical) + `phases.md` before coding. One task per commit, tagged `[1.5.x]`; when DONE, tick `phases.md` AND update this file (§0/§1/§5) in the SAME commit. 🔒 Ask before ANY dependency; add a justification block to `SECURITY.md` §3.
 
 **Run/verify (from repo root):**
-- `pnpm install` (only if node_modules missing) · `pnpm build` · `pnpm typecheck` · `pnpm lint` (zero-warnings) · `pnpm test` (101 passing) · `pnpm e2e` (Playwright, 13 specs)
+- `pnpm build` · `pnpm typecheck` · `pnpm lint` (zero-warnings) · `pnpm test` (**128 passing**: 124 core + 4 extension) · `pnpm e2e` (**21 specs**)
+- Onboarding runs in a FULL TAB now (ADR-016) — reinstall the unpacked extension to see it auto-open.
 - Manual (⚠️ the outstanding 1.3 DONE criterion): load `apps/extension/dist` at `chrome://extensions`.
   (a) PRF-capable: passphrase → Create → Touch ID (register, then PRF eval) → address appears.
   (b) Close + reopen popup → MUST read `vault: locked` → "Unlock with passkey" → same address.
