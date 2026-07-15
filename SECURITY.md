@@ -155,12 +155,73 @@ Not promises; tests.
   secp256k1 constants, no BIP-39 wordlist, no WASM. The worker contains all three — and **no
   `eth_*` client** (ADR-014). Anchored on cryptographic constants, because minifiers mangle
   identifiers and a substring scan over base64 produces false positives.
-- **Storage scan** (`e2e/webauthn.spec.ts`): every field name at rest is checked against an
-  exhaustive allowlist. A new field fails the test until justified.
+- **Storage field-name scan** (`e2e/webauthn.spec.ts`): every field name at rest is checked
+  against an exhaustive allowlist. A new field fails the test until justified.
+- **Storage content audit** (`e2e/audit.spec.ts`, task 1.7.2.2 — the [[product]] success metric):
+  create a real wallet, capture its real freshly-generated phrase, then assert that no fragment of
+  it, and no seed/private-key hex pattern, appears anywhere in `chrome.storage`. Stronger than the
+  field-name scan because it checks the *actual* secret, not a shape. Every needle is one that
+  cannot occur inside base64 ciphertext by chance (a space, a quote+comma, or a 40+ hex run), so a
+  hit is a genuine leak, never a flake. **Red = a secret shipped to disk. Treat as P0.**
+- **Extraction sweep** (`packages/core/src/vault/security.test.ts`, 1.7.2.1): for every
+  worker→popup response kind, a smuggled secret field is stripped by the schema; `MNEMONIC` is the
+  one sanctioned carrier and keeps only `words`.
+- **Protocol fuzz** (`security.test.ts`, 1.7.2.3): a bank of malformed frames (wrong types, missing
+  fields, a number where a bigint is required, a string in the `CryptoKey` slot, symbols/functions)
+  → the parsers throw *only* the typed `VaultProtocolError`, and never echo the raw payload.
 - **Negative tests** for each 🔒 rule the code touches: a second mnemonic reveal is refused; a
-  stripped envelope wrap fails authentication; `INIT` never unlocks; the response schema strips a
-  smuggled secret.
-- **ESLint boundaries:** `@qnovaa/core/crypto` cannot be imported from the popup or background.
+  stripped envelope wrap fails authentication; `INIT` never unlocks; the worker rejects a sign
+  request for a read-only chain (ETH/Polygon).
+- **ESLint boundaries:** `@qnovaa/core/crypto` cannot be imported from the popup or background;
+  `lint --max-warnings 0` makes that a hard CI failure.
+- **Security gate** (`scripts/security-gate.mjs`, `pnpm gate`, task 1.7.1.2): a zero-dependency
+  grep-gate that fails CI on `console.log` in `packages/core`, `dangerouslySetInnerHTML` anywhere,
+  or a bare `any` with no reason comment. It matches code only (comments and string literals are
+  stripped first) so it cannot be fooled by a banned word inside prose.
+- **CI** (`.github/workflows/ci.yml`): on every push and PR — frozen-lockfile install, build,
+  typecheck, lint, unit tests, the gate, `pnpm audit --audit-level=high`, and the full Playwright
+  e2e (incl. the content audit) against a real Chromium.
+
+## 5a. Accepted risks (pre-beta register)
+
+These are known, deliberately-not-fixed limits — accepted with eyes open, not oversights. Each is
+enforced-as-stated or bounded by an ADR; none is a licence to relax a 🔒 rule.
+
+| # | Accepted risk | Why it is accepted | Bound / revisit trigger |
+|---|---|---|---|
+| A1 | **A compromised popup, after the user unlocks, can derive the KEK and open the envelope.** | WebAuthn PRF is a DOM API; the handle must live on the main thread. PRF/passphrase protect the *offline* attacker (stolen disk), which is the threat model we can actually beat (§2 limit 1). | Revisit if a signing-only enclave / hardware path becomes viable. A dApp provider (v1.1) must NOT widen this. |
+| A2 | **JS zeroization is best-effort.** `arr.fill(0)` can't beat a copying GC; immutable strings (`Keyring.phrase`) can't be wiped. | Language limit, not a design flaw. The worker boundary *reduces* exposure (§2 limit 2). | Revisit only if we move key handling out of JS entirely. |
+| A3 | **A compromised UI can still ask the user to approve a bad transaction.** | Simulation + plain-language previews are mitigation, not immunity (§2 limit 3). | Level-2 simulation is explicitly out of MVP; revisit post-beta. |
+| A4 | **No defence against a future quantum computer for already-exposed public keys.** | ECDSA-only MVP by decision. The defence is the *migration path* (new `Signer` + descriptor byte), not this signature (§2 row 6). | The entire product thesis; revisit is the PQ rollout itself. |
+| A5 | **Public RPC endpoints learn our IP and which addresses we query.** | Self-custody without running a node means trusting *some* endpoint; we minimise (one header, no cookies/API-key/client-id, ADR-015). | Revisit if a privacy-preserving RPC path (e.g. user-supplied node) is added. |
+| A6 | **liboqs / `@noble/post-quantum` is not FIPS-validated and is NOT shipped.** | PQ is demo-only, testnet-only, scheme `0x01`, behind a demo-build flag. Never near mainnet. | The production disclaimer stands until a validated implementation exists. |
+
+## 5b. Red-team checklist — the manual hour (founder-owed)
+
+The automated suite (§5) proves the invariants it was written to prove. The manual red-team hour
+exists to find the ones nobody thought to write. Spend it *trying to get one secret byte out*, by
+any route, and record the result. **Task 1.7 is not DONE until this is run and finds nothing.**
+
+- [ ] **UI route** — anywhere in the popup/onboarding, is a mnemonic word, seed, or private key
+      ever rendered outside the one-time backup screen? Is there any copy-to-clipboard for the
+      phrase? (There must not be — [[rules]] §1.)
+- [ ] **DevTools console** — with the vault unlocked, can you reach key material from the page
+      context? Inspect React state / the zustand store — it must hold public data only.
+- [ ] **`chrome.storage`** — dump `chrome.storage.local` by hand after create + a send. Grep it for
+      the phrase you wrote down and for long hex runs. (This is what `e2e/audit.spec.ts` automates —
+      the manual pass is the sanity check that the automation is testing the real thing.)
+- [ ] **The worker** — from the popup, can you `postMessage` the crypto worker a crafted frame that
+      makes it *reply* with anything secret? Try the extraction-sweep shapes by hand and off-script.
+- [ ] **Forged frames** — send malformed / unexpected frames both directions. The worker must answer
+      with a typed `ERROR`, never crash, never leak, never echo the payload.
+- [ ] **The background service worker** — confirm it never receives key material and holds no
+      serialized vault "for session persistence" (popup close must kill the keys).
+- [ ] **URLs / route state** — no secret in a query string, fragment, or navigation state.
+- [ ] **Logs / errors** — trigger failures; confirm no key material, PRF output, or request payload
+      lands in a console line or an error string.
+
+Record the date run, the build SHA, and "nothing found" (or file a P0). This hour is founder-owed,
+alongside the 1.3 Touch ID hardware matrix and the real BSC-testnet send.
 
 ## 6. Reporting a vulnerability
 

@@ -1,0 +1,81 @@
+# 🔒 CI (phases.md 1.7.3) — the guardrails run on every push and PR, not just on a good day.
+# If any step here goes red, the change does not merge. The e2e job builds the extension and runs
+# the Playwright suite (incl. the 1.7.2.2 storage-leak audit) against a real Chromium.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# One run per ref; a new push cancels the in-flight run for that ref.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Playwright needs a home for its browser cache we can key the action cache on.
+  PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.pw-browsers
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.13.0
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # 🔒 1.7.3 — the lockfile is law. A drifted lockfile fails here rather than silently resolving.
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      # 🔒 1.7.1.1 — --max-warnings 0 turns the crypto-boundary import ban into a hard CI failure.
+      - name: Lint
+        run: pnpm lint
+
+      - name: Unit tests
+        run: pnpm test
+
+      # 🔒 1.7.1.2 — the grep-gate (console.log in core, dangerouslySetInnerHTML, bare any).
+      - name: Security gate
+        run: pnpm gate
+
+      # 🔒 1.7.3 — supply-chain: fail on a high/critical advisory in the dependency tree.
+      - name: Dependency audit
+        run: pnpm audit --audit-level=high
+
+      # Cache the Playwright browser download across runs (keyed on the installed version).
+      - name: Resolve Playwright version
+        id: pw
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+
+      - name: Install Chromium
+        run: pnpm --filter extension exec playwright install --with-deps chromium
+
+      # 🔒 1.7.2.2 — the storage-leak audit runs here against a real browser. Red = a secret shipped.
+      - name: E2E (Playwright)
+        run: pnpm e2e

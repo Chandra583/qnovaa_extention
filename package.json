@@ -8,6 +8,7 @@
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint . --max-warnings 0",
     "test": "pnpm -r test",
+    "gate": "node scripts/security-gate.mjs",
     "e2e": "pnpm --filter extension e2e"
   },
   "devDependencies": {

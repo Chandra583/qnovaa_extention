@@ -84,8 +84,8 @@ export default tseslint.config(
     },
   },
   {
-    // Node-context config and e2e files.
-    files: ['**/*.config.{ts,mjs}', 'apps/extension/e2e/**/*.ts', 'apps/extension/playwright.config.ts'],
+    // Node-context config, e2e files, and repo scripts (the security gate).
+    files: ['**/*.config.{ts,mjs}', 'apps/extension/e2e/**/*.ts', 'apps/extension/playwright.config.ts', 'scripts/**/*.mjs'],
     languageOptions: {
       globals: { ...globals.node },
     },

@@ -230,21 +230,24 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
 ## Step 1.7 — Hardening, security tests, and pre-beta review
 **Blocked by:** 1.6
 
-- [ ] 1.7.1 Static & boundary enforcement
-  - [ ] 1.7.1.1 ESLint boundary rule: `packages/core/crypto/**` importable ONLY by worker
-        entry; CI fails otherwise
-  - [ ] 1.7.1.2 grep-gate in CI: no `console.log` in core; no `any`; no `dangerouslySetInnerHTML`
-- [ ] 1.7.2 Security test suite
-  - [ ] 1.7.2.1 Attempt to extract secrets via every protocol message type → typed rejection
-  - [ ] 1.7.2.2 Storage snapshot audit test: after full e2e run, assert NOTHING in
-        chrome.storage matches mnemonic words, seed hex, or privkey patterns
-  - [ ] 1.7.2.3 Fuzz malformed postMessage frames (worker must never throw uncaught / leak)
-- [ ] 1.7.3 Dependency audit: `pnpm audit`, pin exact versions, `--frozen-lockfile` in CI;
-      document every crypto-adjacent dep + why (audit-scope prep)
-- [ ] 1.7.4 Threat-model doc `SECURITY.md`: contexts, trust boundaries, what compromise of
-      each context yields, known accepted risks (e.g., compromised-renderer limits)
+- [x] 1.7.1 Static & boundary enforcement
+  - [x] 1.7.1.1 ESLint boundary rule: `packages/core/crypto/**` importable ONLY by worker
+        entry; CI fails otherwise  <!-- eslint no-restricted-imports + lint --max-warnings 0 in ci.yml; boundary.spec.ts proves the shipped artefact -->
+  - [x] 1.7.1.2 grep-gate in CI: no `console.log` in core; no `any`; no `dangerouslySetInnerHTML`  <!-- scripts/security-gate.mjs, `pnpm gate` -->
+- [x] 1.7.2 Security test suite
+  - [x] 1.7.2.1 Attempt to extract secrets via every protocol message type → typed rejection  <!-- vault/security.test.ts extraction sweep -->
+  - [x] 1.7.2.2 Storage snapshot audit test: after full e2e run, assert NOTHING in
+        chrome.storage matches mnemonic words, seed hex, or privkey patterns  <!-- e2e/audit.spec.ts -->
+  - [x] 1.7.2.3 Fuzz malformed postMessage frames (worker must never throw uncaught / leak)  <!-- vault/security.test.ts fuzz -->
+- [x] 1.7.3 Dependency audit: `pnpm audit`, pin exact versions, `--frozen-lockfile` in CI;
+      document every crypto-adjacent dep + why (audit-scope prep)  <!-- pnpm audit clean; ci.yml frozen-lockfile + audit --audit-level=high -->
+- [x] 1.7.4 Threat-model doc `SECURITY.md`: contexts, trust boundaries, what compromise of
+      each context yields, known accepted risks (e.g., compromised-renderer limits)  <!-- SECURITY.md §5/§5a/§5b -->
 - **DONE when:** all suites green in CI; [[SECURITY]] reviewed; a manual "red-team hour"
   (try to get a secret out via UI/devtools/storage) finds nothing.
+  <!-- Engineering complete (177 unit / 26 e2e green, gate + audit clean). OUTSTANDING (founder-owed):
+       the manual red-team hour — checklist in SECURITY.md §5b. -->
+- [ ] 1.7.5 Manual red-team hour (founder) — run SECURITY.md §5b checklist; record SHA + result
 
 ## Step 1.8 — Closed beta distribution (decision G)
 **Blocked by:** 1.7

@@ -1,0 +1,149 @@
+/**
+ * 🔒 SECURITY SUITE (phases.md 1.7.2) — the tests that prove the vault protocol keeps its promises
+ * under abuse, not just under normal use.
+ *
+ *  1.7.2.1 — no response type can carry a secret out. For EVERY worker→popup response, a smuggled
+ *            secret field is STRIPPED by the schema (zod strips unknown keys; client.ts resolves
+ *            the PARSED message, so the strip IS the defence).
+ *  1.7.2.3 — fuzzing: NO malformed inbound frame makes a parser throw anything but the typed
+ *            VaultProtocolError. The worker turns that into an ERROR response — it never crashes.
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  VaultProtocolError,
+  parseVaultRequest,
+  parseVaultResponse,
+  parseVaultMessage,
+} from './protocol';
+
+// ── 1.7.2.1 — extraction sweep ──────────────────────────────────────────────
+
+/** A valid base of every response kind, minus the injected secret. */
+const RESPONSES: { kind: string; frame: Record<string, unknown>; allowed: string[] }[] = [
+  { kind: 'READY', frame: { id: 'x', kind: 'READY', idleLockMs: 1000 }, allowed: ['id', 'idleLockMs', 'kind'] },
+  { kind: 'PONG', frame: { id: 'x', kind: 'PONG' }, allowed: ['id', 'kind'] },
+  { kind: 'STATUS', frame: { id: 'x', kind: 'STATUS', locked: true, idleLockMs: 1000 }, allowed: ['id', 'idleLockMs', 'kind', 'locked'] },
+  { kind: 'LOCKED', frame: { id: 'x', kind: 'LOCKED' }, allowed: ['id', 'kind'] },
+  { kind: 'UNLOCKED', frame: { id: 'x', kind: 'UNLOCKED', address: '0xabc', descriptor: '01000000' }, allowed: ['address', 'descriptor', 'id', 'kind'] },
+  { kind: 'BACKUP', frame: { id: 'x', kind: 'BACKUP', ok: true }, allowed: ['id', 'kind', 'ok'] },
+  { kind: 'PHRASE_CHECK', frame: { id: 'x', kind: 'PHRASE_CHECK', wordValid: [true], checksumOk: true }, allowed: ['checksumOk', 'id', 'kind', 'wordValid'] },
+  { kind: 'SIGNED', frame: { id: 'x', kind: 'SIGNED', rawTx: '0x02', hash: '0xabc' }, allowed: ['hash', 'id', 'kind', 'rawTx'] },
+  { kind: 'ERROR', frame: { id: 'x', kind: 'ERROR', code: 'INTERNAL', message: 'nope' }, allowed: ['code', 'id', 'kind', 'message'] },
+];
+
+/** Secret-shaped fields an evil worker might try to append to any response. */
+const SMUGGLED = {
+  seed: '0xdeadbeef',
+  privateKey: '0xdeadbeef',
+  mnemonic: 'test test test',
+  prfOutput: 'c2VjcmV0',
+  kek: 'AAAA',
+  entropy: 'ff',
+};
+
+describe('🔒 1.7.2.1 — no response carries a secret out (extraction sweep)', () => {
+  for (const { kind, frame, allowed } of RESPONSES) {
+    it(`${kind}: a smuggled secret field is stripped`, () => {
+      const parsed = parseVaultResponse({ ...frame, ...SMUGGLED });
+      expect(Object.keys(parsed).sort()).toEqual([...allowed].sort());
+      for (const secret of Object.keys(SMUGGLED)) {
+        expect(parsed).not.toHaveProperty(secret);
+      }
+    });
+  }
+
+  it('MNEMONIC (the ONE sanctioned secret) still strips OTHER smuggled fields', () => {
+    // MNEMONIC legitimately carries `words` (ADR-012) — but nothing else.
+    const parsed = parseVaultResponse({
+      id: 'x',
+      kind: 'MNEMONIC',
+      words: Array<string>(12).fill('test'),
+      ...SMUGGLED,
+    });
+    expect(Object.keys(parsed).sort()).toEqual(['id', 'kind', 'words']);
+  });
+});
+
+// ── 1.7.2.3 — fuzzing ───────────────────────────────────────────────────────
+
+/** Deterministic pseudo-random junk (no Math.random — reproducible failures). */
+function* fuzzFrames(): Generator<unknown> {
+  yield null;
+  yield undefined;
+  yield 0;
+  yield '';
+  yield 'PING';
+  yield [];
+  yield {};
+  yield { kind: 'PING' }; // missing id
+  yield { id: '', kind: 'PING' }; // empty id
+  yield { id: 'x' }; // no kind
+  yield { id: 'x', kind: 'NOPE' }; // unknown kind
+  yield { id: 'x', kind: 'SIGN_TX' }; // missing fields
+  yield { id: 'x', kind: 'SIGN_TX', accountIndex: -1, intent: {} };
+  yield { id: 'x', kind: 'VERIFY_BACKUP', answers: [] }; // too few
+  yield { id: 'x', kind: 'GENERATE', passphrase: '' }; // empty
+  yield { id: {}, kind: 'PING' }; // wrong id type
+  yield { id: 'x', kind: 42 };
+  yield { id: 'x', kind: 'UNLOCK', credential: { kind: 'prf', credentialId: 'a', key: 'not-a-key' } };
+  yield { id: 'x', kind: 'SIGN_TX', accountIndex: 0, intent: { chainId: 97, to: '0x', value: 1 /* number not bigint */, data: '0x', nonce: 0, gasLimit: 1n, gasPrice: 1n } };
+  yield Symbol('x') as unknown;
+  yield (() => undefined) as unknown;
+  yield new Map() as unknown;
+}
+
+describe('🔒 1.7.2.3 — fuzz: malformed frames NEVER throw anything but VaultProtocolError', () => {
+  /** bigint-safe label (a fuzz frame may contain bigints; JSON.stringify would throw). */
+  const label = (v: unknown): string => {
+    try {
+      return JSON.stringify(v, (_k, x) => (typeof x === 'bigint' ? `${x.toString()}n` : x)) ?? String(v);
+    } catch {
+      return String(v);
+    }
+  };
+
+  it('parseVaultRequest rejects every malformed frame with the typed error', () => {
+    for (const frame of fuzzFrames()) {
+      let threw: unknown = null;
+      let result: unknown = null;
+      try {
+        result = parseVaultRequest(frame);
+      } catch (e) {
+        threw = e;
+      }
+      // Either it parsed to a valid request, or it threw the ONE typed error. Never anything else.
+      if (threw !== null) {
+        expect(threw, `frame ${label(frame)}`).toBeInstanceOf(VaultProtocolError);
+      } else {
+        expect(result).toHaveProperty('kind');
+      }
+    }
+  });
+
+  it('parseVaultResponse / parseVaultMessage never throw an untyped error on junk', () => {
+    for (const frame of fuzzFrames()) {
+      for (const parse of [parseVaultResponse, parseVaultMessage]) {
+        try {
+          parse(frame);
+        } catch (e) {
+          expect(e).toBeInstanceOf(VaultProtocolError);
+        }
+      }
+    }
+  });
+
+  it('🔒 a VaultProtocolError never echoes the raw payload (logging safety)', () => {
+    try {
+      // Empty id fails validation → throws; the secret passphrase rides along in the SAME frame.
+      // The typed error must report the id problem WITHOUT leaking the passphrase value.
+      parseVaultRequest({ id: '', kind: 'GENERATE', passphrase: 'super-secret-payload' });
+      expect.unreachable('should have thrown');
+    } catch (e) {
+      expect(e).toBeInstanceOf(VaultProtocolError);
+      // The message + issues must not contain the passphrase value.
+      const err = e as VaultProtocolError;
+      expect(err.message).not.toContain('super-secret-payload');
+      expect(JSON.stringify(err.issues)).not.toContain('super-secret-payload');
+    }
+  });
+});

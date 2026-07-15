@@ -20,24 +20,25 @@ tags: [qnovaa, memory, state]
 **Project:** QNovaa — post-quantum-ready, self-custody crypto wallet (MV3 extension). Product = QNovaa, token = QNC.
 **Repo:** this dir is the git root (pnpm workspace: `packages/core` + `apps/extension`).
 
-**Done & committed:** 1.0–1.4 (scaffold → onboarding) · 1.5.1 RPC · 1.5.2 receive+QR · 1.5.3 send BNB + 1.5.5 simulation · **1.5.4 BEP-20 tokens** (this commit). Plus: full-tab onboarding (ADR-016), docs consolidated into the repo-vault + `SECURITY.md`, graphify tooling.
+**Done & committed:** 1.0–1.4 (scaffold → onboarding) · 1.5 send/receive (RPC, QR, BNB+BEP-20, simulation, activity) · 1.6 multi-chain balances · **1.7 hardening + security suite + CI** (this commit). Plus: full-tab onboarding (ADR-016), docs consolidated into the repo-vault + `SECURITY.md`, graphify tooling.
 
-**⚠️ TWO THINGS STILL OWED (both need YOU):**
-1. **1.3 manual Touch ID matrix** — automated matrix green, but real-hardware biometric UX unproven.
-2. **1.5.3 real testnet send** — the phases.md DONE record. Load the extension, fund the address from
-   a BSC-testnet faucet, send → preview → confirm → BscScan link. The code + hermetic unit tests are
-   done; the automated anvil e2e is deferred until `foundryup` runs (still not installed).
+**⚠️ THINGS STILL OWED (all need YOU — none blocks writing more code, but they block their DONE records):**
+1. **1.7.5 manual red-team hour** — run the SECURITY.md §5b checklist against a loaded build; record
+   the SHA + "nothing found". This is the ONLY item blocking Step 1.7 DONE.
+2. **1.3 manual Touch ID matrix** — automated matrix green, but real-hardware biometric UX unproven.
+3. **1.5.3 real testnet send** — the phases.md DONE record. Fund the address from a BSC-testnet faucet,
+   send → preview → confirm → BscScan link. (Automated anvil e2e deferred until `foundryup` runs.)
+4. **Curated mainnet token addresses** — verify before mainnet (SECURITY.md §3 ⚠️ block).
 
-**▶ NEXT: Step 1.7 — Hardening, security tests, and pre-beta review.** Automated secret-leak audit
-(1.7.2.2), consolidate the 🔒 negative tests, and the pre-beta security review. Then 1.8 closed beta.
-⚠️ STILL OWED by founder: (1) 1.3 Touch ID matrix; (2) a real BSC-testnet send (1.5 DONE record) —
-fund the address, send→preview→confirm→BscScan; (3) verify curated mainnet token addresses before mainnet.
-STEPS 1.5 + 1.6 ARE CODE-COMPLETE.
+**▶ NEXT: Step 1.8 — Closed beta distribution.** Chrome Web Store unlisted listing + privacy policy,
+Sentry (errors only, scrub 0x-strings), in-popup feedback, release pipeline. See phases.md §1.8.
+STEPS 1.5 + 1.6 + 1.7 ARE CODE-COMPLETE.
 
-**How to work ([[rules]] workflow):** read `CLAUDE.md` (auto-loaded) + `rules.md` (🔒 canonical) + `phases.md` before coding. One task per commit, tagged `[1.5.x]`; when DONE, tick `phases.md` AND update this file (§0/§1/§5) in the SAME commit. 🔒 Ask before ANY dependency; add a justification block to `SECURITY.md` §3.
+**How to work ([[rules]] workflow):** read `CLAUDE.md` (auto-loaded) + `rules.md` (🔒 canonical) + `phases.md` before coding. One task per commit, tagged `[1.x]`; when DONE, tick `phases.md` AND update this file (§0/§1/§5) in the SAME commit. 🔒 Ask before ANY dependency; add a justification block to `SECURITY.md` §3.
+🧑‍💻 Commit & push under the founder's identity ONLY (`Chandrashekhar gowda KS <chandrashekhargawda2000@gmail.com>`); NO Co-Authored-By / AI trailer. The founder pushes, not the assistant. Remote: https://github.com/Chandra583/qnovaa_extention.git
 
 **Run/verify (from repo root):**
-- `pnpm build` · `pnpm typecheck` · `pnpm lint` (zero-warnings) · `pnpm test` (**164 passing**: 149 core + 15 extension) · `pnpm e2e` (**25 specs**)
+- `pnpm build` · `pnpm typecheck` · `pnpm lint` (zero-warnings) · `pnpm test` (**177 passing**: 162 core + 15 extension) · `pnpm gate` · `pnpm e2e` (**26 specs**) · `pnpm audit --audit-level=high`
 - Onboarding runs in a FULL TAB now (ADR-016) — reinstall the unpacked extension to see it auto-open.
 - Manual (⚠️ the outstanding 1.3 DONE criterion): load `apps/extension/dist` at `chrome://extensions`.
   (a) PRF-capable: passphrase → Create → Touch ID (register, then PRF eval) → address appears.
@@ -51,9 +52,9 @@ STEPS 1.5 + 1.6 ARE CODE-COMPLETE.
 
 ## 1. Current state
 
-- **Current step:** 1.5
-- **Last completed:** 1.6 multi-chain balances (⚠️ 1.3's manual Touch ID matrix is STILL owed by the founder)
-- **Date:** 2026-07-14
+- **Current step:** 1.7 CODE-COMPLETE → next is 1.8 (closed beta)
+- **Last completed:** 1.7 hardening + security suite + CI (⚠️ 1.7.5 manual red-team hour + 1.3 Touch ID matrix STILL owed by the founder)
+- **Date:** 2026-07-15
 
 ## 2. Key decisions in effect (beyond [[rules]] §3)
 
@@ -94,6 +95,25 @@ STEPS 1.5 + 1.6 ARE CODE-COMPLETE.
 ## 5. Session log (append-only, newest last)
 
 <!-- format: ### YYYY-MM-DD — task id · one-line summary · outcome -->
+
+### 2026-07-15 — 1.7 · hardening + security suite + CI · CODE-COMPLETE (manual red-team hour owed)
+- 1.7.2.1 extraction sweep + 1.7.2.3 fuzz: `packages/core/src/vault/security.test.ts` (13 tests).
+  Every worker→popup response strips a smuggled secret field (MNEMONIC keeps only `words`); malformed
+  frames make the parsers throw ONLY the typed VaultProtocolError, never echoing the payload.
+- 1.7.2.2 the [[product]] metric: `e2e/audit.spec.ts` — creates a real wallet, captures its real
+  phrase, dumps chrome.storage, asserts no phrase fragment / seed / privkey hex is at rest. Robust
+  because every needle (space, quote+comma, 40+ hex run) cannot occur inside base64 ciphertext.
+- 1.7.1.2 `scripts/security-gate.mjs` (`pnpm gate`): zero-dep grep-gate — fails on console.log in
+  core, dangerouslySetInnerHTML, or bare `any` w/o reason. Strips comments+strings so prose can't
+  false-positive; self-tested (catches real violations, allows a commented `any`).
+- 1.7.1.1 crypto-boundary import ban already in eslint.config.mjs; CI `lint --max-warnings 0` makes
+  it hard-fail. 1.7.3: `pnpm audit` clean; `.github/workflows/ci.yml` runs frozen-lockfile install →
+  build → typecheck → lint → test → gate → audit → Playwright e2e (Chromium) on push + PR.
+- 1.7.4 SECURITY.md: §5 enforcement updated with the new suites; NEW §5a accepted-risks register
+  (A1–A6) + §5b red-team checklist for the founder's manual hour.
+- Verified: build ✓ typecheck ✓ lint 0 ✓ **177 unit** (162 core + 15 ext) ✓ **26 e2e** ✓ gate ✓
+  audit ✓. No new dependency, no manifest/CSP change. eslint.config: added `scripts/**` node globals.
+- ⚠️ OUTSTANDING (founder-owed, blocks 1.7 DONE): the manual red-team hour — SECURITY.md §5b (1.7.5).
 
 ### 2026-07-15 — 1.6 · multi-chain read-only balances · DONE
 - balances.ts: native balance per chain (BSC active + ETH/Polygon read-only), cache-first in storage
