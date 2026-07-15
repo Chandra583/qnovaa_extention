@@ -8,13 +8,16 @@
  * because 1.5 depends on it.
  */
 import { useCallback, useState, type ReactElement } from 'react';
+import type { StorageAdapter } from '@qnovaa/core';
 import type { VaultClient } from '../vault/client';
+import { BalancesPanel } from './BalancesPanel';
 import { Alert, Badge, Button, Card, Field, Notice, Screen } from '../ui';
 
 const CONFIRM_WORD = 'WIPE';
 
 interface Props {
   readonly client: VaultClient;
+  readonly storage: StorageAdapter;
   readonly address: string;
   readonly backupVerified: boolean;
   readonly onReceive: () => void;
@@ -26,6 +29,7 @@ interface Props {
 
 export function WalletScreen({
   client,
+  storage,
   address,
   backupVerified,
   onReceive,
@@ -73,8 +77,11 @@ export function WalletScreen({
       }
     >
       <div className="stack">
+        {/* task 1.6: balances — active chain prominent + read-only ETH/Polygon */}
+        <BalancesPanel storage={storage} address={address} />
+
         <div>
-          <span className="label">Account 1 · BNB Smart Chain Testnet</span>
+          <span className="label">Account 1</span>
           <Card>
             <p data-testid="address" className="address">
               {address}

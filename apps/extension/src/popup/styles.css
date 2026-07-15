@@ -841,3 +841,32 @@ textarea {
 .activity__row + .activity__row { border-top: 1px solid var(--border); }
 .activity__main { display: flex; flex-direction: column; gap: 3px; }
 .activity__amt { font-size: 13.5px; font-weight: 600; }
+
+/* ── balances dashboard (1.6) ───────────────────────────────────────────── */
+.balance-hero {
+  text-align: center;
+  padding: 14px 0 6px;
+}
+.balance-hero__amt {
+  font-size: 34px;
+  font-weight: 680;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.balance-hero__sym {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-dim);
+  margin-left: 6px;
+}
+.balances { list-style: none; margin: 0; padding: 0; }
+.balances__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 0;
+  font-size: 13px;
+}
+.balances__row + .balances__row { border-top: 1px solid var(--border); }
+.balances__chain { display: inline-flex; align-items: center; gap: 8px; color: var(--text-dim); }

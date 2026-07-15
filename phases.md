@@ -216,13 +216,13 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
 ## Step 1.6 — Multi-chain read-only balances (BSC + Ethereum + Polygon)
 **Blocked by:** 1.5
 
-- [ ] 1.6.1 Chain registry in core: chainId, RPC failover list, native symbol, explorer URL
-- [ ] 1.6.2 Balance service: native + ERC-20 balances via multicall3 where available;
+- [x] 1.6.1 Chain registry in core: chainId, RPC failover list, native symbol, explorer URL
+- [x] 1.6.2 Balance service: native + ERC-20 balances via multicall3 where available;
       polling with backoff; cached last-known in storage (public data)
-- [ ] 1.6.3 Dashboard UI: per-chain grouping, chain badges, fiat estimate OPTIONAL and
+- [x] 1.6.3 Dashboard UI: per-chain grouping, chain badges, fiat estimate OPTIONAL and
       off by default (privacy: price API calls leak interest — if enabled, route through
       a single aggregate endpoint)
-- [ ] 1.6.4 🔒 ETH/Polygon are READ-ONLY: send controls hidden + core refuses signing for
+- [x] 1.6.4 🔒 ETH/Polygon are READ-ONLY: send controls hidden + core refuses signing for
       chainId ∉ {BSC mainnet, BSC testnet} (defense in depth, tested)
 - **DONE when:** dashboard shows correct balances for a funded test address on all 3 chains;
   attempting a forged send message for ETH chainId is rejected by the worker with a typed error.

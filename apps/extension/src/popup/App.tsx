@@ -129,6 +129,7 @@ export function App(): ReactElement {
     return (
       <WalletScreen
         client={client}
+        storage={storageRef.current}
         address={address}
         backupVerified={backupVerified}
         onReceive={() => setRoute('receive')}

@@ -28,16 +28,16 @@ tags: [qnovaa, memory, state]
    a BSC-testnet faucet, send → preview → confirm → BscScan link. The code + hermetic unit tests are
    done; the automated anvil e2e is deferred until `foundryup` runs (still not installed).
 
-**▶ NEXT: Step 1.6 — Multi-chain read-only balances (BSC + ETH + Polygon).** The RpcProvider +
-failover + chain registry all exist (1.5.1). Add balance reads per chain + the wallet balance UI.
-🔒 ETH (1) / Polygon (137) are READ-ONLY — the worker already rejects signing for them (isSignCapable).
-⚠️ FOUNDER before mainnet: verify the curated token addresses in `core/tx/tokens.ts` (SECURITY.md).
-STEP 1.5 IS CODE-COMPLETE (1.5.1–1.5.6). Its DONE record still needs the real BSC-testnet send by hand.
+**▶ NEXT: Step 1.7 — Hardening, security tests, and pre-beta review.** Automated secret-leak audit
+(1.7.2.2), consolidate the 🔒 negative tests, and the pre-beta security review. Then 1.8 closed beta.
+⚠️ STILL OWED by founder: (1) 1.3 Touch ID matrix; (2) a real BSC-testnet send (1.5 DONE record) —
+fund the address, send→preview→confirm→BscScan; (3) verify curated mainnet token addresses before mainnet.
+STEPS 1.5 + 1.6 ARE CODE-COMPLETE.
 
 **How to work ([[rules]] workflow):** read `CLAUDE.md` (auto-loaded) + `rules.md` (🔒 canonical) + `phases.md` before coding. One task per commit, tagged `[1.5.x]`; when DONE, tick `phases.md` AND update this file (§0/§1/§5) in the SAME commit. 🔒 Ask before ANY dependency; add a justification block to `SECURITY.md` §3.
 
 **Run/verify (from repo root):**
-- `pnpm build` · `pnpm typecheck` · `pnpm lint` (zero-warnings) · `pnpm test` (**163 passing**: 149 core + 14 extension) · `pnpm e2e` (**24 specs**)
+- `pnpm build` · `pnpm typecheck` · `pnpm lint` (zero-warnings) · `pnpm test` (**164 passing**: 149 core + 15 extension) · `pnpm e2e` (**25 specs**)
 - Onboarding runs in a FULL TAB now (ADR-016) — reinstall the unpacked extension to see it auto-open.
 - Manual (⚠️ the outstanding 1.3 DONE criterion): load `apps/extension/dist` at `chrome://extensions`.
   (a) PRF-capable: passphrase → Create → Touch ID (register, then PRF eval) → address appears.
@@ -52,7 +52,7 @@ STEP 1.5 IS CODE-COMPLETE (1.5.1–1.5.6). Its DONE record still needs the real 
 ## 1. Current state
 
 - **Current step:** 1.5
-- **Last completed:** 1.5.6 activity — STEP 1.5 CODE-COMPLETE (⚠️ 1.3's manual Touch ID matrix is STILL owed by the founder)
+- **Last completed:** 1.6 multi-chain balances (⚠️ 1.3's manual Touch ID matrix is STILL owed by the founder)
 - **Date:** 2026-07-14
 
 ## 2. Key decisions in effect (beyond [[rules]] §3)
@@ -94,6 +94,16 @@ STEP 1.5 IS CODE-COMPLETE (1.5.1–1.5.6). Its DONE record still needs the real 
 ## 5. Session log (append-only, newest last)
 
 <!-- format: ### YYYY-MM-DD — task id · one-line summary · outcome -->
+
+### 2026-07-15 — 1.6 · multi-chain read-only balances · DONE
+- balances.ts: native balance per chain (BSC active + ETH/Polygon read-only), cache-first in storage
+  (instant on open), refresh in background; 🔒 a transient RPC failure KEEPS last-known (no blank
+  dashboard). No multicall (few reads); no fiat (privacy — price calls leak holdings).
+- BalancesPanel on WalletScreen: active-chain balance prominent (1.5 tBNB) + read-only ETH/Polygon
+  rows with "Read-only" badges. Replaced the dead space with a real dashboard.
+- 🔒 1.6.4: ETH(1)/Polygon(137) are read-only — the worker already refuses signing via isSignCapable
+  (unit-tested here + since 1.5.3). Send only operates on the active BSC chain.
+- Verified: build ✓ typecheck ✓ lint 0 ✓ 164 unit ✓ 25 e2e ✓. No new dep, no manifest change.
 
 ### 2026-07-15 — 1.5.6 · activity list · DONE — STEP 1.5 CODE-COMPLETE
 - ActivityScreen: reconcile-on-open + self-stopping poll (stops when nothing pending) from the
