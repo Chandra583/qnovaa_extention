@@ -19,6 +19,7 @@ interface Props {
   readonly backupVerified: boolean;
   readonly onReceive: () => void;
   readonly onSend: () => void;
+  readonly onActivity: () => void;
   readonly onLock: () => void;
   readonly onWiped: () => void;
 }
@@ -29,6 +30,7 @@ export function WalletScreen({
   backupVerified,
   onReceive,
   onSend,
+  onActivity,
   onLock,
   onWiped,
 }: Props): ReactElement {
@@ -92,6 +94,11 @@ export function WalletScreen({
               Receive
             </Button>
           </div>
+        )}
+        {backupVerified && (
+          <Button variant="secondary" data-testid="goto-activity" onClick={onActivity}>
+            Activity
+          </Button>
         )}
         <Button variant="secondary" data-testid="lock" onClick={onLock}>
           Lock now

@@ -9,19 +9,22 @@
  * All persisted via the StorageAdapter (one JSON key). 🔒 Public data only — hashes, nonces,
  * addresses; never key material.
  */
-import type { RpcProvider, StorageAdapter, TxReceipt } from '@qnovaa/core';
+import type { ChainId, RpcProvider, StorageAdapter, TxReceipt } from '@qnovaa/core';
 
 const LEDGER_KEY = 'qnovaa.tx.pending.v1';
 
 /** One broadcast transaction we are still watching. */
 export interface PendingTx {
   readonly hash: string;
-  readonly chainId: number;
+  readonly chainId: ChainId;
   readonly from: string;
   readonly nonce: number;
   readonly to: string;
-  /** Native value in wei, as a decimal string (JSON can't hold bigint). */
+  /** Native value in wei, as a decimal string (JSON can't hold bigint). 0 for a token send. */
   readonly valueWei: string;
+  /** Human label of what was sent (e.g. "25 USDT" or "0.1 tBNB") — token amounts live in calldata,
+   *  so this is captured at send time for the activity list. */
+  readonly label: string;
   /** ms epoch when we broadcast it. Passed in — never generated here (deterministic under test). */
   readonly submittedAt: number;
   readonly status: 'pending' | 'confirmed' | 'failed';
@@ -60,7 +63,7 @@ export async function nextNonce(
   storage: StorageAdapter,
   rpc: RpcProvider,
   from: string,
-  chainId: number,
+  chainId: ChainId,
 ): Promise<number> {
   const onChain = await rpc.getTransactionCount(from, 'pending');
   const ledger = await read(storage);
@@ -79,7 +82,7 @@ export async function nextNonce(
  */
 export async function reconcile(
   storage: StorageAdapter,
-  providerFor: (chainId: number) => RpcProvider,
+  providerFor: (chainId: ChainId) => RpcProvider,
 ): Promise<PendingTx[]> {
   const ledger = await read(storage);
   let changed = false;

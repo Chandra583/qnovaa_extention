@@ -208,7 +208,7 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
         extra confirmation tap; offer exact-amount alternative
   - [x] 1.5.5.4 EIP-712 typed-data display component (structured, human-readable) — built
         now, used for typed-data signing; architecture leaves a slot for Level 2/3 simulation
-- [ ] 1.5.6 Activity list: local tx history (storage adapter), status badges, explorer links (BscScan)
+- [x] 1.5.6 Activity list: local tx history (storage adapter), status badges, explorer links (BscScan)
 - **DONE when:** on BSC TESTNET e2e — send tBNB and a test BEP-20 end-to-end from a fresh
   wallet; simulation blocks a deliberately reverting tx with readable reason; unlimited
   approval triggers the warning path; nonce ledger survives popup close/reopen mid-pending.

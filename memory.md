@@ -28,17 +28,16 @@ tags: [qnovaa, memory, state]
    a BSC-testnet faucet, send → preview → confirm → BscScan link. The code + hermetic unit tests are
    done; the automated anvil e2e is deferred until `foundryup` runs (still not installed).
 
-**▶ NEXT: Step 1.5.6 — Activity list.** Local tx history via the storage adapter (the pending-tx
-ledger `popup/tx/ledger.ts` ALREADY records + reconciles sent txs — listPending/reconcile exist).
-Add the activity UI: status badges (pending/confirmed/failed) + BscScan links from
-ChainConfig.explorerUrl. That completes Step 1.5. Then 1.6 read-only balances.
-⚠️ FOUNDER: verify the mainnet curated token addresses in `core/tx/tokens.ts` before any mainnet
-build (SECURITY.md notes this). Testnet ships none — custom-token-by-address only.
+**▶ NEXT: Step 1.6 — Multi-chain read-only balances (BSC + ETH + Polygon).** The RpcProvider +
+failover + chain registry all exist (1.5.1). Add balance reads per chain + the wallet balance UI.
+🔒 ETH (1) / Polygon (137) are READ-ONLY — the worker already rejects signing for them (isSignCapable).
+⚠️ FOUNDER before mainnet: verify the curated token addresses in `core/tx/tokens.ts` (SECURITY.md).
+STEP 1.5 IS CODE-COMPLETE (1.5.1–1.5.6). Its DONE record still needs the real BSC-testnet send by hand.
 
 **How to work ([[rules]] workflow):** read `CLAUDE.md` (auto-loaded) + `rules.md` (🔒 canonical) + `phases.md` before coding. One task per commit, tagged `[1.5.x]`; when DONE, tick `phases.md` AND update this file (§0/§1/§5) in the SAME commit. 🔒 Ask before ANY dependency; add a justification block to `SECURITY.md` §3.
 
 **Run/verify (from repo root):**
-- `pnpm build` · `pnpm typecheck` · `pnpm lint` (zero-warnings) · `pnpm test` (**160 passing**: 149 core + 11 extension) · `pnpm e2e` (**23 specs**)
+- `pnpm build` · `pnpm typecheck` · `pnpm lint` (zero-warnings) · `pnpm test` (**163 passing**: 149 core + 14 extension) · `pnpm e2e` (**24 specs**)
 - Onboarding runs in a FULL TAB now (ADR-016) — reinstall the unpacked extension to see it auto-open.
 - Manual (⚠️ the outstanding 1.3 DONE criterion): load `apps/extension/dist` at `chrome://extensions`.
   (a) PRF-capable: passphrase → Create → Touch ID (register, then PRF eval) → address appears.
@@ -53,7 +52,7 @@ build (SECURITY.md notes this). Testnet ships none — custom-token-by-address o
 ## 1. Current state
 
 - **Current step:** 1.5
-- **Last completed:** 1.5.4 BEP-20 tokens (⚠️ 1.3's manual Touch ID matrix is STILL owed by the founder)
+- **Last completed:** 1.5.6 activity — STEP 1.5 CODE-COMPLETE (⚠️ 1.3's manual Touch ID matrix is STILL owed by the founder)
 - **Date:** 2026-07-14
 
 ## 2. Key decisions in effect (beyond [[rules]] §3)
@@ -95,6 +94,15 @@ build (SECURITY.md notes this). Testnet ships none — custom-token-by-address o
 ## 5. Session log (append-only, newest last)
 
 <!-- format: ### YYYY-MM-DD — task id · one-line summary · outcome -->
+
+### 2026-07-15 — 1.5.6 · activity list · DONE — STEP 1.5 CODE-COMPLETE
+- ActivityScreen: reconcile-on-open + self-stopping poll (stops when nothing pending) from the
+  pending-tx ledger; status badges (pending/confirmed/failed); BscScan links; empty state.
+- Ledger PendingTx gained a `label` (e.g. "25 USDT") captured at send time — a token send stores
+  value 0, so without it activity showed "-0 tBNB"; now it shows the real amount+symbol.
+- WalletScreen: Send · Receive · Activity. e2e: empty state + seeded tx renders w/ badge + explorer
+  link. Verified: build ✓ typecheck ✓ lint 0 ✓ 163 unit ✓ 24 e2e ✓.
+- 🔒 Step 1.5 (1.5.1-1.5.6) CODE-COMPLETE. DONE record still owes a real BSC-testnet send by hand.
 
 ### 2026-07-15 — 1.5.4 · send BEP-20 tokens · DONE (all criteria pass)
 - Core `tx/tokens.ts`: per-chain curated registry (🔒 mainnet 56: QNC + USDT/USDC/BUSD canonical BSC

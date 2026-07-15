@@ -828,3 +828,16 @@ textarea {
   border-style: dashed;
   color: var(--accent);
 }
+
+/* ── activity list ──────────────────────────────────────────────────────── */
+.activity { list-style: none; margin: 6px 0 0; padding: 0; }
+.activity__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 0;
+}
+.activity__row + .activity__row { border-top: 1px solid var(--border); }
+.activity__main { display: flex; flex-direction: column; gap: 3px; }
+.activity__amt { font-size: 13.5px; font-weight: 600; }

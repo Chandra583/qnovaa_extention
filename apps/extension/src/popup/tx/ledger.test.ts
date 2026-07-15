@@ -5,7 +5,7 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { RpcProvider, StorageAdapter, TxReceipt } from '@qnovaa/core';
-import { listPending, nextNonce, recordPending, reconcile } from './ledger';
+import { listPending, nextNonce, recordPending, reconcile, type PendingTx } from './ledger';
 
 /** In-memory StorageAdapter for tests. */
 function memStorage(): StorageAdapter {
@@ -20,8 +20,8 @@ function memStorage(): StorageAdapter {
 const FROM = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 const TO = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 
-function pending(hash: string, nonce: number, status: 'pending' | 'confirmed' = 'pending') {
-  return { hash, chainId: 97, from: FROM, nonce, to: TO, valueWei: '1', submittedAt: nonce, status };
+function pending(hash: string, nonce: number, status: 'pending' | 'confirmed' = 'pending'): PendingTx {
+  return { hash, chainId: 97, from: FROM, nonce, to: TO, valueWei: '1', label: '0.001 tBNB', submittedAt: nonce, status };
 }
 
 function rpc(overrides: Partial<RpcProvider>): RpcProvider {

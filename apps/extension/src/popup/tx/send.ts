@@ -154,6 +154,7 @@ export async function send(
     nonce: prepared.intent.nonce,
     to: prepared.intent.to,
     valueWei: prepared.intent.value.toString(),
+    label: `${prepared.displayAmount} ${prepared.displaySymbol}`,
     submittedAt: nowMs,
     status: 'pending',
   });

@@ -21,10 +21,11 @@ import { UnlockScreen } from './wallet/UnlockScreen';
 import { WalletScreen } from './wallet/WalletScreen';
 import { ReceiveScreen } from './wallet/ReceiveScreen';
 import { SendFlow } from './wallet/SendFlow';
+import { ActivityScreen } from './wallet/ActivityScreen';
 import { DEFAULT_CHAIN_ID, chainConfig, providerFor } from '../config/chains';
 import { Button, Notice, Screen } from './ui';
 
-type Route = 'loading' | 'welcome' | 'locked' | 'wallet' | 'receive' | 'send';
+type Route = 'loading' | 'welcome' | 'locked' | 'wallet' | 'receive' | 'send' | 'activity';
 
 /** Opens the full-tab onboarding page. 🔒 `chrome.tabs.create` needs no permission. */
 function openOnboarding(): void {
@@ -132,8 +133,21 @@ export function App(): ReactElement {
         backupVerified={backupVerified}
         onReceive={() => setRoute('receive')}
         onSend={() => setRoute('send')}
+        onActivity={() => setRoute('activity')}
         onLock={onLock}
         onWiped={onWiped}
+      />
+    );
+  }
+
+  if (route === 'activity' && address !== null) {
+    const chain = chainConfig(DEFAULT_CHAIN_ID);
+    return (
+      <ActivityScreen
+        storage={storageRef.current}
+        providerFor={providerFor}
+        explorerUrl={chain.explorerUrl}
+        onBack={() => setRoute('wallet')}
       />
     );
   }
