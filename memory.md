@@ -20,7 +20,7 @@ tags: [qnovaa, memory, state]
 **Project:** QNovaa — post-quantum-ready, self-custody crypto wallet (MV3 extension). Product = QNovaa, token = QNC.
 **Repo:** this dir is the git root (pnpm workspace: `packages/core` + `apps/extension`).
 
-**Done & committed:** 1.0–1.4 (scaffold → onboarding) · 1.5.1 RPC · 1.5.2 receive+QR · **1.5.3 send BNB + 1.5.5 simulation/preview** (this commit). Plus: full-tab onboarding (ADR-016), docs consolidated into the repo-vault + `SECURITY.md`, graphify tooling.
+**Done & committed:** 1.0–1.4 (scaffold → onboarding) · 1.5.1 RPC · 1.5.2 receive+QR · 1.5.3 send BNB + 1.5.5 simulation · **1.5.4 BEP-20 tokens** (this commit). Plus: full-tab onboarding (ADR-016), docs consolidated into the repo-vault + `SECURITY.md`, graphify tooling.
 
 **⚠️ TWO THINGS STILL OWED (both need YOU):**
 1. **1.3 manual Touch ID matrix** — automated matrix green, but real-hardware biometric UX unproven.
@@ -28,16 +28,17 @@ tags: [qnovaa, memory, state]
    a BSC-testnet faucet, send → preview → confirm → BscScan link. The code + hermetic unit tests are
    done; the automated anvil e2e is deferred until `foundryup` runs (still not installed).
 
-**▶ NEXT: Step 1.5.4 — Send BEP-20 tokens.** Curated registry (USDT/USDC/BUSD/QNC) + custom token by
-address (symbol/decimals fetched, user confirms). Reuses `tx/build.ts` (`tokenTransferIntent`,
-already built) + `tx/decode.ts` (transfer/approve decode + unlimited-approval, already built). Then
-1.5.6 activity list. 🔒 The worker allowlist (`isSignCapable`) and the mandatory preview already
-exist — BEP-20 routes through the SAME SendFlow, just with token calldata + decimals.
+**▶ NEXT: Step 1.5.6 — Activity list.** Local tx history via the storage adapter (the pending-tx
+ledger `popup/tx/ledger.ts` ALREADY records + reconciles sent txs — listPending/reconcile exist).
+Add the activity UI: status badges (pending/confirmed/failed) + BscScan links from
+ChainConfig.explorerUrl. That completes Step 1.5. Then 1.6 read-only balances.
+⚠️ FOUNDER: verify the mainnet curated token addresses in `core/tx/tokens.ts` before any mainnet
+build (SECURITY.md notes this). Testnet ships none — custom-token-by-address only.
 
 **How to work ([[rules]] workflow):** read `CLAUDE.md` (auto-loaded) + `rules.md` (🔒 canonical) + `phases.md` before coding. One task per commit, tagged `[1.5.x]`; when DONE, tick `phases.md` AND update this file (§0/§1/§5) in the SAME commit. 🔒 Ask before ANY dependency; add a justification block to `SECURITY.md` §3.
 
 **Run/verify (from repo root):**
-- `pnpm build` · `pnpm typecheck` · `pnpm lint` (zero-warnings) · `pnpm test` (**153 passing**: 142 core + 11 extension) · `pnpm e2e` (**22 specs**)
+- `pnpm build` · `pnpm typecheck` · `pnpm lint` (zero-warnings) · `pnpm test` (**160 passing**: 149 core + 11 extension) · `pnpm e2e` (**23 specs**)
 - Onboarding runs in a FULL TAB now (ADR-016) — reinstall the unpacked extension to see it auto-open.
 - Manual (⚠️ the outstanding 1.3 DONE criterion): load `apps/extension/dist` at `chrome://extensions`.
   (a) PRF-capable: passphrase → Create → Touch ID (register, then PRF eval) → address appears.
@@ -52,7 +53,7 @@ exist — BEP-20 routes through the SAME SendFlow, just with token calldata + de
 ## 1. Current state
 
 - **Current step:** 1.5
-- **Last completed:** 1.5.3 send + 1.5.5 simulation (⚠️ 1.3's manual Touch ID matrix is STILL owed by the founder)
+- **Last completed:** 1.5.4 BEP-20 tokens (⚠️ 1.3's manual Touch ID matrix is STILL owed by the founder)
 - **Date:** 2026-07-14
 
 ## 2. Key decisions in effect (beyond [[rules]] §3)
@@ -94,6 +95,19 @@ exist — BEP-20 routes through the SAME SendFlow, just with token calldata + de
 ## 5. Session log (append-only, newest last)
 
 <!-- format: ### YYYY-MM-DD — task id · one-line summary · outcome -->
+
+### 2026-07-15 — 1.5.4 · send BEP-20 tokens · DONE (all criteria pass)
+- Core `tx/tokens.ts`: per-chain curated registry (🔒 mainnet 56: QNC + USDT/USDC/BUSD canonical BSC
+  addresses, 18-dec; testnet 97 EMPTY — nothing invented). fetchToken reads symbol/decimals/name
+  FROM CHAIN (never a pasted label); tokenBalance. ERC20 Interface extended with the read fns.
+- 🔒 Decimals-safe: token amounts scale by the token's OWN decimals, not 18. A 6-dec token sent as
+  18 would move a millionth — unit-tested.
+- SendFlow gains an asset selector (native | curated tokens | + custom). Custom token: paste address
+  → fetch → user confirms symbol/decimals shown → send. Token + native route through the SAME
+  simulate→preview→confirm (the mandatory path, unlimited-approval warning included).
+- Boundary held: token engine tree-shakes clean (no secp256k1/wordlist in popup).
+- ⚠️ SECURITY.md: mainnet curated addresses need founder verification before mainnet.
+- Verified: build ✓ typecheck ✓ lint 0 ✓ 160 unit (149 core +11 ext) ✓ 23 e2e ✓. No new dep.
 
 ### 2026-07-15 — 1.5.3 + 1.5.5 · send native BNB, built ON the mandatory simulation/preview · CODE-COMPLETE
 - 🔒 ADR-017: worker BUILDS + SIGNS, popup FETCHES + BROADCASTS. `SIGN_TX{accountIndex,intent}` →

@@ -194,10 +194,10 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
         in background SW to prevent nonce collisions on rapid sends
   - [x] 1.5.3.4 Sign in worker via Signer interface → `eth_sendRawTransaction` → pending
         watcher (background alarms) → confirmed/failed state in UI
-- [ ] 1.5.4 Send flow — BEP-20
-  - [ ] 1.5.4.1 Token registry: curated JSON (USDT, USDC, BUSD, QNC prefilled) + custom
+- [x] 1.5.4 Send flow — BEP-20
+  - [x] 1.5.4.1 Token registry: curated JSON (USDT, USDC, BUSD, QNC prefilled) + custom
         token add by contract address (symbol/decimals fetched, user confirms)
-  - [ ] 1.5.4.2 `transfer(address,uint256)` calldata built in core; decimals-safe amount math
+  - [x] 1.5.4.2 `transfer(address,uint256)` calldata built in core; decimals-safe amount math
         (bigint only — 🔒 never floating point for value math)
 - [x] 1.5.5 Transaction preview & simulation (decision C: Level 1)
   - [x] 1.5.5.1 `eth_call` dry-run: surface revert + decoded revert reason

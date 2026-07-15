@@ -36,3 +36,28 @@ test('send: reachable when unlocked, and validates the recipient (EIP-55)', asyn
     await context.close();
   }
 });
+
+test('send: asset selector shows native + the custom-token entry (testnet has no curated list)', async () => {
+  const { context, extensionId } = await launchExtension();
+  try {
+    const page = await openOnboarding(context, extensionId);
+    await addAuthenticator(page, false);
+    await page.reload();
+    await createWallet(page);
+    await unlockPopup(page, extensionId);
+    await page.getByTestId('goto-send').click();
+
+    // Default asset is native tBNB; 🔒 testnet (97) ships NO curated tokens (none invented).
+    await expect(page.getByTestId('asset-native')).toHaveText('tBNB');
+    await expect(page.getByTestId('asset-USDT')).toHaveCount(0);
+
+    // The custom-token add flow opens and validates the contract address.
+    await page.getByTestId('asset-add').click();
+    await expect(page.getByTestId('custom-token')).toBeVisible();
+    await page.getByTestId('custom-token').fill('0xnot-a-contract');
+    await page.getByTestId('custom-token-add').click();
+    await expect(page.getByTestId('notice')).toContainText(/token|address/i);
+  } finally {
+    await context.close();
+  }
+});

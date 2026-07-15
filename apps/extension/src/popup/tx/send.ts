@@ -16,11 +16,14 @@ import {
   decodeAction,
   nativeTransferIntent,
   parseAmount,
+  formatAmount,
+  tokenTransferIntent,
   type ChainId,
   type DecodedAction,
   type RpcProvider,
   type SimulationResult,
   type StorageAdapter,
+  type TokenInfo,
   type TxIntent,
 } from '@qnovaa/core';
 import type { VaultClient } from '../vault/client';
@@ -33,6 +36,9 @@ export interface PreparedSend {
   readonly simulation: SimulationResult;
   /** Max fee in wei = gasLimit × gasPrice. */
   readonly maxFeeWei: bigint;
+  /** Human amount + symbol of the asset being sent (native or token) — for the preview. */
+  readonly displayAmount: string;
+  readonly displaySymbol: string;
 }
 
 /** 🔒 A recipient must be a valid, checksummable address (EIP-55). Throws otherwise. */
@@ -46,6 +52,43 @@ export function parseBnb(human: string): bigint {
 }
 
 /**
+ * Builds + simulates a BEP-20 token transfer (task 1.5.4). 🔒 The amount is scaled by the token's
+ * OWN decimals (read from chain), not 18 — a 6-decimal token sent as 18 would move a millionth of
+ * the intended value. The tx goes TO the token contract; native value is 0.
+ */
+export async function prepareTokenSend(
+  rpc: RpcProvider,
+  storage: StorageAdapter,
+  from: string,
+  chainId: ChainId,
+  token: TokenInfo,
+  to: string,
+  amountHuman: string,
+): Promise<PreparedSend> {
+  const recipient = normalizeRecipient(to);
+  const amount = parseAmount(amountHuman, token.decimals); // 🔒 token decimals, bigint-exact
+  const nonce = await nextNonce(storage, rpc, from, chainId);
+  const fee = await rpc.getFeeData();
+  const gasPrice = fee.gasPrice ?? 1_000_000_000n;
+
+  const draft = tokenTransferIntent(chainId, token.address, recipient, amount, nonce, 0n, gasPrice);
+  // Estimate gas against the real calldata (token transfers vary; 21k is only for native).
+  let gasLimit: bigint;
+  try {
+    gasLimit = await rpc.estimateGas({ from, to: draft.to, data: draft.data, value: 0n });
+  } catch {
+    gasLimit = 100_000n;
+  }
+  const intent = tokenTransferIntent(chainId, token.address, recipient, amount, nonce, gasLimit, gasPrice);
+  const simulation = await new Level1Simulator(rpc).simulate(intent);
+  const action = decodeAction(intent.to, intent.value, intent.data);
+  return {
+    intent, action, simulation, maxFeeWei: gasLimit * gasPrice,
+    displayAmount: formatAmount(amount, token.decimals), displaySymbol: token.symbol,
+  };
+}
+
+/**
  * Builds + simulates a native BNB send. Fetches nonce/gas/fee from the RPC (public reads).
  * The returned `PreparedSend` is what the preview renders and what `send()` consumes.
  */
@@ -56,6 +99,7 @@ export async function prepareNativeSend(
   chainId: ChainId,
   to: string,
   valueWei: bigint,
+  nativeSymbol: string,
 ): Promise<PreparedSend> {
   const recipient = normalizeRecipient(to);
   const nonce = await nextNonce(storage, rpc, from, chainId);
@@ -73,7 +117,10 @@ export async function prepareNativeSend(
   const intent = nativeTransferIntent(chainId, recipient, valueWei, nonce, gasLimit, gasPrice);
   const simulation = await new Level1Simulator(rpc).simulate(intent);
   const action = decodeAction(intent.to, intent.value, intent.data);
-  return { intent, action, simulation, maxFeeWei: gasLimit * gasPrice };
+  return {
+    intent, action, simulation, maxFeeWei: gasLimit * gasPrice,
+    displayAmount: formatAmount(valueWei, NATIVE_DECIMALS), displaySymbol: nativeSymbol,
+  };
 }
 
 /** The most a send could cost in fees, so the UI can offer a correct "max" (value = balance − fee). */

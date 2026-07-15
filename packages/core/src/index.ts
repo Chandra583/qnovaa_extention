@@ -49,6 +49,13 @@ export {
   type SimulationProvider,
   type SimulationResult,
 } from './tx/simulate';
+export {
+  curatedTokens,
+  fetchToken,
+  tokenBalance,
+  CURATED_TOKENS,
+  type TokenInfo,
+} from './tx/tokens';
 
 // Byte codecs — PURE ENCODING (TextEncoder/btoa), zero crypto dependencies. Safe on the main
 // thread: the popup needs them to move public base64 (credentialId, prfSalt) across the WebAuthn

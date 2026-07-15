@@ -12,6 +12,11 @@ export const ERC20 = new Interface([
   'function transfer(address to, uint256 amount) returns (bool)',
   'function approve(address spender, uint256 amount) returns (bool)',
   'function transferFrom(address from, address to, uint256 amount) returns (bool)',
+  // read-only metadata + balance (task 1.5.4) — used to fetch a custom token's symbol/decimals
+  'function balanceOf(address owner) view returns (uint256)',
+  'function decimals() view returns (uint8)',
+  'function symbol() view returns (string)',
+  'function name() view returns (string)',
 ]);
 
 /** Builds an unsigned ethers Transaction from an intent (legacy type-0). */

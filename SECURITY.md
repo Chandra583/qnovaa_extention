@@ -113,6 +113,14 @@ Allowed crypto sources are **exhaustive**. Anything not listed here is banned un
 - **Audit status:** widely used; no independent audit. Acceptable because it touches no secret and
   its output is verified by the round-trip test.
 
+### ⚠️ Curated token addresses (task 1.5.4) — FOUNDER MUST VERIFY BEFORE MAINNET
+`core/tx/tokens.ts` ships a per-chain curated list. 🔒 Testnet (97) is EMPTY — no invented
+addresses; testnet tokens are added by address with an on-chain symbol/decimals fetch + user
+confirm. Mainnet (56) ships QNC (from product.md §7.5) + USDT/USDC/BUSD at their canonical BSC
+addresses (all 18-decimal on BSC). These MUST be independently verified against BscScan before any
+mainnet build — a wrong token address is a fund-loss bug. Custom tokens read decimals from chain,
+never assumed.
+
 ### 🔮 `@noble/post-quantum` — NOT SHIPPED
 Reserved for the **testnet-only** investor demo (scheme `0x01`, ML-DSA-44, demo-flag builds only —
 [[phases]] 1.9, ADR-007). It must never reach a mainnet chain ID. Production PQ replaces it with

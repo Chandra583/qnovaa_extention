@@ -1,19 +1,30 @@
 /**
- * Send flow (task 1.5.3 + 1.5.5): compose → PREVIEW (mandatory) → sent.
+ * Send flow (task 1.5.3 + 1.5.4 + 1.5.5): pick asset → compose → PREVIEW (mandatory) → sent.
  *
- * 🔒 THE PREVIEW IS UNSKIPPABLE. There is no button that signs without first showing the decoded
- * action, the fee, the chain, and the simulation verdict (rules.md §1: one path, no bypasses). A
- * transaction that simulation says would revert is BLOCKED — the confirm button is disabled and the
- * reason is shown. Native BNB only here; BEP-20 is 1.5.4.
+ * 🔒 THE PREVIEW IS UNSKIPPABLE for every asset — native BNB and BEP-20 alike route through the same
+ * simulate → preview → confirm (rules.md §1: one path, no bypasses). A reverting tx is BLOCKED; an
+ * unlimited approval gets a red warning. 🔒 Token amounts scale by the token's OWN decimals (read
+ * from chain), never assumed — a wrong-decimals send is a fund-loss bug.
  */
 import { useCallback, useState, type ReactElement } from 'react';
-import { NATIVE_DECIMALS, formatAmount, type RpcProvider, type StorageAdapter } from '@qnovaa/core';
+import {
+  NATIVE_DECIMALS,
+  checksumAddress,
+  curatedTokens,
+  fetchToken,
+  formatAmount,
+  tokenBalance,
+  type RpcProvider,
+  type StorageAdapter,
+  type TokenInfo,
+} from '@qnovaa/core';
 import type { VaultClient } from '../vault/client';
 import {
   maxSendableWei,
   normalizeRecipient,
   parseBnb,
   prepareNativeSend,
+  prepareTokenSend,
   send,
   type PreparedSend,
 } from '../tx/send';
@@ -32,6 +43,8 @@ interface Props {
 }
 
 type Step = 'compose' | 'preview' | 'sent';
+/** null = native BNB; a TokenInfo = that BEP-20. */
+type Asset = TokenInfo | null;
 
 export function SendFlow({
   client,
@@ -45,12 +58,18 @@ export function SendFlow({
   onBack,
 }: Props): ReactElement {
   const [step, setStep] = useState<Step>('compose');
+  const [asset, setAsset] = useState<Asset>(null);
+  const [tokens, setTokens] = useState<TokenInfo[]>([...curatedTokens(chainId)]);
+  const [adding, setAdding] = useState(false);
+  const [customAddr, setCustomAddr] = useState('');
   const [to, setTo] = useState('');
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [prepared, setPrepared] = useState<PreparedSend | null>(null);
   const [sentHash, setSentHash] = useState<string | null>(null);
+
+  const symbol = asset ? asset.symbol : nativeSymbol;
 
   const recipientValid = (() => {
     if (to.trim() === '') return null;
@@ -62,16 +81,39 @@ export function SendFlow({
     }
   })();
 
+  // ── custom token: fetch symbol/decimals from chain, then the user confirms by seeing them ──
+  const onAddCustom = useCallback(async (): Promise<void> => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const addr = checksumAddress(customAddr.trim());
+      if (tokens.some((t) => t.address === addr)) {
+        setNotice('That token is already in your list.');
+        return;
+      }
+      const info = await fetchToken(rpc, addr); // 🔒 reads symbol/decimals from chain
+      setTokens((prev) => [...prev, info]);
+      setAsset(info);
+      setAdding(false);
+      setCustomAddr('');
+    } catch {
+      setNotice('Could not read that address as a token. Check the contract address.');
+    } finally {
+      setBusy(false);
+    }
+  }, [customAddr, rpc, tokens]);
+
   const onReview = useCallback(async (): Promise<void> => {
     setBusy(true);
     setNotice(null);
     try {
-      const valueWei = parseBnb(amount);
-      if (valueWei <= 0n) {
+      const p = asset
+        ? await prepareTokenSend(rpc, storage, from, chainId, asset, to, amount)
+        : await prepareNativeSend(rpc, storage, from, chainId, to, parseBnb(amount), nativeSymbol);
+      if (asset === null && parseBnb(amount) <= 0n) {
         setNotice('Enter an amount greater than zero.');
         return;
       }
-      const p = await prepareNativeSend(rpc, storage, from, chainId, to, valueWei);
       setPrepared(p);
       setStep('preview');
     } catch {
@@ -79,19 +121,25 @@ export function SendFlow({
     } finally {
       setBusy(false);
     }
-  }, [amount, chainId, from, rpc, storage, to]);
+  }, [amount, asset, chainId, from, nativeSymbol, rpc, storage, to]);
 
   const onMax = useCallback(async (): Promise<void> => {
     try {
-      const balance = await rpc.getBalance(from);
-      const fee = await rpc.getFeeData();
-      const gasPrice = fee.gasPrice ?? 1_000_000_000n;
-      const max = maxSendableWei(balance, 21_000n, gasPrice);
-      setAmount(formatAmount(max, NATIVE_DECIMALS));
+      if (asset === null) {
+        const balance = await rpc.getBalance(from);
+        const fee = await rpc.getFeeData();
+        const gasPrice = fee.gasPrice ?? 1_000_000_000n;
+        setAmount(formatAmount(maxSendableWei(balance, 21_000n, gasPrice), NATIVE_DECIMALS));
+      }
+      // For tokens, "max" = full token balance (gas is paid in native, not the token).
+      else {
+        const bal = await tokenBalance(rpc, asset.address, from);
+        setAmount(formatAmount(bal, asset.decimals));
+      }
     } catch {
       setNotice('Could not read your balance.');
     }
-  }, [from, rpc]);
+  }, [asset, from, rpc]);
 
   const onConfirm = useCallback(async (): Promise<void> => {
     if (!prepared) return;
@@ -108,12 +156,14 @@ export function SendFlow({
     }
   }, [client, from, prepared, rpc, storage]);
 
-  // ── sent ────────────────────────────────────────────────────────────────
+  // ── sent ──────────────────────────────────────────────────────────────────
   if (step === 'sent' && sentHash) {
     return (
-      <Screen title="Sent" subtitle="Your transaction is on its way." footer={
-        <Button data-testid="send-done" onClick={onBack}>Done</Button>
-      }>
+      <Screen
+        title="Sent"
+        subtitle="Your transaction is on its way."
+        footer={<Button data-testid="send-done" onClick={onBack}>Done</Button>}
+      >
         <div className="stack" style={{ textAlign: 'center' }}>
           <Badge tone="ok">Broadcast</Badge>
           <Card>
@@ -133,9 +183,9 @@ export function SendFlow({
     );
   }
 
-  // ── preview (mandatory) ───────────────────────────────────────────────────
+  // ── preview (mandatory) ─────────────────────────────────────────────────────
   if (step === 'preview' && prepared) {
-    const { action, simulation, intent, maxFeeWei } = prepared;
+    const { action, simulation, intent, maxFeeWei, displayAmount, displaySymbol } = prepared;
     const blocked = !simulation.ok;
     const unlimited = action.kind === 'approve' && action.unlimited;
     return (
@@ -151,17 +201,16 @@ export function SendFlow({
         <div className="stack">
           <Card>
             <div className="kv"><span>Action</span><strong data-testid="preview-action">
-              {action.kind === 'native' ? `Send ${nativeSymbol}` : action.kind}
+              {action.kind === 'transfer' ? `Send ${displaySymbol}` : action.kind === 'native' ? `Send ${displaySymbol}` : action.kind}
             </strong></div>
-            <div className="kv"><span>To</span><strong className="mono">{shorten(intent.to)}</strong></div>
+            <div className="kv"><span>To</span><strong className="mono">{shorten(recipientOf(action, intent.to))}</strong></div>
             <div className="kv"><span>Amount</span><strong data-testid="preview-amount">
-              {formatAmount(intent.value, NATIVE_DECIMALS)} {nativeSymbol}
+              {displayAmount} {displaySymbol}
             </strong></div>
             <div className="kv"><span>Max fee</span><strong>{formatAmount(maxFeeWei, NATIVE_DECIMALS)} {nativeSymbol}</strong></div>
             <div className="kv"><span>Network</span><Badge>{networkName}</Badge></div>
           </Card>
 
-          {/* 🔒 Simulation verdict — the whole reason this screen exists. */}
           {blocked ? (
             <Alert tone="danger">
               <strong data-testid="sim-blocked">This transaction would fail.</strong>{' '}
@@ -171,7 +220,6 @@ export function SendFlow({
             <Badge tone="ok" data-testid="sim-ok">Simulation passed</Badge>
           )}
 
-          {/* 🔒 Unlimited approval → red warning + it's the confirm gate (1.5.5.3). */}
           {unlimited && (
             <Alert tone="danger">
               <strong>Unlimited approval.</strong> This lets the contract spend ALL of this token,
@@ -193,18 +241,61 @@ export function SendFlow({
     );
   }
 
-  // ── compose ───────────────────────────────────────────────────────────────
+  // ── compose ─────────────────────────────────────────────────────────────────
   return (
     <Screen
       title="Send"
-      subtitle={`Send ${nativeSymbol} on ${networkName}.`}
-      footer={
-        <Button variant="ghost" data-testid="send-back" onClick={onBack}>
-          Back
-        </Button>
-      }
+      subtitle={`On ${networkName}.`}
+      footer={<Button variant="ghost" data-testid="send-back" onClick={onBack}>Back</Button>}
     >
       <div className="stack">
+        {/* asset selector */}
+        <div>
+          <span className="label">Asset</span>
+          <div className="chips" data-testid="asset-list">
+            <button
+              type="button"
+              data-testid="asset-native"
+              className={`chip${asset === null ? ' chip--on' : ''}`}
+              onClick={() => setAsset(null)}
+            >
+              {nativeSymbol}
+            </button>
+            {tokens.map((t) => (
+              <button
+                key={t.address}
+                type="button"
+                data-testid={`asset-${t.symbol}`}
+                className={`chip${asset?.address === t.address ? ' chip--on' : ''}`}
+                onClick={() => setAsset(t)}
+              >
+                {t.symbol}
+              </button>
+            ))}
+            <button type="button" className="chip chip--add" data-testid="asset-add" onClick={() => setAdding((v) => !v)}>
+              + Token
+            </button>
+          </div>
+        </div>
+
+        {adding && (
+          <div className="stack-sm">
+            <Field
+              data-testid="custom-token"
+              id="custom-token"
+              label="Token contract address"
+              placeholder="0x…"
+              className="input--mono"
+              value={customAddr}
+              onChange={(e) => setCustomAddr(e.target.value)}
+            />
+            <Button data-testid="custom-token-add" variant="secondary" disabled={busy || customAddr.trim() === ''} onClick={() => void onAddCustom()}>
+              {busy ? 'Reading token…' : 'Add token'}
+            </Button>
+            <p className="faint">🔒 The symbol and decimals are read from the contract — verify they match the token you mean.</p>
+          </div>
+        )}
+
         <Field
           data-testid="send-to"
           id="send-to"
@@ -220,9 +311,10 @@ export function SendFlow({
             Not a valid address (check the EIP-55 checksum).
           </p>
         )}
+
         <div>
           <div className="row" style={{ justifyContent: 'space-between' }}>
-            <span className="label">Amount ({nativeSymbol})</span>
+            <span className="label">Amount ({symbol})</span>
             <button type="button" className="linkbtn" data-testid="send-max" onClick={() => void onMax()}>
               Max
             </button>
@@ -237,6 +329,7 @@ export function SendFlow({
             onChange={(e) => setAmount(e.target.value)}
           />
         </div>
+
         <Button
           data-testid="send-review"
           disabled={busy || recipientValid !== true || amount.trim() === ''}
@@ -253,3 +346,9 @@ export function SendFlow({
 function shorten(addr: string): string {
   return `${addr.slice(0, 8)}…${addr.slice(-6)}`;
 }
+
+/** The real recipient: for a token transfer it's inside the decoded action, not intent.to. */
+function recipientOf(action: PreparedSend['action'], fallback: string): string {
+  return action.kind === 'transfer' ? action.to : fallback;
+}
+
