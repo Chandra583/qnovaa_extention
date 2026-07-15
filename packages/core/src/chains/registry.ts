@@ -23,6 +23,19 @@ export interface ChainConfig {
 /** RPC URL lists per chain, sourced from env-injected config (VITE_RPC_*). */
 export type ChainRpcUrls = Readonly<Record<ChainId, readonly string[]>>;
 
+/**
+ * 🔒 THE SIGN ALLOWLIST — a static fact, not config. Only BSC mainnet (56) and testnet (97) are
+ * sign-capable in the MVP; ETH (1) and Polygon (137) are READ-ONLY (rules.md §1). This is the
+ * check the WORKER runs before signing, so it must NOT depend on RPC URLs (the worker has none).
+ * Changing this is a rules.md change, not a code tweak.
+ */
+const SIGN_CAPABLE: ReadonlySet<number> = new Set([56, 97]);
+
+/** True iff signing is permitted for `chainId`. The worker rejects a SIGN_TX when this is false. */
+export function isSignCapable(chainId: number): boolean {
+  return SIGN_CAPABLE.has(chainId);
+}
+
 /** Builds the chain registry from injected RPC config. Consumed by RpcProvider in task 1.5.1. */
 export function createChainRegistry(rpcUrls: ChainRpcUrls): ReadonlyMap<ChainId, ChainConfig> {
   return new Map<ChainId, ChainConfig>([

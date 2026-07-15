@@ -71,6 +71,46 @@ describe('vault credential (task 1.3)', () => {
     expect(() => parseVaultRequest(frame)).toThrow(VaultProtocolError);
   });
 
+  it('accepts a SIGN_TX with a bigint-valued intent', () => {
+    const frame = {
+      id: 't1',
+      kind: 'SIGN_TX',
+      accountIndex: 0,
+      intent: {
+        chainId: 97,
+        to: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
+        value: 10n ** 18n,
+        data: '0x',
+        nonce: 0,
+        gasLimit: 21_000n,
+        gasPrice: 3_000_000_000n,
+      },
+    };
+    expect(parseVaultRequest(frame)).toMatchObject({ kind: 'SIGN_TX', accountIndex: 0 });
+  });
+
+  it('rejects a SIGN_TX whose amount is a number, not bigint (🔒 float/precision guard)', () => {
+    const frame = {
+      id: 't2',
+      kind: 'SIGN_TX',
+      accountIndex: 0,
+      intent: { chainId: 97, to: '0xabc', value: 1, data: '0x', nonce: 0, gasLimit: 1n, gasPrice: 1n },
+    };
+    expect(() => parseVaultRequest(frame)).toThrow(VaultProtocolError);
+  });
+
+  it('🔒 SIGNED response carries only public rawTx/hash — a smuggled secret is stripped', () => {
+    const parsed = parseVaultResponse({
+      id: 's1',
+      kind: 'SIGNED',
+      rawTx: '0x02f8...',
+      hash: '0xabc',
+      privateKey: '0xdeadbeef', // a misbehaving worker tries to leak
+    });
+    expect(Object.keys(parsed).sort()).toEqual(['hash', 'id', 'kind', 'rawTx']);
+    expect(parsed).not.toHaveProperty('privateKey');
+  });
+
   it('🔒 GENERATE always requires a passphrase, even when enrolling a passkey', async () => {
     const noPass = {
       id: 'g1',

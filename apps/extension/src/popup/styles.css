@@ -746,3 +746,54 @@ textarea {
   display: block;
   color: #0a0d18; /* dark modules — fixed dark-on-white so a scanner always has contrast */
 }
+
+/* ── send / preview ─────────────────────────────────────────────────────── */
+.kv {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+  font-size: 13px;
+}
+.kv + .kv {
+  border-top: 1px solid var(--border);
+}
+.kv > span {
+  color: var(--text-dim);
+}
+.kv > strong {
+  font-weight: 600;
+  text-align: right;
+}
+
+.link {
+  color: var(--accent);
+  font-size: 13px;
+  text-decoration: none;
+}
+.link:hover {
+  text-decoration: underline;
+}
+
+/* a text-button (Max, "use passphrase instead") — looks like a link, behaves like a button */
+.linkbtn {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.linkbtn:hover {
+  text-decoration: underline;
+}
+
+/* ── EIP-712 typed-data display (1.5.5.4 — reserved slot) ────────────────── */
+.td-tree { margin: 4px 0 0; }
+.td-row { display: flex; gap: 10px; padding: 3px 0; font-size: 12.5px; }
+.td-key { color: var(--text-dim); min-width: 90px; }
+.td-value { margin: 0; }
+.td-val { color: var(--text); word-break: break-all; }
+.td-list { margin: 0; padding-left: 16px; }

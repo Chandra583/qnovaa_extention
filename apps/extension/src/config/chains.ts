@@ -18,8 +18,11 @@ import { rpcUrls } from './rpc';
 /** The registry, built once from env config. */
 export const chains: ReadonlyMap<ChainId, ChainConfig> = createChainRegistry(rpcUrls());
 
-/** Default chain. 🔒 rules.md §1: TESTNET by default — mainnet is an explicit user opt-in. */
-export const DEFAULT_CHAIN_ID: ChainId = 97;
+/**
+ * Default chain. 🔒 rules.md §1: TESTNET by default — mainnet is an explicit user opt-in. Typed as
+ * the sign-capable subset (56 | 97) because the active account must always be one you can send on.
+ */
+export const DEFAULT_CHAIN_ID: 56 | 97 = 97;
 
 const providers = new Map<ChainId, RpcProvider>();
 

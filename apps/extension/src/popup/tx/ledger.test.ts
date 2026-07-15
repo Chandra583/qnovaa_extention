@@ -1,0 +1,110 @@
+/**
+ * Pending-tx ledger + nonce management (phases.md 1.5.3.3).
+ * 🔒 The nonce comes from the ledger, not a raw count — so two rapid sends can't collide. These
+ * tests pin that, plus reconcile marking confirmed/failed.
+ */
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { RpcProvider, StorageAdapter, TxReceipt } from '@qnovaa/core';
+import { listPending, nextNonce, recordPending, reconcile } from './ledger';
+
+/** In-memory StorageAdapter for tests. */
+function memStorage(): StorageAdapter {
+  const map = new Map<string, string>();
+  return {
+    get: async (k) => map.get(k) ?? null,
+    set: async (k, v) => void map.set(k, v),
+    remove: async (k) => void map.delete(k),
+  };
+}
+
+const FROM = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
+const TO = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
+
+function pending(hash: string, nonce: number, status: 'pending' | 'confirmed' = 'pending') {
+  return { hash, chainId: 97, from: FROM, nonce, to: TO, valueWei: '1', submittedAt: nonce, status };
+}
+
+function rpc(overrides: Partial<RpcProvider>): RpcProvider {
+  return {
+    chainId: 97,
+    getBalance: async () => 0n,
+    getTransactionCount: async () => 0,
+    call: async () => '0x',
+    estimateGas: async () => 21_000n,
+    getFeeData: async () => ({ gasPrice: 1n, maxFeePerGas: null, maxPriorityFeePerGas: null }),
+    sendRawTransaction: async () => '0x',
+    getTransactionReceipt: async () => null,
+    ...overrides,
+  };
+}
+
+describe('nonce management', () => {
+  let storage: StorageAdapter;
+  beforeEach(() => {
+    storage = memStorage();
+  });
+
+  it('uses the on-chain pending count when the ledger is empty', async () => {
+    const n = await nextNonce(storage, rpc({ getTransactionCount: async () => 5 }), FROM, 97);
+    expect(n).toBe(5);
+  });
+
+  it('🔒 advances past a locally-pending nonce the node has not counted yet (rapid send)', async () => {
+    // The node still reports 5, but we already broadcast nonce 5 a moment ago. The next send must
+    // be 6, or the two collide and one silently replaces the other.
+    await recordPending(storage, pending('0xaaa', 5));
+    const n = await nextNonce(storage, rpc({ getTransactionCount: async () => 5 }), FROM, 97);
+    expect(n).toBe(6);
+  });
+
+  it('takes the max of chain and ledger', async () => {
+    await recordPending(storage, pending('0xaaa', 3));
+    const n = await nextNonce(storage, rpc({ getTransactionCount: async () => 7 }), FROM, 97);
+    expect(n).toBe(7); // chain is ahead (ledger stale) → trust the chain
+  });
+
+  it('ignores confirmed txs and other accounts when computing the next nonce', async () => {
+    await recordPending(storage, pending('0xaaa', 9, 'confirmed'));
+    const n = await nextNonce(storage, rpc({ getTransactionCount: async () => 4 }), FROM, 97);
+    expect(n).toBe(4); // the confirmed nonce-9 doesn't push us to 10
+  });
+});
+
+describe('reconcile', () => {
+  it('marks a mined tx confirmed and a reverted tx failed', async () => {
+    const storage = memStorage();
+    await recordPending(storage, pending('0xok', 0));
+    await recordPending(storage, pending('0xbad', 1));
+
+    const receipts: Record<string, TxReceipt> = {
+      '0xok': { hash: '0xok', status: 1, blockNumber: 1, gasUsed: 21_000n },
+      '0xbad': { hash: '0xbad', status: 0, blockNumber: 1, gasUsed: 21_000n },
+    };
+    const providerFor = () => rpc({ getTransactionReceipt: async (h) => receipts[h] ?? null });
+
+    const list = await reconcile(storage, providerFor);
+    expect(list.find((t) => t.hash === '0xok')?.status).toBe('confirmed');
+    expect(list.find((t) => t.hash === '0xbad')?.status).toBe('failed');
+  });
+
+  it('leaves a still-pending tx alone on a transient RPC failure', async () => {
+    const storage = memStorage();
+    await recordPending(storage, pending('0xpending', 0));
+    const providerFor = () =>
+      rpc({
+        getTransactionReceipt: async () => {
+          throw new Error('rpc down');
+        },
+      });
+    const list = await reconcile(storage, providerFor);
+    expect(list[0]?.status).toBe('pending');
+  });
+
+  it('lists newest first', async () => {
+    const storage = memStorage();
+    await recordPending(storage, pending('0xold', 0));
+    await recordPending(storage, pending('0xnew', 5));
+    const list = await listPending(storage);
+    expect(list.map((t) => t.hash)).toEqual(['0xnew', '0xold']);
+  });
+});

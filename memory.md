@@ -20,23 +20,24 @@ tags: [qnovaa, memory, state]
 **Project:** QNovaa — post-quantum-ready, self-custody crypto wallet (MV3 extension). Product = QNovaa, token = QNC.
 **Repo:** this dir is the git root (pnpm workspace: `packages/core` + `apps/extension`).
 
-**Done & committed:** 1.0–1.4 (scaffold → onboarding) · 1.5.1 RPC layer (`a040f42`) · 1.5.2 receive+QR (`ea38330`). Plus: full-tab onboarding (ADR-016), docs consolidated into the repo-vault + `SECURITY.md`, graphify knowledge-graph tooling installed.
+**Done & committed:** 1.0–1.4 (scaffold → onboarding) · 1.5.1 RPC · 1.5.2 receive+QR · **1.5.3 send BNB + 1.5.5 simulation/preview** (this commit). Plus: full-tab onboarding (ADR-016), docs consolidated into the repo-vault + `SECURITY.md`, graphify tooling.
 
-**⚠️ 1.3 STILL OWES A MANUAL RUN:** the automated matrix is green (CDP virtual authenticator, both
-`hasPrf` true/false), but `phases.md` 1.3 DONE also requires the **manual Touch ID matrix on real
-hardware** — a virtual authenticator cannot prove the biometric UX. **Founder must run it.** Not skippable.
+**⚠️ TWO THINGS STILL OWED (both need YOU):**
+1. **1.3 manual Touch ID matrix** — automated matrix green, but real-hardware biometric UX unproven.
+2. **1.5.3 real testnet send** — the phases.md DONE record. Load the extension, fund the address from
+   a BSC-testnet faucet, send → preview → confirm → BscScan link. The code + hermetic unit tests are
+   done; the automated anvil e2e is deferred until `foundryup` runs (still not installed).
 
-**▶ NEXT: Step 1.5.3 — Send flow, native BNB.** 🔒 A send may NOT ship before the simulation/preview
-path (1.5.5) — rules.md §1 "one path, no bypasses" makes 1.5.5 a PRECONDITION, so build them
-together. Worker builds the tx and enforces the chain allowlist (BSC 56/97 sign-capable; ETH 1 /
-Polygon 137 rejected IN THE WORKER). `SignRequest` grows to `{accountIndex, chainId, digest}`;
-`SignatureBundle` stays an array (ADR-005). **Needs Foundry/anvil** for the e2e:
-`curl -L https://foundry.paradigm.xyz | bash && foundryup` (see the approved plan for the full 1.5 design).
+**▶ NEXT: Step 1.5.4 — Send BEP-20 tokens.** Curated registry (USDT/USDC/BUSD/QNC) + custom token by
+address (symbol/decimals fetched, user confirms). Reuses `tx/build.ts` (`tokenTransferIntent`,
+already built) + `tx/decode.ts` (transfer/approve decode + unlimited-approval, already built). Then
+1.5.6 activity list. 🔒 The worker allowlist (`isSignCapable`) and the mandatory preview already
+exist — BEP-20 routes through the SAME SendFlow, just with token calldata + decimals.
 
 **How to work ([[rules]] workflow):** read `CLAUDE.md` (auto-loaded) + `rules.md` (🔒 canonical) + `phases.md` before coding. One task per commit, tagged `[1.5.x]`; when DONE, tick `phases.md` AND update this file (§0/§1/§5) in the SAME commit. 🔒 Ask before ANY dependency; add a justification block to `SECURITY.md` §3.
 
 **Run/verify (from repo root):**
-- `pnpm build` · `pnpm typecheck` · `pnpm lint` (zero-warnings) · `pnpm test` (**128 passing**: 124 core + 4 extension) · `pnpm e2e` (**21 specs**)
+- `pnpm build` · `pnpm typecheck` · `pnpm lint` (zero-warnings) · `pnpm test` (**153 passing**: 142 core + 11 extension) · `pnpm e2e` (**22 specs**)
 - Onboarding runs in a FULL TAB now (ADR-016) — reinstall the unpacked extension to see it auto-open.
 - Manual (⚠️ the outstanding 1.3 DONE criterion): load `apps/extension/dist` at `chrome://extensions`.
   (a) PRF-capable: passphrase → Create → Touch ID (register, then PRF eval) → address appears.
@@ -51,7 +52,7 @@ Polygon 137 rejected IN THE WORKER). `SignRequest` grows to `{accountIndex, chai
 ## 1. Current state
 
 - **Current step:** 1.5
-- **Last completed:** 1.5.2 receive+QR (⚠️ 1.3's manual Touch ID matrix is STILL owed by the founder)
+- **Last completed:** 1.5.3 send + 1.5.5 simulation (⚠️ 1.3's manual Touch ID matrix is STILL owed by the founder)
 - **Date:** 2026-07-14
 
 ## 2. Key decisions in effect (beyond [[rules]] §3)
@@ -93,6 +94,28 @@ Polygon 137 rejected IN THE WORKER). `SignRequest` grows to `{accountIndex, chai
 ## 5. Session log (append-only, newest last)
 
 <!-- format: ### YYYY-MM-DD — task id · one-line summary · outcome -->
+
+### 2026-07-15 — 1.5.3 + 1.5.5 · send native BNB, built ON the mandatory simulation/preview · CODE-COMPLETE
+- 🔒 ADR-017: worker BUILDS + SIGNS, popup FETCHES + BROADCASTS. `SIGN_TX{accountIndex,intent}` →
+  `SIGNED{rawTx,hash}`. The intent carries `chainId`, so the worker enforces the sign allowlist
+  (`isSignCapable` — BSC 56/97 only) on what it can READ — the control that was unenforceable while
+  SignRequest was a bare digest. Worker still has no network (ADR-014).
+- Core `tx/`: intent (bigint), build (legacy type-0 + ERC-20 calldata + checksumAddress), decode
+  (transfer/approve/transferFrom + 🔒 unlimited-approval detection), simulate (Level1: eth_call
+  revert→decoded reason + estimateGas; SimulationProvider seam for L2/3), sign (build→hash→Signer→
+  serialize; verified recovers to sender).
+- 🔒 Send is UNSKIPPABLE through preview: SendFlow compose→preview→sent; a reverting tx is BLOCKED
+  with its reason; unlimited approval → red warning + danger-styled confirm. No bypass path.
+- 🔒 Nonce from the pending-tx ledger (`popup/tx/ledger.ts`) = max(chain pending, local+1) — rapid
+  sends can't collide; reconcile marks confirmed/failed on popup open.
+- QR of the boundary held: importing the tx engine into the popup tree-shakes clean (no secp256k1,
+  no wordlist, no WASM — boundary spec passes). Popup routes ethers through core helpers, never
+  imports 'ethers' directly.
+- EIP-712 typed-data display (1.5.5.4) built as the reserved slot — no signing wire (no dApp in MVP).
+- Added a vitest runner note: apps/extension now has 11 unit tests (QR + tx ledger).
+- Verified: build ✓ typecheck ✓ lint 0 ✓ 153 unit (142 core + 11 ext) ✓ 22 e2e ✓.
+- ⚠️ OUTSTANDING: real BSC-testnet send (phases DONE record) + the anvil automated e2e (Foundry
+  still not installed). No new dependency; no manifest permission.
 
 ### 2026-07-14 — 1.0 · monorepo + MV3 scaffold · DONE (all criteria pass)
 - pnpm 11.13.0 workspace: `packages/core` (interface-only seams) + `apps/extension` (MV3, CRXJS).

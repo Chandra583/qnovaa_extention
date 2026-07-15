@@ -185,28 +185,28 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
   - [x] 1.5.1.2 🔒 No user-identifying data in RPC requests beyond what JSON-RPC requires
 - [x] 1.5.2 Receive screen: address display + QR (`qrcode`), descriptor-aware (shows scheme
       badge — future-proofs UI for PQ accounts); gated on `backupVerified`
-- [ ] 1.5.3 Send flow — native BNB
-  - [ ] 1.5.3.1 Recipient input: EIP-55 checksum validation; warn on non-checksummed;
+- [x] 1.5.3 Send flow — native BNB
+  - [x] 1.5.3.1 Recipient input: EIP-55 checksum validation; warn on non-checksummed;
         ENS explicitly out of scope for BSC MVP
-  - [ ] 1.5.3.2 Amount + fee: `eth_estimateGas`, EIP-1559-style fields where BSC supports,
+  - [x] 1.5.3.2 Amount + fee: `eth_estimateGas`, EIP-1559-style fields where BSC supports,
         legacy gasPrice fallback; max-amount helper accounting for fee
-  - [ ] 1.5.3.3 Nonce management: `getTransactionCount('pending')` + local pending-tx ledger
+  - [x] 1.5.3.3 Nonce management: `getTransactionCount('pending')` + local pending-tx ledger
         in background SW to prevent nonce collisions on rapid sends
-  - [ ] 1.5.3.4 Sign in worker via Signer interface → `eth_sendRawTransaction` → pending
+  - [x] 1.5.3.4 Sign in worker via Signer interface → `eth_sendRawTransaction` → pending
         watcher (background alarms) → confirmed/failed state in UI
 - [ ] 1.5.4 Send flow — BEP-20
   - [ ] 1.5.4.1 Token registry: curated JSON (USDT, USDC, BUSD, QNC prefilled) + custom
         token add by contract address (symbol/decimals fetched, user confirms)
   - [ ] 1.5.4.2 `transfer(address,uint256)` calldata built in core; decimals-safe amount math
         (bigint only — 🔒 never floating point for value math)
-- [ ] 1.5.5 Transaction preview & simulation (decision C: Level 1)
-  - [ ] 1.5.5.1 `eth_call` dry-run: surface revert + decoded revert reason
-  - [ ] 1.5.5.2 Calldata decoder: recognize `transfer`/`approve`/`transferFrom`;
+- [x] 1.5.5 Transaction preview & simulation (decision C: Level 1)
+  - [x] 1.5.5.1 `eth_call` dry-run: surface revert + decoded revert reason
+  - [x] 1.5.5.2 Calldata decoder: recognize `transfer`/`approve`/`transferFrom`;
         plain-language rendering ("Send 25 USDT to 0xAB…12")
-  - [ ] 1.5.5.3 🔒 Unlimited-approval detection: `approve(x, MaxUint256-ish)` → explicit
+  - [x] 1.5.5.3 🔒 Unlimited-approval detection: `approve(x, MaxUint256-ish)` → explicit
         red warning ("allows this contract to spend ALL your USDT, forever") + require
         extra confirmation tap; offer exact-amount alternative
-  - [ ] 1.5.5.4 EIP-712 typed-data display component (structured, human-readable) — built
+  - [x] 1.5.5.4 EIP-712 typed-data display component (structured, human-readable) — built
         now, used for typed-data signing; architecture leaves a slot for Level 2/3 simulation
 - [ ] 1.5.6 Activity list: local tx history (storage adapter), status badges, explorer links (BscScan)
 - **DONE when:** on BSC TESTNET e2e — send tBNB and a test BEP-20 end-to-end from a fresh

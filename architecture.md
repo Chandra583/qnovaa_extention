@@ -355,6 +355,17 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   LOSING an authenticator leaves the wrap set intact (the `prf` wrap is merely unusable), so the
   passphrase still opens the vault, exactly as decision A requires. Removing a passkey in a future
   task requires resealing `ct` (cheap: the payload is in hand while unlocked).
+- **ADR-017 (2026-07, accepted):** The WORKER builds and signs the transaction; the POPUP fetches
+  and broadcasts. `SIGN_TX{accountIndex, intent}` → `SIGNED{rawTx, hash}`.
+  Why: `SignRequest` was a bare 32-byte digest, so the worker could not tell what chain a signature
+  was for — `rules.md`'s "the worker must reject ETH/Polygon" was unenforceable theatre. The worker
+  now receives a structured `TxIntent` carrying `chainId`, looks it up in the static sign-allowlist
+  (`isSignCapable` — BSC 56/97 only), and refuses before touching a key. The worker still has no
+  network (ADR-014): the popup does all RPC (nonce, gas, simulation, broadcast — public data). 🔒
+  `SIGNED` carries only `rawTx`/`hash`, both public (a signed tx is broadcast), so it is not a new
+  secret-carrying response. `SignatureBundle` stays an ARRAY (ADR-005) — hybrid ML-DSA adds an entry
+  with no send-flow change. Consequence: `SIGN_TX` frames carry `bigint` (structured-clone-safe) and
+  are NOT JSON-serializable — never log/replay them.
 - **ADR-016 (2026-07, accepted; AMENDS ADR-001):** Onboarding runs in a FULL TAB
   (`onboarding.html`), opened by the service worker on install. The popup keeps only
   unlock → wallet.

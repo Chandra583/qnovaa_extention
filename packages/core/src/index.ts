@@ -6,7 +6,7 @@ export type { Signer, SchemeId, SignatureBundle, AccountRef } from './signers/si
 export type { SignerFactory } from './signers/registry';
 export type { KdfLabel, AccountLabel } from './kdf/labels';
 export type { ChainId, ChainConfig, ChainRpcUrls } from './chains/registry';
-export { createChainRegistry } from './chains/registry';
+export { createChainRegistry, isSignCapable } from './chains/registry';
 export type { StorageAdapter } from './adapters/storage';
 export type { Scheduler } from './adapters/scheduler';
 
@@ -24,7 +24,31 @@ export type {
 export { FailoverRpcProvider, type FailoverOptions } from './rpc/failover';
 export { RpcUnavailableError, RpcCallError, RpcRevertError } from './rpc/errors';
 export { decodeRevertReason, type FetchLike } from './rpc/transport';
-export type { SignRequest, TxIntent } from './tx/types';
+export type { SignRequest, TxIntent, SignedTx } from './tx/types';
+
+// Transaction pipeline (task 1.5.3/1.5.5). Main-thread safe: intent construction, calldata decode,
+// and simulation are PUBLIC — no key material. Signing (tx/sign) lives in @qnovaa/core/crypto only.
+// 🔒 A boundary test proves importing these does not drag secp256k1/wordlist/WASM into the popup.
+export {
+  buildTransaction,
+  nativeTransferIntent,
+  tokenTransferIntent,
+  parseAmount,
+  checksumAddress,
+  NATIVE_DECIMALS,
+  ERC20,
+} from './tx/build';
+export {
+  decodeAction,
+  isUnlimitedApproval,
+  formatAmount,
+  type DecodedAction,
+} from './tx/decode';
+export {
+  Level1Simulator,
+  type SimulationProvider,
+  type SimulationResult,
+} from './tx/simulate';
 
 // Byte codecs — PURE ENCODING (TextEncoder/btoa), zero crypto dependencies. Safe on the main
 // thread: the popup needs them to move public base64 (credentialId, prfSalt) across the WebAuthn

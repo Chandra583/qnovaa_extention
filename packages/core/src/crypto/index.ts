@@ -27,3 +27,5 @@ export {
 } from '../keyring/keyring';
 export { EcdsaSigner } from '../signers/ecdsa';
 export { signerRegistry, type SignerFactory } from '../signers/registry';
+// Signing a transaction — worker-only (touches the private key via the Signer). Task 1.5.3.
+export { signIntent } from '../tx/sign';

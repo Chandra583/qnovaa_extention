@@ -38,12 +38,33 @@ export const VaultErrorCode = {
   BackupFailed: 'BACKUP_FAILED',
   /** An import phrase failed BIP-39 word/checksum validation. */
   BadPhrase: 'BAD_PHRASE',
+  /** 🔒 A SIGN_TX for a chainId outside the sign allowlist (only BSC 56/97 are sign-capable). */
+  ChainNotAllowed: 'CHAIN_NOT_ALLOWED',
+  /** Signing failed (bad intent, vault locked) — deliberately undifferentiated. */
+  SignFailed: 'SIGN_FAILED',
   Internal: 'INTERNAL',
 } as const;
 export type VaultErrorCode = (typeof VaultErrorCode)[keyof typeof VaultErrorCode];
 
 const id = z.string().min(1);
 const passphrase = z.string().min(1);
+
+/** Only the four MVP chains; the worker further restricts SIGNING to the sign-capable ones. */
+const chainId = z.union([z.literal(1), z.literal(56), z.literal(97), z.literal(137)]);
+
+/**
+ * A ready-to-sign transaction (task 1.5.3). Mirrors `tx/types.ts` TxIntent. bigint fields cross
+ * postMessage natively (structured clone). 🔒 `chainId` is what the worker's allowlist keys off.
+ */
+export const TxIntentSchema = z.object({
+  chainId,
+  to: z.string(),
+  value: z.bigint(),
+  data: z.string(),
+  nonce: z.number().int().min(0),
+  gasLimit: z.bigint(),
+  gasPrice: z.bigint(),
+});
 
 /**
  * One KEK-wrapped copy of the SHARED vault secret (base64 fields).
@@ -152,6 +173,17 @@ export const VaultRequestSchema = z.discriminatedUnion('kind', [
       .min(1)
       .max(24),
   }),
+  /**
+   * 🔒 Sign a transaction (task 1.5.3). The intent carries `chainId` so the WORKER can enforce the
+   * sign allowlist on what it actually reads — it rejects any non-sign-capable chain (ETH/Polygon)
+   * before touching a key. `value`/`gasLimit`/`gasPrice` are bigint (structured-clone-safe).
+   */
+  z.object({
+    id,
+    kind: z.literal('SIGN_TX'),
+    accountIndex: z.number().int().min(0),
+    intent: TxIntentSchema,
+  }),
 ]);
 export type VaultRequest = z.infer<typeof VaultRequestSchema>;
 
@@ -171,6 +203,9 @@ export const VaultResponseSchema = z.discriminatedUnion('kind', [
     envelope: VaultEnvelopeSchema,
   }),
   z.object({ id, kind: z.literal('UNLOCKED'), address: z.string(), descriptor: z.string() }),
+  // 🔒 SIGNED carries only PUBLIC data — a signed transaction is broadcast to the whole network,
+  // so `rawTx` and `hash` are not secrets. This is NOT a new secret-carrying response.
+  z.object({ id, kind: z.literal('SIGNED'), rawTx: z.string(), hash: z.string() }),
   /**
    * ⚠️🔒 THE ONE EXCEPTION TO "RESPONSES CARRY NO SECRETS" (task 1.4.2.1, ADR-012).
    *

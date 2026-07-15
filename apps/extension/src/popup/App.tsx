@@ -20,10 +20,11 @@ import { isPasskeyAvailable, type PasskeyMeta } from './auth/webauthn';
 import { UnlockScreen } from './wallet/UnlockScreen';
 import { WalletScreen } from './wallet/WalletScreen';
 import { ReceiveScreen } from './wallet/ReceiveScreen';
-import { DEFAULT_CHAIN_ID, chainConfig } from '../config/chains';
+import { SendFlow } from './wallet/SendFlow';
+import { DEFAULT_CHAIN_ID, chainConfig, providerFor } from '../config/chains';
 import { Button, Notice, Screen } from './ui';
 
-type Route = 'loading' | 'welcome' | 'locked' | 'wallet' | 'receive';
+type Route = 'loading' | 'welcome' | 'locked' | 'wallet' | 'receive' | 'send';
 
 /** Opens the full-tab onboarding page. 🔒 `chrome.tabs.create` needs no permission. */
 function openOnboarding(): void {
@@ -36,12 +37,14 @@ export function App(): ReactElement {
   const { setAccount, setLocked, setNotice, setRoundtrip } = useUiStore();
 
   const clientRef = useRef<VaultClient | null>(null);
+  // One storage adapter, shared by the client and the pending-tx ledger. 🔒 Public data only.
+  const storageRef = useRef<ChromeStorageAdapter>(new ChromeStorageAdapter());
   const [route, setRoute] = useState<Route>('loading');
   const [passkey, setPasskey] = useState<PasskeyMeta | null>(null);
   const [backupVerified, setBackupVerified] = useState(false);
 
   useEffect(() => {
-    const client = new VaultClient(new ChromeStorageAdapter());
+    const client = new VaultClient(storageRef.current);
     clientRef.current = client;
     const off = client.onAutoLock(() => {
       setLocked(true);
@@ -128,6 +131,7 @@ export function App(): ReactElement {
         address={address}
         backupVerified={backupVerified}
         onReceive={() => setRoute('receive')}
+        onSend={() => setRoute('send')}
         onLock={onLock}
         onWiped={onWiped}
       />
@@ -140,6 +144,23 @@ export function App(): ReactElement {
         address={address}
         descriptor={descriptor ?? '01000000'}
         networkName={chainConfig(DEFAULT_CHAIN_ID).name}
+        onBack={() => setRoute('wallet')}
+      />
+    );
+  }
+
+  if (route === 'send' && address !== null) {
+    const chain = chainConfig(DEFAULT_CHAIN_ID);
+    return (
+      <SendFlow
+        client={client}
+        rpc={providerFor(DEFAULT_CHAIN_ID)}
+        storage={storageRef.current}
+        from={address}
+        chainId={DEFAULT_CHAIN_ID}
+        networkName={chain.name}
+        nativeSymbol={chain.nativeSymbol}
+        explorerUrl={chain.explorerUrl}
         onBack={() => setRoute('wallet')}
       />
     );

@@ -8,7 +8,9 @@ import {
   DEFAULT_REQUEST_TIMEOUT_MS,
   parseVaultMessage,
   type PrfEnrollment,
+  type SignedTx,
   type StorageAdapter,
+  type TxIntent,
   type VaultCredential,
   type VaultEnvelopeV1,
   type VaultRequest,
@@ -182,6 +184,19 @@ export class VaultClient {
     const res = this.expect(await this.send(req, CRYPTO_TIMEOUT_MS), 'GENERATED');
     await this.commit(res.envelope);
     return { address: res.address, descriptor: res.descriptor };
+  }
+
+  /**
+   * Signs a transaction in the worker (task 1.5.3). 🔒 The worker enforces the chain allowlist and
+   * rejects non-BSC chains — this method just carries the intent in and the signed rawTx out (both
+   * public). Throws with the typed reason on refusal.
+   */
+  async signTx(accountIndex: number, intent: TxIntent): Promise<SignedTx> {
+    const res = this.expect(
+      await this.send({ id: newId(), kind: 'SIGN_TX', accountIndex, intent }, CRYPTO_TIMEOUT_MS),
+      'SIGNED',
+    );
+    return { rawTx: res.rawTx, hash: res.hash };
   }
 
   /**

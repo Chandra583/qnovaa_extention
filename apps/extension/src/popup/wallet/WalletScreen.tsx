@@ -18,6 +18,7 @@ interface Props {
   readonly address: string;
   readonly backupVerified: boolean;
   readonly onReceive: () => void;
+  readonly onSend: () => void;
   readonly onLock: () => void;
   readonly onWiped: () => void;
 }
@@ -27,6 +28,7 @@ export function WalletScreen({
   address,
   backupVerified,
   onReceive,
+  onSend,
   onLock,
   onWiped,
 }: Props): ReactElement {
@@ -82,9 +84,14 @@ export function WalletScreen({
             persist-after-quiz flow it always is here — belt-and-braces, and it stays because the
             gate is the contract. */}
         {backupVerified && (
-          <Button data-testid="goto-receive" onClick={onReceive}>
-            Receive
-          </Button>
+          <div className="row">
+            <Button data-testid="goto-send" onClick={onSend}>
+              Send
+            </Button>
+            <Button data-testid="goto-receive" variant="secondary" onClick={onReceive}>
+              Receive
+            </Button>
+          </div>
         )}
         <Button variant="secondary" data-testid="lock" onClick={onLock}>
           Lock now

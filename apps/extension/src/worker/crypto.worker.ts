@@ -11,6 +11,7 @@ import {
   MnemonicGrant,
   VaultSession,
   handleVaultRequest,
+  isSignCapable,
   parseVaultRequest,
   type VaultEvent,
   type VaultRequest,
@@ -23,6 +24,7 @@ import {
   createVault,
   importVault,
   openVaultKeyring,
+  signIntent,
 } from '@qnovaa/core/crypto';
 
 const session = new VaultSession();
@@ -219,6 +221,41 @@ async function handleUnlock(req: Extract<VaultRequest, { kind: 'UNLOCK' }>): Pro
   });
 }
 
+/**
+ * Signs a transaction (task 1.5.3.4). 🔒 THE CHAIN ALLOWLIST IS ENFORCED HERE — the worker reads
+ * the intent's chainId and refuses to sign for anything but BSC (56/97). This is the control
+ * rules.md §1 demands ("the worker must reject sign requests for ETH/Polygon"); UI hiding is
+ * convenience, THIS is the boundary. A signed tx is public, so the response carries no secret.
+ */
+async function handleSignTx(req: Extract<VaultRequest, { kind: 'SIGN_TX' }>): Promise<void> {
+  if (!keyring) {
+    post(errorResponse(req.id, VaultErrorCode.SignFailed, 'vault locked'));
+    return;
+  }
+  // 🔒 The gate. Reject before touching a key.
+  if (!isSignCapable(req.intent.chainId)) {
+    post(
+      errorResponse(
+        req.id,
+        VaultErrorCode.ChainNotAllowed,
+        `chain ${String(req.intent.chainId)} is read-only — signing refused`,
+      ),
+    );
+    return;
+  }
+  let signed;
+  try {
+    const signer = keyring.signerFor(req.accountIndex);
+    signed = await signIntent(signer, req.accountIndex, req.intent);
+  } catch {
+    post(errorResponse(req.id, VaultErrorCode.SignFailed, 'could not sign transaction'));
+    return;
+  }
+  session.touch(Date.now()); // signing is a legitimate user-initiated op — reset idle
+  rearmIdleTimer();
+  post({ id: req.id, kind: 'SIGNED', rawTx: signed.rawTx, hash: signed.hash });
+}
+
 /** Best-effort id extraction for error responses when the frame is malformed. */
 function extractId(raw: unknown): string {
   if (raw !== null && typeof raw === 'object' && 'id' in raw) {
@@ -255,6 +292,9 @@ self.onmessage = (event: MessageEvent): void => {
       return;
     case 'UNLOCK':
       void handleUnlock(req);
+      return;
+    case 'SIGN_TX':
+      void handleSignTx(req);
       return;
     // Onboarding ops — synchronous, but keyring-aware, so they stay in the worker too.
     case 'REVEAL':
