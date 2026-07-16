@@ -1,26 +1,44 @@
 /**
- * Activity list (task 1.5.6): local transaction history from the pending-tx ledger, with status
- * badges and BscScan links.
+ * Activity list (task 1.5.6 + 1.5.7): the local pending-tx ledger, optionally merged with
+ * incoming transfers from an explorer index.
  *
- * The ledger (`popup/tx/ledger.ts`) already records every send and reconciles it against the chain.
- * This screen reconciles on open (so a tx that confirmed while the popup was closed updates), then
- * polls a few times while open. History is per-device, public data only — hashes, nonces, amounts.
+ * Two sources, deliberately unequal:
+ *  - the LOCAL ledger is the durable half. It records every send, reconciles against the chain,
+ *    and works offline. It is always shown.
+ *  - REMOTE history is opt-in, session-lived, and best-effort. It is the only way to see money
+ *    you RECEIVED (native transfers emit no logs, so there is nothing to subscribe to).
+ *
+ * 🔒 A remote failure can never blank the list: every failure path feeds `toActivity` an empty
+ * remote array, and the local rows survive by construction (see tx/activity.ts).
+ * 🔒 Remote rows are NOT cached to storage — `e2e/audit.spec.ts` forbids any 40+ char hex run at
+ * rest, and a tx hash is 64. Keeping them in component state sidesteps that entirely, at the cost
+ * of a ~500ms refetch on each popup open. Worth it.
  */
-import { useCallback, useEffect, useState, type ReactElement } from 'react';
-import type { ChainId, RpcProvider, StorageAdapter } from '@qnovaa/core';
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
+import type { ChainId, HistoryErrorCode, HistoryTx, RpcProvider, StorageAdapter } from '@qnovaa/core';
 import { listPending, reconcile, type PendingTx } from '../tx/ledger';
-import { Badge, Button, Screen } from '../ui';
+import { toActivity, type ActivityItem } from '../tx/activity';
+import { fetchRemoteHistory, isTerminal } from '../tx/history';
+import { historyProviderFor } from '../../config/history';
+import { readHistorySettings, type HistorySettings } from '../settings/history-settings';
+import { Badge, Button, Notice, Screen } from '../ui';
 
 interface Props {
   readonly storage: StorageAdapter;
   readonly providerFor: (chainId: ChainId) => RpcProvider;
   readonly explorerUrl: string;
+  readonly address: string;
+  readonly chainId: ChainId;
+  readonly nativeSymbol: string;
   readonly onBack: () => void;
+  readonly onSettings: () => void;
 }
 
 const POLL_MS = 6_000;
 
-function statusBadge(status: PendingTx['status']): ReactElement {
+const OFF: HistorySettings = { enabled: false, apiKey: '' };
+
+function statusBadge(status: ActivityItem['status']): ReactElement {
   if (status === 'confirmed') return <Badge tone="ok">Confirmed</Badge>;
   if (status === 'failed') return <Badge tone="danger">Failed</Badge>;
   return <Badge tone="warn">Pending</Badge>;
@@ -30,27 +48,76 @@ function shorten(s: string): string {
   return `${s.slice(0, 10)}…${s.slice(-6)}`;
 }
 
+/** U+2212 for out (matching 1.5.6), '+' for in, nothing for a self-send — it is not a change. */
+function sign(direction: ActivityItem['direction']): string {
+  if (direction === 'in') return '+';
+  if (direction === 'out') return '−';
+  return '';
+}
+
+/** 🔒 Authored copy, never the explorer's own message (rules.md §2). */
+function historyNotice(code: HistoryErrorCode): string {
+  switch (code) {
+    case 'no-key':
+      return 'Add your Etherscan API key in Settings to see incoming transfers.';
+    case 'bad-key':
+      return 'Etherscan rejected that API key. Check it in Settings.';
+    case 'rate-limited':
+      return 'Etherscan is rate-limiting this key. Incoming transfers may be incomplete.';
+    case 'unsupported-chain':
+      return 'Incoming transfers are not available on this chain.';
+    default:
+      return "Couldn't load incoming transfers. Your sends are unaffected.";
+  }
+}
+
 export function ActivityScreen({
   storage,
   providerFor,
   explorerUrl,
+  address,
+  chainId,
+  nativeSymbol,
   onBack,
+  onSettings,
 }: Props): ReactElement {
-  const [txs, setTxs] = useState<PendingTx[]>([]);
+  const [items, setItems] = useState<ActivityItem[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [settings, setSettings] = useState<HistorySettings>(OFF);
+  const [historyError, setHistoryError] = useState<HistoryErrorCode | null>(null);
 
-  /** Reconciles against the chain, updates the list, and reports whether anything is still pending. */
+  /** Remote rows for this session. A ref, not state: the poll reads it without re-subscribing. */
+  const remote = useRef<readonly HistoryTx[]>([]);
+  /** Once a remote fetch fails, stop asking for the rest of the session (see tx/history.ts). */
+  const stopRemote = useRef(false);
+
   const refresh = useCallback(async (): Promise<boolean> => {
-    let list: PendingTx[];
+    let pending: PendingTx[];
     try {
-      list = await reconcile(storage, providerFor); // pending → confirmed/failed
+      pending = await reconcile(storage, providerFor); // pending → confirmed/failed
     } catch {
-      list = await listPending(storage); // offline: show what we have
+      pending = await listPending(storage); // offline: show what we have
     }
-    setTxs(list);
+
+    if (!stopRemote.current) {
+      const current = await readHistorySettings(storage);
+      setSettings(current);
+      const result = await fetchRemoteHistory(current, historyProviderFor, chainId, address);
+      // 🔒 On failure `result.txs` is [] — but we keep the PREVIOUS remote rows rather than
+      // replace them with nothing, mirroring balances.ts: a transient failure keeps last-known.
+      if (result.error === null) {
+        remote.current = result.txs;
+      }
+      setHistoryError(result.error);
+      if (isTerminal(result.error)) {
+        stopRemote.current = true;
+      }
+    }
+
+    setItems(toActivity(pending, remote.current, address, nativeSymbol));
     setLoaded(true);
-    return list.some((t) => t.status === 'pending');
-  }, [providerFor, storage]);
+    return pending.some((t) => t.status === 'pending');
+  }, [address, chainId, nativeSymbol, providerFor, storage]);
 
   useEffect(() => {
     let cancelled = false;
@@ -70,36 +137,67 @@ export function ActivityScreen({
     };
   }, [refresh]);
 
+  const subtitle = settings.enabled
+    ? 'Sends from this device, plus transfers you received.'
+    : "Transactions you've sent from this device.";
+
   return (
     <Screen
       title="Activity"
-      subtitle="Transactions you've sent from this device."
+      subtitle={subtitle}
       footer={<Button variant="ghost" data-testid="activity-back" onClick={onBack}>Back</Button>}
     >
-      {loaded && txs.length === 0 ? (
+      {historyError !== null && (
+        <Notice
+          text={historyNotice(historyError)}
+          tone={historyError === 'bad-key' ? 'danger' : 'neutral'}
+        />
+      )}
+
+      {loaded && items.length === 0 ? (
         <p data-testid="activity-empty" className="faint" style={{ textAlign: 'center', marginTop: 24 }}>
           No transactions yet. Your sends will appear here.
         </p>
       ) : (
         <ul data-testid="activity-list" className="activity">
-          {txs.map((tx) => (
-            <li key={tx.hash} className="activity__row" data-testid="activity-row">
+          {items.map((item) => (
+            <li key={item.hash} className="activity__row" data-testid="activity-row">
               <div className="activity__main">
-                <span className="activity__amt">−{tx.label}</span>
+                <span
+                  className={`activity__amt${item.direction === 'in' ? ' activity__amt--in' : ''}`}
+                  data-testid="activity-amt"
+                >
+                  {sign(item.direction)}
+                  {item.label}
+                </span>
                 <a
                   className="link mono"
                   data-testid="activity-link"
-                  href={`${explorerUrl}/tx/${tx.hash}`}
+                  href={`${explorerUrl}/tx/${item.hash}`}
                   target="_blank"
                   rel="noreferrer"
                 >
-                  {shorten(tx.hash)} ↗
+                  {shorten(item.hash)} ↗
                 </a>
               </div>
-              {statusBadge(tx.status)}
+              {statusBadge(item.status)}
             </li>
           ))}
         </ul>
+      )}
+
+      {/*
+        🔒 THE DISCOVERABILITY HINT. This is the actual fix for the reported confusion: a user
+        who receives BNB sees the balance move and comes here to find nothing. A setting nobody
+        can find fixes nothing, so the empty case has to explain itself and offer the way out.
+      */}
+      {!settings.enabled && (
+        <p className="faint" data-testid="history-hint" style={{ marginTop: 16, textAlign: 'center' }}>
+          Received something? It moves your balance but has no row here.{' '}
+          <button type="button" className="link" data-testid="history-hint-link" onClick={onSettings}>
+            Show incoming transfers →
+          </button>
+        </p>
       )}
     </Screen>
   );

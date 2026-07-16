@@ -26,6 +26,18 @@ export { RpcUnavailableError, RpcCallError, RpcRevertError } from './rpc/errors'
 export { decodeRevertReason, type FetchLike } from './rpc/transport';
 export type { SignRequest, TxIntent, SignedTx } from './tx/types';
 
+// Transfer history (task 1.5.7). 🔒 Main-thread only, same rule and same reason as RPC above
+// (ADR-014) — a network client must never exist inside the vault. OFF by default and driven by
+// a key the USER supplies; QNovaa ships none (ADR-018, decision D holds).
+export type { HistoryProvider, HistoryQuery, HistoryTx, TxDirection } from './history/types';
+export { HistoryError, type HistoryErrorCode } from './history/errors';
+export {
+  EtherscanHistoryProvider,
+  deriveDirection,
+  parseTxList,
+  type EtherscanOptions,
+} from './history/etherscan';
+
 // Transaction pipeline (task 1.5.3/1.5.5). Main-thread safe: intent construction, calldata decode,
 // and simulation are PUBLIC — no key material. Signing (tx/sign) lives in @qnovaa/core/crypto only.
 // 🔒 A boundary test proves importing these does not drag secp256k1/wordlist/WASM into the popup.

@@ -212,20 +212,25 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
       ⚠️ OUTBOUND-ONLY by construction — `recordPending` is called only by the send flow, and
       `PendingTx` has no direction field. A received transfer moves the balance and shows no row.
       That surprised the founder on 2026-07-16 (0.005 BNB in from MetaMask); 1.5.7 addresses it.
-- [ ] 1.5.7 Incoming transfer history (opt-in) — ADDED 2026-07-16 by founder instruction, which
+- [x] 1.5.7 Incoming transfer history (opt-in) — ADDED 2026-07-16 by founder instruction, which
       reopens this step. Etherscan V2 unified API (`api.etherscan.io/v2/api?chainid=`),
       `action=txlist`. 🔒 Native transfers emit NO logs, so `eth_getLogs` cannot see them —
       `txlist` is the only route. Verified 2026-07-16 against the keyless `/v2/chainlist`:
       chainids 1, 56, 97, 137 are all served (97 = BNB Smart Chain Testnet, our default).
-  - [ ] 1.5.7.1 🔒 OFF by default; QNovaa ships NO API key — the user supplies their own free key
+      CODE-COMPLETE — 1.5.7.5 (founder-owed) still gates the step's DONE record.
+  - [x] 1.5.7.1 🔒 OFF by default; QNovaa ships NO API key — the user supplies their own free key
         in Settings (decision D holds: no keys in client code; no `VITE_` var, no `.env.example`
         line). Feature off ⇒ ZERO requests reach `api.etherscan.io` (e2e-asserted at the seam).
-  - [ ] 1.5.7.2 `packages/core/src/history/` — typed provider, injected fetch, main-thread only
+  - [x] 1.5.7.2 `packages/core/src/history/` — typed provider, injected fetch, main-thread only
         (ADR-014). Errors are typed and carry NO payload (never the key, URL, or address).
-  - [ ] 1.5.7.3 Merge with the local outbound ledger by hash in the shell; 🔒 the local label wins
+  - [x] 1.5.7.3 Merge with the local outbound ledger by hash in the shell; 🔒 the local label wins
         (txlist only knows native value — a BEP-20 send reads 0); a remote failure NEVER blanks
         the local list (`toActivity(pending, [])` is structurally total).
-  - [ ] 1.5.7.4 Settings route (toggle + user key) + a discoverability hint on Activity when off.
+  - [x] 1.5.7.4 Settings route (toggle + user key) + a discoverability hint on Activity when off.
+  - [ ] 1.5.7.5 Manual verification (founder) — with a REAL free Etherscan key on BSC testnet,
+        receive tBNB from MetaMask and confirm a `+` row appears. Everything automated is stubbed
+        at `page.route`, so this is the only thing that proves the live API's shape matches our
+        parser. Record the tx hash. (Pairs with the 1.5.3 real-send record, which is also owed.)
 - [ ] 1.5.8 Incoming BEP-20 history (`action=tokentx`) — 1.5.7 covers native BNB ONLY. A user who
       receives USDT still sees no row until this lands. Tracked, deliberately not bundled (PD5).
 - **DONE when:** on BSC TESTNET e2e — send tBNB and a test BEP-20 end-to-end from a fresh

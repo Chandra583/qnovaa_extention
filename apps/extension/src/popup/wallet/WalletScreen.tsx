@@ -11,6 +11,7 @@ import { useCallback, useState, type ReactElement } from 'react';
 import type { StorageAdapter } from '@qnovaa/core';
 import type { VaultClient } from '../vault/client';
 import { BalancesPanel } from './BalancesPanel';
+import { clearHistorySettings } from '../settings/history-settings';
 import { Alert, Badge, Button, Card, Field, Notice, Screen } from '../ui';
 
 const CONFIRM_WORD = 'WIPE';
@@ -23,6 +24,7 @@ interface Props {
   readonly onReceive: () => void;
   readonly onSend: () => void;
   readonly onActivity: () => void;
+  readonly onSettings: () => void;
   readonly onLock: () => void;
   readonly onWiped: () => void;
 }
@@ -35,6 +37,7 @@ export function WalletScreen({
   onReceive,
   onSend,
   onActivity,
+  onSettings,
   onLock,
   onWiped,
 }: Props): ReactElement {
@@ -47,6 +50,9 @@ export function WalletScreen({
     setBusy(true);
     try {
       await client.wipe();
+      // 🔒 A wiped device must not keep a token that links to the user's named Etherscan account
+      // (SECURITY.md A7/A8). The vault is gone; this residue must go with it.
+      await clearHistorySettings(storage);
       await client.lock();
       onWiped();
     } catch {
@@ -54,7 +60,7 @@ export function WalletScreen({
     } finally {
       setBusy(false);
     }
-  }, [client, onWiped]);
+  }, [client, storage, onWiped]);
 
   return (
     <Screen
@@ -107,6 +113,9 @@ export function WalletScreen({
             Activity
           </Button>
         )}
+        <Button variant="secondary" data-testid="goto-settings" onClick={onSettings}>
+          Settings
+        </Button>
         <Button variant="secondary" data-testid="lock" onClick={onLock}>
           Lock now
         </Button>

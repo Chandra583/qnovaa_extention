@@ -3,7 +3,7 @@ title: Working Memory
 type: state
 status: living
 phase: "1.5"
-updated: 2026-07-14
+updated: 2026-07-16
 tags: [qnovaa, memory, state]
 ---
 
@@ -28,17 +28,24 @@ tags: [qnovaa, memory, state]
 2. **1.3 manual Touch ID matrix** — automated matrix green, but real-hardware biometric UX unproven.
 3. **1.5.3 real testnet send** — the phases.md DONE record. Fund the address from a BSC-testnet faucet,
    send → preview → confirm → BscScan link. (Automated anvil e2e deferred until `foundryup` runs.)
-4. **Curated mainnet token addresses** — verify before mainnet (SECURITY.md §3 ⚠️ block).
+4. **1.5.7.5 real-key history check** — with a free Etherscan key on testnet, receive tBNB from
+   MetaMask → a `+` row appears. Every automated test stubs `page.route`, so this is the only thing
+   that proves the LIVE API's shape matches our parser. Do it alongside #3 — same faucet, same hour.
+5. **Curated mainnet token addresses** — verify before mainnet (SECURITY.md §3 ⚠️ block).
 
 **▶ NEXT: Step 1.8 — Closed beta distribution.** Chrome Web Store unlisted listing + privacy policy,
 Sentry (errors only, scrub 0x-strings), in-popup feedback, release pipeline. See phases.md §1.8.
-STEPS 1.5 + 1.6 + 1.7 ARE CODE-COMPLETE.
+STEPS 1.5 (incl. 1.5.7) + 1.6 + 1.7 ARE CODE-COMPLETE.
+
+**⚠️ KNOWN GAP, NOT A BUG (read before "fixing" the activity list):** Activity is OUTBOUND-ONLY
+unless the user opts in (1.5.7). 1.5.7 shows incoming **native BNB only** — a received BEP-20 still
+has no row until **1.5.8** (`action=tokentx`) lands. That is tracked, not forgotten.
 
 **How to work ([[rules]] workflow):** read `CLAUDE.md` (auto-loaded) + `rules.md` (🔒 canonical) + `phases.md` before coding. One task per commit, tagged `[1.x]`; when DONE, tick `phases.md` AND update this file (§0/§1/§5) in the SAME commit. 🔒 Ask before ANY dependency; add a justification block to `SECURITY.md` §3.
 🧑‍💻 Commit & push under the founder's identity ONLY (`Chandrashekhar gowda KS <chandrashekhargawda2000@gmail.com>`); NO Co-Authored-By / AI trailer. The founder pushes, not the assistant. Remote: https://github.com/Chandra583/qnovaa_extention.git
 
 **Run/verify (from repo root):**
-- `pnpm build` · `pnpm typecheck` · `pnpm lint` (zero-warnings) · `pnpm test` (**177 passing**: 162 core + 15 extension) · `pnpm gate` · `pnpm e2e` (**26 specs**) · `pnpm audit --audit-level=high`
+- `pnpm build` · `pnpm typecheck` · `pnpm lint` (zero-warnings) · `pnpm test` (**218 passing**: 178 core + 40 extension) · `pnpm gate` · `pnpm e2e` (**33 specs**) · `pnpm audit --audit-level=high`
 - Onboarding runs in a FULL TAB now (ADR-016) — reinstall the unpacked extension to see it auto-open.
 - Manual (⚠️ the outstanding 1.3 DONE criterion): load `apps/extension/dist` at `chrome://extensions`.
   (a) PRF-capable: passphrase → Create → Touch ID (register, then PRF eval) → address appears.
@@ -52,9 +59,11 @@ STEPS 1.5 + 1.6 + 1.7 ARE CODE-COMPLETE.
 
 ## 1. Current state
 
-- **Current step:** 1.7 CODE-COMPLETE → next is 1.8 (closed beta)
-- **Last completed:** 1.7 hardening + security suite + CI (⚠️ 1.7.5 manual red-team hour + 1.3 Touch ID matrix STILL owed by the founder)
-- **Date:** 2026-07-15
+- **Current step:** 1.5.7 CODE-COMPLETE (Step 1.5 reopened for it) → next is 1.8 (closed beta)
+- **Last completed:** 1.5.7 incoming transfer history, opt-in (⚠️ 1.5.7.5 real-key check owed; plus
+  1.7.5 red-team hour, 1.3 Touch ID matrix, 1.5.3 real send — all founder-owed)
+- **Date:** 2026-07-16
+- **Suite:** 218 unit (178 core + 40 ext) · 33 e2e
 
 ## 2. Key decisions in effect (beyond [[rules]] §3)
 
@@ -262,3 +271,34 @@ STEPS 1.5 + 1.6 + 1.7 ARE CODE-COMPLETE.
 - Caught during the refactor: renaming `adoptKeyring`'s param inverted its meaning at all 3 call sites —
   a fresh wallet would have refused to reveal, and an UNLOCKED one would have handed the mnemonic over.
   Extracting the grant into a tested state machine is what surfaced it. Manifest/CSP unchanged. No new deps.
+
+### 2026-07-16 — 1.5.7 · incoming transfer history, opt-in · CODE-COMPLETE (real-key check owed)
+- **Trigger:** I sent 0.005 BNB from MetaMask and Activity stayed empty. It was NOT a bug — the list
+  is outbound-only by construction (`recordPending` is called only by the send flow; `PendingTx` has
+  no direction field; ActivityScreen hardcoded `−`). But it reads as one, and every beta tester would
+  hit it. Docs/decision landed FIRST (45b6c6a) because the task did not exist in phases (PD5).
+- **Decision D survived intact.** Etherscan needs a key; D bans keys in client code. Rather than
+  override it, the feature is OFF by default and runs on the USER'S own key — QNovaa ships none, no
+  `VITE_` var, no `.env.example` line. ADR-018 also records why an explorer indexer is not RPC, so
+  `RpcProvider`/ADR-015's audited transport stay untouched. SECURITY.md A7 (a key is an IDENTITY, not
+  just an IP — strictly worse than A5, hence opt-in + disclosure at the point of consent) and A8
+  (plaintext key = not key material per PD1, so PD2 does not reach it; cleared on wipe).
+- **De-risked first:** the keyless `/v2/chainlist` confirms chainid 97 is served. `DEFAULT_CHAIN_ID`
+  is 97, so if V2 hadn't served testnet the whole feature would have been dead on arrival.
+- Native BNB emits NO logs → `eth_getLogs` cannot see it → `txlist` is the only route. Consequence:
+  1.5.7 is native-only; incoming BEP-20 needs `tokentx` and is tracked as **1.5.8**, not bundled.
+- `packages/core/src/history/` mirrors `rpc/`: injected fetch, main-thread only (ADR-014). Header set
+  is EMPTY (tighter than RPC's one header — a GET needs no content-type). Errors carry no payload; a
+  negative test asserts the key is unrecoverable from every error path, incl. a fetch rejection whose
+  message contains the full URL. `boundary.spec.ts` proves the worker has neither `api.etherscan.io`
+  nor `txlist` — and, per that file's own lesson, that the popup DOES.
+- Two existing tests shaped the design rather than being worked around: `webauthn.spec.ts:156` asserts
+  the exact storage key set → `readHistorySettings` never writes; `audit.spec.ts:81` bans 40+ hex runs
+  at rest → remote rows are NEVER cached (a tx hash is 64 hex), they live in component state only.
+- 🔒 Never-blank is structural, not disciplinary: every failure path feeds `toActivity(pending, [])`,
+  which returns all local rows by construction. Local label wins on merge (txlist reports native value,
+  which is 0 for a BEP-20 send — remote would relabel "25 USDT" as "0 tBNB" and regress 1.5.6).
+- Caught by e2e: my fixture hardcoded `TEST_ADDRESS_0`, but `createWallet` mints a RANDOM wallet — so
+  the row rendered `−` and the code was right. The test was wrong, not the merge.
+- Verified: build ✓ typecheck ✓ lint 0 ✓ **218 unit** (178 core + 40 ext) ✓ **33 e2e** ✓ gate ✓.
+  No new dependency, no manifest/CSP change, no protocol change, no host_permissions (CORS suffices).

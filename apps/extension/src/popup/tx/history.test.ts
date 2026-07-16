@@ -1,0 +1,90 @@
+/**
+ * The remote-history gate (phases.md 1.5.7.1).
+ * 🔒 The whole reason this module exists: "feature off ⇒ zero network" must be provable at ONE
+ * seam. If `providerFactory` is never called, no provider exists, so no request can exist.
+ */
+import { describe, expect, it, vi } from 'vitest';
+import { HistoryError, type ChainId, type HistoryProvider, type HistoryTx } from '@qnovaa/core';
+import { fetchRemoteHistory, isTerminal } from './history';
+
+const ME = '0x1111111111111111111111111111111111111111';
+
+const TX: HistoryTx = {
+  hash: '0xaaaa',
+  chainId: 97,
+  from: '0x2222222222222222222222222222222222222222',
+  to: ME,
+  valueWei: 5_000_000_000_000_000n,
+  nonce: 1,
+  blockNumber: 42,
+  timestampMs: 1_752_600_000_000,
+  direction: 'in',
+  status: 'confirmed',
+};
+
+function factoryReturning(result: readonly HistoryTx[] | Error) {
+  return vi.fn((chainId: ChainId, _apiKey: string): HistoryProvider => ({
+    chainId,
+    listNativeTransfers: () => (result instanceof Error ? Promise.reject(result) : Promise.resolve(result)),
+  }));
+}
+
+describe('fetchRemoteHistory', () => {
+  it('🔒 DISABLED ⇒ the provider factory is never called — there is nothing to send a request', async () => {
+    const factory = factoryReturning([TX]);
+    const result = await fetchRemoteHistory({ enabled: false, apiKey: 'KEY' }, factory, 97, ME);
+
+    expect(factory, 'a provider was built while the feature was off').not.toHaveBeenCalled();
+    expect(result).toEqual({ txs: [], error: null });
+  });
+
+  it('🔒 off is not a failure — it raises no error for the UI to nag about', async () => {
+    const result = await fetchRemoteHistory({ enabled: false, apiKey: '' }, factoryReturning([]), 97, ME);
+    expect(result.error).toBeNull();
+  });
+
+  it('🔒 enabled with no key ⇒ no-key, and still no provider', async () => {
+    const factory = factoryReturning([TX]);
+    const result = await fetchRemoteHistory({ enabled: true, apiKey: '' }, factory, 97, ME);
+
+    expect(factory).not.toHaveBeenCalled();
+    expect(result).toEqual({ txs: [], error: 'no-key' });
+  });
+
+  it('returns rows when enabled and configured', async () => {
+    const factory = factoryReturning([TX]);
+    const result = await fetchRemoteHistory({ enabled: true, apiKey: 'KEY' }, factory, 97, ME);
+
+    expect(factory).toHaveBeenCalledWith(97, 'KEY');
+    expect(result).toEqual({ txs: [TX], error: null });
+  });
+
+  it('🔒 NEVER throws — every failure becomes a code, so the caller cannot forget to catch', async () => {
+    const cases: [unknown, string][] = [
+      [new HistoryError('bad-key', 'rejected'), 'bad-key'],
+      [new HistoryError('rate-limited', 'slow down'), 'rate-limited'],
+      [new HistoryError('unavailable', 'down'), 'unavailable'],
+      // An unexpected throw must NOT escape and must NOT be trusted as a code.
+      [new Error('boom https://api.etherscan.io/v2/api?apikey=SECRET'), 'unavailable'],
+    ];
+    for (const [thrown, code] of cases) {
+      const factory = factoryReturning(thrown as Error);
+      const result = await fetchRemoteHistory({ enabled: true, apiKey: 'KEY' }, factory, 97, ME);
+      expect(result.txs).toEqual([]);
+      expect(result.error).toBe(code);
+    }
+  });
+
+  it('🔒 a non-HistoryError is not stringified into the result — it could carry the key', async () => {
+    const factory = factoryReturning(new Error('boom apikey=SECRETKEY123'));
+    const result = await fetchRemoteHistory({ enabled: true, apiKey: 'SECRETKEY123' }, factory, 97, ME);
+    expect(JSON.stringify(result)).not.toContain('SECRETKEY123');
+  });
+
+  it('stops asking after any failure — a bad key will not fix itself inside one popup session', () => {
+    expect(isTerminal(null)).toBe(false);
+    expect(isTerminal('bad-key')).toBe(true);
+    expect(isTerminal('rate-limited')).toBe(true);
+    expect(isTerminal('unavailable')).toBe(true);
+  });
+});
