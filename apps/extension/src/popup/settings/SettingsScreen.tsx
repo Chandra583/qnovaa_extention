@@ -1,28 +1,58 @@
 /**
- * Settings (task 1.5.7.4). Today it holds exactly one thing: incoming transfer history.
+ * Settings (tasks 1.5.7.4 + 1.8.5.2). Two things, and both of them are consent moments.
  *
- * 🔒 THE COPY HERE IS PART OF THE SECURITY DESIGN, not decoration. This is the moment the user
- * decides to tell a third party their address, so the disclosure belongs HERE — at the point of
- * consent — and not only in SECURITY.md, which nobody reads. If you shorten this text, you are
- * changing what the user agreed to (A7). Do not "tidy" it.
+ * 🔒 THE COPY HERE IS PART OF THE SECURITY DESIGN, not decoration. These are the moments the user
+ * decides to tell a third party their address (A7), and to point the wallet at REAL money (A9).
+ * The disclosure belongs HERE — at the point of consent — not only in SECURITY.md, which nobody
+ * reads. If you shorten this text, you are changing what the user agreed to. Do not "tidy" it.
  */
 import { useEffect, useState, type ReactElement } from 'react';
 import type { StorageAdapter } from '@qnovaa/core';
-import { Button, Field, Notice, Screen } from '../ui';
+import { Alert, Badge, Button, Field, Notice, Screen } from '../ui';
 import { readHistorySettings, writeHistorySettings, type HistorySettings } from './history-settings';
+import { writeNetwork, type ActiveChainId } from './network';
 
 interface Props {
   readonly storage: StorageAdapter;
+  readonly activeChainId: ActiveChainId;
+  readonly onNetworkChange: (chainId: ActiveChainId) => void;
   readonly onBack: () => void;
 }
 
-export function SettingsScreen({ storage, onBack }: Props): ReactElement {
+export function SettingsScreen({
+  storage,
+  activeChainId,
+  onNetworkChange,
+  onBack,
+}: Props): ReactElement {
   const [settings, setSettings] = useState<HistorySettings>({ enabled: false, apiKey: '' });
   const [note, setNote] = useState<string | null>(null);
+  /** Mainnet is pending confirmation. 🔒 Nothing is written until the user confirms. */
+  const [confirmingMainnet, setConfirmingMainnet] = useState(false);
 
   useEffect(() => {
     void readHistorySettings(storage).then(setSettings);
   }, [storage]);
+
+  const selectNetwork = async (chainId: ActiveChainId): Promise<void> => {
+    // 🔒 Leaving mainnet is never the risky direction — it takes effect immediately, no confirm.
+    // Arriving at mainnet does, so it routes through the confirm panel below instead.
+    if (chainId === 56) {
+      setConfirmingMainnet(true);
+      return;
+    }
+    setConfirmingMainnet(false);
+    await writeNetwork(storage, 97);
+    onNetworkChange(97);
+    setNote('Now on BNB Smart Chain Testnet.');
+  };
+
+  const confirmMainnet = async (): Promise<void> => {
+    await writeNetwork(storage, 56);
+    onNetworkChange(56);
+    setConfirmingMainnet(false);
+    setNote('Now on BNB Smart Chain — real funds.');
+  };
 
   const save = async (next: HistorySettings): Promise<void> => {
     setSettings(next);
@@ -46,6 +76,70 @@ export function SettingsScreen({ storage, onBack }: Props): ReactElement {
       }
     >
       <h2 className="label" style={{ marginBottom: 4 }}>
+        Network
+      </h2>
+
+      <div className="stack" data-testid="network-section">
+        <div className="kv">
+          <span>Active</span>
+          <Badge
+            tone={activeChainId === 56 ? 'warn' : 'neutral'}
+            data-testid="network-active"
+          >
+            {activeChainId === 56 ? 'BNB Smart Chain' : 'BNB Smart Chain Testnet'}
+          </Badge>
+        </div>
+
+        <div className="row">
+          <Button
+            variant={activeChainId === 97 ? 'primary' : 'secondary'}
+            data-testid="network-testnet"
+            onClick={() => void selectNetwork(97)}
+          >
+            Testnet
+          </Button>
+          <Button
+            variant={activeChainId === 56 ? 'primary' : 'secondary'}
+            data-testid="network-mainnet"
+            onClick={() => void selectNetwork(56)}
+          >
+            Mainnet
+          </Button>
+        </div>
+
+        {/*
+          🔒 THE CONSENT MOMENT (A9). This is the only accepted risk in the register whose downside
+          is the user's money rather than their privacy, so it is stated here, plainly, before the
+          switch happens — not buried in a doc. Do not soften this copy.
+        */}
+        {confirmingMainnet && (
+          <div className="stack" data-testid="network-confirm">
+            <Alert tone="danger">
+              <strong>Mainnet moves real money.</strong> Transactions cannot be undone, and mistakes
+              cost real funds. This build is <strong>pre-beta and has not been red-teamed yet</strong>
+              {' '}— its manual security review is still outstanding. Only continue if you accept that.
+            </Alert>
+            <Button data-testid="network-confirm-go" onClick={() => void confirmMainnet()}>
+              I understand — switch to mainnet
+            </Button>
+            <Button
+              variant="ghost"
+              data-testid="network-confirm-cancel"
+              onClick={() => setConfirmingMainnet(false)}
+            >
+              Stay on testnet
+            </Button>
+          </div>
+        )}
+
+        <p className="faint" style={{ marginTop: 0 }}>
+          Testnet is the default and uses worthless test coins — it is where you should try things.
+          Balances on every chain are always visible on the wallet screen; the active chain is
+          simply the one you can send from.
+        </p>
+      </div>
+
+      <h2 className="label" style={{ marginBottom: 4, marginTop: 20 }}>
         Incoming transfers
       </h2>
 

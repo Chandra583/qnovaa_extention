@@ -286,24 +286,24 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
 - [ ] 1.8.3 Feedback: in-popup link (form or Telegram/Discord invite) + version display
 - [ ] 1.8.4 Release pipeline: version bump script, CHANGELOG, tagged build artifact,
       staged rollout to first 20 → 100 → 500 users
-- [ ] 1.8.5 Network selection & mainnet opt-in — ⚠️ BUILD THIS FIRST of the 1.8 tasks. Added
+- [x] 1.8.5 Network selection & mainnet opt-in — ⚠️ BUILD THIS FIRST of the 1.8 tasks. Added
       2026-07-16: the DONE-when below has ALWAYS required "an explicit opt-in switch for mainnet",
       [[rules]] §1 and [[prd]] FR-5.3 both mandate it, and NO task ever delivered it — 1.8 was
       undeliverable as written. Found when the founder sent 0.005 BNB from MetaMask and the wallet
       could not show it: the funds were on BSC MAINNET (56), `DEFAULT_CHAIN_ID` is a hardcoded 97,
       and 56 was in no screen at all (not even read-only on the dashboard).
-  - [ ] 1.8.5.1 🔒 TESTNET STAYS THE DEFAULT ([[rules]] §1). Selection persists in
+  - [x] 1.8.5.1 🔒 TESTNET STAYS THE DEFAULT ([[rules]] §1). Selection persists in
         `qnovaa.network.v1`; the key is ABSENT until the user opts in and a missing/corrupt value
         reads as 97 (fail closed). Reading NEVER writes — `e2e/webauthn.spec.ts` asserts the exact
         storage key set, and that test is right to.
-  - [ ] 1.8.5.2 Settings network selector; 🔒 choosing mainnet requires an explicit confirm that
+  - [x] 1.8.5.2 Settings network selector; 🔒 choosing mainnet requires an explicit confirm that
         says plainly it moves REAL money in a pre-beta build (1.7.5 red-team hour still owed).
         Switching back to testnet is immediate — leaving mainnet is never the risky direction.
-  - [ ] 1.8.5.3 Dashboard shows ALL chains (active as hero, rest read-only) so funds are never
+  - [x] 1.8.5.3 Dashboard shows ALL chains (active as hero, rest read-only) so funds are never
         invisible again. 🔒 Fix the read-only badge: it keys off `isSignCapable`, which is TRUE for
         56 — mainnet would render as spendable when it is not. The truthful predicate is
         "is this the active chain".
-  - [ ] 1.8.5.4 🔒 `SendFlow` seeds curated tokens in a `useState` INITIALIZER — remount on switch
+  - [x] 1.8.5.4 🔒 `SendFlow` seeds curated tokens in a `useState` INITIALIZER — remount on switch
         (`key={chainId}`) or mainnet's QNC/USDT/USDC/BUSD chips linger onto testnet, where those
         addresses are meaningless. [[SECURITY]] calls a wrong token address a fund-loss bug.
 - **DONE when:** v0.1.0 installable from unlisted listing by an invited tester; a thrown

@@ -1,0 +1,181 @@
+/**
+ * Network selection & mainnet opt-in e2e (phases.md 1.8.5).
+ *
+ * The bug that produced this task: the founder sent 0.005 BNB from MetaMask, it landed on BSC
+ * MAINNET (56), and the wallet — hardcoded to testnet, with 56 in no screen at all — showed three
+ * accurate zeros. These specs pin both halves of the fix: funds are never invisible again, and
+ * mainnet is never reached by accident.
+ *
+ * 🔒 The load-bearing spec is the first one: testnet is the default AND no key is written until
+ * the user chooses. `webauthn.spec.ts` asserts the exact at-rest key set, so a lazy default-write
+ * would break it there — this asserts it here, where the intent lives.
+ */
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { addAuthenticator, createWallet, launchExtension, openOnboarding, unlockPopup } from './helpers';
+
+const BAL_KEY = 'qnovaa.balances.v1';
+const NET_KEY = 'qnovaa.network.v1';
+
+async function freshWallet(
+  context: BrowserContext,
+  extensionId: string,
+): Promise<{ page: Page; address: string }> {
+  const page = await openOnboarding(context, extensionId);
+  await addAuthenticator(page, false);
+  await page.reload();
+  const address = await createWallet(page);
+  await unlockPopup(page, extensionId);
+  return { page, address };
+}
+
+/** Seeds the balance cache — 0.005 BNB on mainnet, nothing anywhere else. The real scenario. */
+async function seedBalances(page: Page, address: string): Promise<void> {
+  await page.evaluate(
+    ({ key, addr }) => {
+      const cache = {
+        [addr.toLowerCase()]: {
+          '97': { chainId: 97, wei: '0', fetchedAt: 1 },
+          '56': { chainId: 56, wei: '5000000000000000', fetchedAt: 1 }, // 0.005 BNB — the money
+          '1': { chainId: 1, wei: '0', fetchedAt: 1 },
+          '137': { chainId: 137, wei: '0', fetchedAt: 1 },
+        },
+      };
+      return chrome.storage.local.set({ [key]: JSON.stringify(cache) });
+    },
+    { key: BAL_KEY, addr: address },
+  );
+}
+
+async function networkKey(page: Page): Promise<unknown> {
+  return page.evaluate((k) => chrome.storage.local.get(k).then((r) => r[k] ?? null), NET_KEY);
+}
+
+/**
+ * Blocks live RPC for the whole test, BEFORE any wallet screen mounts.
+ *
+ * Order matters and cost me a debug cycle: seeding the cache after the panel has already mounted
+ * races the in-flight `refreshBalances`, which then lands and overwrites the seed with the fresh
+ * wallet's real (zero) balances. Blocking first means every refresh fails, and `refreshBalances`
+ * keeps last-known by design — so the seed is what renders, deterministically.
+ */
+async function blockRpc(context: BrowserContext): Promise<void> {
+  await context.route(/^https?:\/\//, (route) => route.abort());
+}
+
+test('🔒 DEFAULT IS TESTNET, and nothing is written until the user chooses', async () => {
+  const { context, extensionId } = await launchExtension();
+  try {
+    const { page } = await freshWallet(context, extensionId);
+
+    await page.getByTestId('goto-settings').click();
+    await expect(page.getByTestId('network-active')).toHaveText('BNB Smart Chain Testnet');
+
+    // 🔒 The C3 guard at the seam: reading the default must not create a key. If this ever fails,
+    // webauthn.spec.ts's exact-key-set assertion breaks too — and that one is load-bearing.
+    expect(await networkKey(page), 'reading the default wrote a storage key').toBeNull();
+  } finally {
+    await context.close();
+  }
+});
+
+test('🔒 THE REPORTED BUG: mainnet funds are visible while still on testnet', async () => {
+  const { context, extensionId } = await launchExtension();
+  try {
+    await blockRpc(context);
+    const { page, address } = await freshWallet(context, extensionId);
+    await seedBalances(page, address);
+    // Reopen: the vault re-locks on every popup open (ADR-002), so this is the real user path.
+    await unlockPopup(page, extensionId);
+
+    // Still on testnet — the hero is tBNB and reads zero, which is the honest number…
+    await expect(page.getByTestId('active-balance')).toHaveText('0.0');
+
+    // …and the money is RIGHT THERE, which is the whole point of 1.8.5.3.
+    const mainnetRow = page.getByTestId('balance-56');
+    await expect(mainnetRow).toContainText('0.005 BNB');
+    await expect(mainnetRow).toContainText('BNB Smart Chain');
+  } finally {
+    await context.close();
+  }
+});
+
+test('🔒 the read-only badge tracks the ACTIVE chain, not isSignCapable', async () => {
+  const { context, extensionId } = await launchExtension();
+  try {
+    await blockRpc(context);
+    const { page, address } = await freshWallet(context, extensionId);
+    await seedBalances(page, address);
+    await unlockPopup(page, extensionId);
+
+    // 🔒 isSignCapable(56) is TRUE, so the old predicate rendered mainnet with NO badge — telling
+    // the user they could spend funds this screen gives them no way to spend. While we sit on 97,
+    // mainnet IS read-only, and it must say so.
+    await expect(page.getByTestId('balance-56')).toContainText('Read-only');
+    await expect(page.getByTestId('balance-1')).toContainText('Read-only');
+  } finally {
+    await context.close();
+  }
+});
+
+test('🔒 mainnet requires an explicit confirm — cancelling leaves you on testnet', async () => {
+  const { context, extensionId } = await launchExtension();
+  try {
+    const { page } = await freshWallet(context, extensionId);
+    await page.getByTestId('goto-settings').click();
+
+    await page.getByTestId('network-mainnet').click();
+    await expect(page.getByTestId('network-confirm')).toBeVisible();
+    // 🔒 Nothing is committed while the confirm is merely showing.
+    expect(await networkKey(page), 'mainnet was written before the user confirmed').toBeNull();
+    await expect(page.getByTestId('network-active')).toHaveText('BNB Smart Chain Testnet');
+
+    await page.getByTestId('network-confirm-cancel').click();
+    await expect(page.getByTestId('network-confirm')).toHaveCount(0);
+    expect(await networkKey(page)).toBeNull();
+  } finally {
+    await context.close();
+  }
+});
+
+test('confirming switches to mainnet, and it survives a reopen', async () => {
+  const { context, extensionId } = await launchExtension();
+  try {
+    await blockRpc(context);
+    const { page, address } = await freshWallet(context, extensionId);
+    await seedBalances(page, address);
+    await page.getByTestId('goto-settings').click();
+    await page.getByTestId('network-mainnet').click();
+    await page.getByTestId('network-confirm-go').click();
+
+    await expect(page.getByTestId('network-active')).toHaveText('BNB Smart Chain');
+    expect(await networkKey(page)).not.toBeNull();
+
+    // The choice persists across a full lock/unlock cycle, and mainnet is now what you spend from.
+    await unlockPopup(page, extensionId);
+    await expect(page.getByTestId('active-balance')).toHaveText('0.005');
+    // Testnet has swapped into the read-only list.
+    await expect(page.getByTestId('balance-97')).toContainText('Read-only');
+  } finally {
+    await context.close();
+  }
+});
+
+test('🔒 wipe returns the device to testnet — no silent mainnet after a reset', async () => {
+  const { context, extensionId } = await launchExtension();
+  try {
+    const { page } = await freshWallet(context, extensionId);
+    await page.getByTestId('goto-settings').click();
+    await page.getByTestId('network-mainnet').click();
+    await page.getByTestId('network-confirm-go').click();
+    expect(await networkKey(page)).not.toBeNull();
+    await page.getByTestId('settings-back').click();
+
+    await page.getByTestId('wipe').click();
+    await page.getByTestId('wipe-confirm').fill('WIPE');
+    await page.getByTestId('wipe-go').click();
+
+    await expect.poll(async () => networkKey(page)).toBeNull();
+  } finally {
+    await context.close();
+  }
+});

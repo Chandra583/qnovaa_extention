@@ -31,21 +31,32 @@ tags: [qnovaa, memory, state]
 4. **1.5.7.5 real-key history check** — with a free Etherscan key on testnet, receive tBNB from
    MetaMask → a `+` row appears. Every automated test stubs `page.route`, so this is the only thing
    that proves the LIVE API's shape matches our parser. Do it alongside #3 — same faucet, same hour.
-5. **Curated mainnet token addresses** — verify before mainnet (SECURITY.md §3 ⚠️ block).
+   (~~5. Curated mainnet token addresses~~ — ✅ DONE 2026-07-16: verified on-chain before 1.8.5 made
+   mainnet reachable; all four match `symbol()`/`name()`/`decimals()`. SECURITY.md §3 records it.)
 
-**▶ NEXT: Step 1.8 — Closed beta distribution.** Chrome Web Store unlisted listing + privacy policy,
-Sentry (errors only, scrub 0x-strings), in-popup feedback, release pipeline. See phases.md §1.8.
+**▶ NEXT: Step 1.8 — Closed beta distribution.** 1.8.5 (network/mainnet opt-in) is DONE; what
+remains is 1.8.1 store listing + privacy policy, 1.8.2 Sentry (errors only, scrub 0x-strings),
+1.8.3 in-popup feedback, 1.8.4 release pipeline. See phases.md §1.8.
 STEPS 1.5 (incl. 1.5.7) + 1.6 + 1.7 ARE CODE-COMPLETE.
 
-**⚠️ KNOWN GAP, NOT A BUG (read before "fixing" the activity list):** Activity is OUTBOUND-ONLY
-unless the user opts in (1.5.7). 1.5.7 shows incoming **native BNB only** — a received BEP-20 still
-has no row until **1.5.8** (`action=tokentx`) lands. That is tracked, not forgotten.
+**⚠️ KNOWN GAPS, NOT BUGS (read before "fixing" either):**
+1. Activity is OUTBOUND-ONLY unless the user opts in (1.5.7), and 1.5.7 shows incoming **native BNB
+   only** — a received BEP-20 has no row until **1.5.8** (`action=tokentx`). Tracked, not forgotten.
+2. **Every screen shows the ACTIVE chain only** — balances are the one exception (the dashboard
+   shows all four since 1.8.5). If something "isn't showing", check which chain it is on FIRST.
+   That is what cost an hour on 2026-07-16: 0.005 BNB sat on mainnet while the wallet was hardcoded
+   to testnet, and both the balance panel and 1.5.7's history queried 97. Nothing was broken.
+
+🔒 **MAINNET IS NOW REACHABLE (1.8.5, risk A9).** Testnet is still the default and the selection key
+is ABSENT until the user confirms — but real funds are one deliberate click away in a build whose
+red-team hour is still owed. Do not widen the rollout past the founder until 1.7.5 + 1.3 + 1.5.3 are
+discharged.
 
 **How to work ([[rules]] workflow):** read `CLAUDE.md` (auto-loaded) + `rules.md` (🔒 canonical) + `phases.md` before coding. One task per commit, tagged `[1.x]`; when DONE, tick `phases.md` AND update this file (§0/§1/§5) in the SAME commit. 🔒 Ask before ANY dependency; add a justification block to `SECURITY.md` §3.
 🧑‍💻 Commit & push under the founder's identity ONLY (`Chandrashekhar gowda KS <chandrashekhargawda2000@gmail.com>`); NO Co-Authored-By / AI trailer. The founder pushes, not the assistant. Remote: https://github.com/Chandra583/qnovaa_extention.git
 
 **Run/verify (from repo root):**
-- `pnpm build` · `pnpm typecheck` · `pnpm lint` (zero-warnings) · `pnpm test` (**218 passing**: 178 core + 40 extension) · `pnpm gate` · `pnpm e2e` (**33 specs**) · `pnpm audit --audit-level=high`
+- `pnpm build` · `pnpm typecheck` · `pnpm lint` (zero-warnings) · `pnpm test` (**224 passing**: 178 core + 46 extension) · `pnpm gate` · `pnpm e2e` (**39 specs**) · `pnpm audit --audit-level=high`
 - Onboarding runs in a FULL TAB now (ADR-016) — reinstall the unpacked extension to see it auto-open.
 - Manual (⚠️ the outstanding 1.3 DONE criterion): load `apps/extension/dist` at `chrome://extensions`.
   (a) PRF-capable: passphrase → Create → Touch ID (register, then PRF eval) → address appears.
@@ -59,11 +70,12 @@ has no row until **1.5.8** (`action=tokentx`) lands. That is tracked, not forgot
 
 ## 1. Current state
 
-- **Current step:** 1.5.7 CODE-COMPLETE (Step 1.5 reopened for it) → next is 1.8 (closed beta)
-- **Last completed:** 1.5.7 incoming transfer history, opt-in (⚠️ 1.5.7.5 real-key check owed; plus
-  1.7.5 red-team hour, 1.3 Touch ID matrix, 1.5.3 real send — all founder-owed)
+- **Current step:** 1.8.5 DONE → next is 1.8.1–1.8.4 (closed beta: store listing, Sentry, feedback,
+  release pipeline)
+- **Last completed:** 1.8.5 network selection & mainnet opt-in. Before it: 1.5.7 incoming history.
+  (⚠️ founder-owed: 1.7.5 red-team hour, 1.3 Touch ID matrix, 1.5.3 real send, 1.5.7.5 real-key check)
 - **Date:** 2026-07-16
-- **Suite:** 218 unit (178 core + 40 ext) · 33 e2e
+- **Suite:** 224 unit (178 core + 46 ext) · 39 e2e
 
 ## 2. Key decisions in effect (beyond [[rules]] §3)
 
@@ -302,3 +314,35 @@ has no row until **1.5.8** (`action=tokentx`) lands. That is tracked, not forgot
   the row rendered `−` and the code was right. The test was wrong, not the merge.
 - Verified: build ✓ typecheck ✓ lint 0 ✓ **218 unit** (178 core + 40 ext) ✓ **33 e2e** ✓ gate ✓.
   No new dependency, no manifest/CSP change, no protocol change, no host_permissions (CORS suffices).
+
+### 2026-07-16 — 1.8.5 · network selection & mainnet opt-in · DONE
+- **Trigger:** my 0.005 BNB never showed. Queried all four chains for the address directly: the
+  money is on BSC MAINNET (56); testnet/ETH/Polygon are zero. Nothing was broken —
+  `DEFAULT_CHAIN_ID` was a hardcoded 97 and `DASHBOARD_CHAINS` was `[97, 1, 137]`, so 56 appeared
+  in NO screen. Three accurate zeros. (This also means 1.5.7, shipped hours earlier, could never
+  have shown that transfer — it queries the active chain.)
+- **The real find:** [[rules]] §1, [[prd]] FR-5.3 and 1.8's own DONE-when all require a mainnet
+  opt-in, and NO task ever built it. Step 1.8 was undeliverable as written. 1.8.5 fills that hole.
+- 🔒 **ADR-019, the uncomfortable half:** before this, the ONLY thing keeping real funds out of
+  reach was a UI const — `SIGN_CAPABLE` contains 56, so the worker would have signed a mainnet tx
+  on request. That inverts `crypto.worker.ts`'s own "UI hiding is convenience, THIS is the
+  boundary". Testnet-default now lives in a FAIL-CLOSED read: absent key, corrupt blob, stringly
+  `"56"`, unknown chain — all resolve to 97. The opt-in is more honest than what it replaced.
+- 🔒 `readNetwork` never writes (same rule as history-settings; `webauthn.spec.ts` asserts the exact
+  at-rest key set and would break). Verified: it still passes UNCHANGED, as does `audit.spec.ts`.
+- 🔒 Badge fix: it keyed off `isSignCapable`, which is TRUE for 56 — mainnet rendered with NO
+  "Read-only" badge, i.e. telling the user they could spend funds the screen gives no way to spend.
+  Now keys off "is this the active chain", which is the truthful predicate.
+- 🔒 `key={chainId}` on SendFlow: it seeds curated tokens in a `useState` INITIALISER that never
+  re-runs, so a switch would leave mainnet's QNC/USDT chips on testnet. [[SECURITY]] §3 calls a
+  wrong token address a fund-loss bug. Do not remove that key.
+- **Curated mainnet tokens VERIFIED on-chain** before mainnet became reachable — `eth_call` for
+  `symbol()`/`name()`/`decimals()` on all four; every one matches the constant; the 3 stablecoins
+  match canonical BSC addresses; QNC confirmed by the founder. [[SECURITY]] §3's ⚠️ block is closed,
+  and now records what the check does NOT prove (a symbol match is evidence, not proof).
+- New accepted risk **A9**: mainnet reachable pre-red-team. The one risk whose downside is money,
+  not privacy — names its own revisit gate (1.7.5 + 1.3 + 1.5.3 before widening past the founder).
+- Caught by e2e: seeding the balance cache AFTER the panel mounts races the in-flight refresh,
+  which lands and overwrites the seed with the fresh wallet's real zeros. Block RPC first.
+- Verified: build ✓ typecheck ✓ lint 0 ✓ **224 unit** (178 core + 46 ext) ✓ **39 e2e** ✓ gate ✓.
+  No new dependency, no manifest/CSP change, no core change.

@@ -73,19 +73,24 @@ export function BalancesPanel({
         </span>
       </div>
 
-      {/* read-only chains */}
+      {/* every other chain — read-only, because you can only send on the active one */}
       <ul className="balances" data-testid="balances-list">
         {balances
-          .filter((b) => b.chainId !== DEFAULT_CHAIN_ID)
+          .filter((b) => b.chainId !== activeChainId)
           .map((b) => {
             const cfg = chainConfig(b.chainId);
             return (
               <li key={b.chainId} className="balances__row" data-testid={`balance-${String(b.chainId)}`}>
                 <span className="balances__chain">
                   {cfg.name}
-                  {!isSignCapable(b.chainId) && (
-                    <Badge tone="neutral">Read-only</Badge>
-                  )}
+                  {/*
+                    🔒 The badge keys off the ACTIVE chain, not `isSignCapable`. That predicate was
+                    wrong in the one case that costs money: `isSignCapable(56)` is TRUE, so BSC
+                    mainnet rendered with NO read-only badge — telling the user they could spend
+                    funds this screen gives them no way to spend. Sign-capability is about what the
+                    worker permits; what the user can do here is decided by which chain is active.
+                  */}
+                  <Badge tone="neutral">Read-only</Badge>
                 </span>
                 <span className="mono">
                   {short(b.wei)} {cfg.nativeSymbol}

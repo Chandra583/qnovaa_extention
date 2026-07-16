@@ -12,6 +12,7 @@ import type { StorageAdapter } from '@qnovaa/core';
 import type { VaultClient } from '../vault/client';
 import { BalancesPanel } from './BalancesPanel';
 import { clearHistorySettings } from '../settings/history-settings';
+import { clearNetwork, type ActiveChainId } from '../settings/network';
 import { Alert, Badge, Button, Card, Field, Notice, Screen } from '../ui';
 
 const CONFIRM_WORD = 'WIPE';
@@ -21,6 +22,7 @@ interface Props {
   readonly storage: StorageAdapter;
   readonly address: string;
   readonly backupVerified: boolean;
+  readonly activeChainId: ActiveChainId;
   readonly onReceive: () => void;
   readonly onSend: () => void;
   readonly onActivity: () => void;
@@ -34,6 +36,7 @@ export function WalletScreen({
   storage,
   address,
   backupVerified,
+  activeChainId,
   onReceive,
   onSend,
   onActivity,
@@ -53,6 +56,9 @@ export function WalletScreen({
       // 🔒 A wiped device must not keep a token that links to the user's named Etherscan account
       // (SECURITY.md A7/A8). The vault is gone; this residue must go with it.
       await clearHistorySettings(storage);
+      // 🔒 …and it must come back on TESTNET, like a fresh install. A wiped device silently still
+      // pointing at mainnet is exactly the kind of surprise that costs someone real money.
+      await clearNetwork(storage);
       await client.lock();
       onWiped();
     } catch {
@@ -84,7 +90,7 @@ export function WalletScreen({
     >
       <div className="stack">
         {/* task 1.6: balances — active chain prominent + read-only ETH/Polygon */}
-        <BalancesPanel storage={storage} address={address} />
+        <BalancesPanel storage={storage} address={address} activeChainId={activeChainId} />
 
         <div>
           <span className="label">Account 1</span>
