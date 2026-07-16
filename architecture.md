@@ -429,4 +429,26 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   require storing the credential public key and verifying the assertion signature IN the worker —
   deferred, and named here so it is not silently forgotten.
 
+- **ADR-018 (2026-07, accepted):** Incoming transfer history uses the Etherscan V2 unified API, is
+  OFF by default, and runs on a **user-supplied** API key. QNovaa ships none.
+  Why: the activity list was outbound-only ([[phases]] 1.5.6) — `recordPending` is called solely by
+  the send flow, so a user who *received* BNB saw the balance move with no row and read it as a bug
+  (it happened to the founder within minutes of the first testnet transfer). Native transfers emit
+  no logs, so `eth_getLogs` cannot see them: `action=txlist` is the only route to native history.
+  This does **NOT** relitigate decision D, on two independent grounds: (1) an explorer indexer is
+  not RPC — separate endpoint class, separate client, separate privacy profile, so `RpcProvider`
+  and ADR-015's exhaustively-audited one-header transport are untouched; (2) "no API keys in client
+  code" holds exactly — we ship no key, bake no `VITE_` var, add no `.env.example` line. A key the
+  user pastes at runtime is user data, not client code. The privacy cost is real and strictly worse
+  than A5: a public RPC learns IP + address *anonymously*, whereas an API key is an **identity** —
+  it requires signup and links every query to an email. That asymmetry is exactly why the feature is
+  opt-in, ships no key, and states the disclosure at the point of consent (A7); the key is stored
+  plaintext as not-key-material (A8). Consequence: `packages/core/src/history/` is main-thread only
+  (ADR-014) — the bundle assertion in `e2e/boundary.spec.ts` proves the worker carries neither
+  `api.etherscan.io` nor `txlist`, and (per that file's own inverse-test lesson) that the popup
+  does. A remote failure can never blank the local ledger: every failure path passes `remote = []`,
+  so `toActivity(pending, [])` returns every local row *by construction*, not by discipline. And
+  1.5.7 covers **native BNB only** — incoming BEP-20 needs `action=tokentx` and is tracked as 1.5.8
+  rather than bundled (PD5).
+
 *(New ADRs append below. An architecture change without an ADR is an undocumented change — revert it.)*

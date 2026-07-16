@@ -209,9 +209,31 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
   - [x] 1.5.5.4 EIP-712 typed-data display component (structured, human-readable) — built
         now, used for typed-data signing; architecture leaves a slot for Level 2/3 simulation
 - [x] 1.5.6 Activity list: local tx history (storage adapter), status badges, explorer links (BscScan)
+      ⚠️ OUTBOUND-ONLY by construction — `recordPending` is called only by the send flow, and
+      `PendingTx` has no direction field. A received transfer moves the balance and shows no row.
+      That surprised the founder on 2026-07-16 (0.005 BNB in from MetaMask); 1.5.7 addresses it.
+- [ ] 1.5.7 Incoming transfer history (opt-in) — ADDED 2026-07-16 by founder instruction, which
+      reopens this step. Etherscan V2 unified API (`api.etherscan.io/v2/api?chainid=`),
+      `action=txlist`. 🔒 Native transfers emit NO logs, so `eth_getLogs` cannot see them —
+      `txlist` is the only route. Verified 2026-07-16 against the keyless `/v2/chainlist`:
+      chainids 1, 56, 97, 137 are all served (97 = BNB Smart Chain Testnet, our default).
+  - [ ] 1.5.7.1 🔒 OFF by default; QNovaa ships NO API key — the user supplies their own free key
+        in Settings (decision D holds: no keys in client code; no `VITE_` var, no `.env.example`
+        line). Feature off ⇒ ZERO requests reach `api.etherscan.io` (e2e-asserted at the seam).
+  - [ ] 1.5.7.2 `packages/core/src/history/` — typed provider, injected fetch, main-thread only
+        (ADR-014). Errors are typed and carry NO payload (never the key, URL, or address).
+  - [ ] 1.5.7.3 Merge with the local outbound ledger by hash in the shell; 🔒 the local label wins
+        (txlist only knows native value — a BEP-20 send reads 0); a remote failure NEVER blanks
+        the local list (`toActivity(pending, [])` is structurally total).
+  - [ ] 1.5.7.4 Settings route (toggle + user key) + a discoverability hint on Activity when off.
+- [ ] 1.5.8 Incoming BEP-20 history (`action=tokentx`) — 1.5.7 covers native BNB ONLY. A user who
+      receives USDT still sees no row until this lands. Tracked, deliberately not bundled (PD5).
 - **DONE when:** on BSC TESTNET e2e — send tBNB and a test BEP-20 end-to-end from a fresh
   wallet; simulation blocks a deliberately reverting tx with readable reason; unlimited
-  approval triggers the warning path; nonce ledger survives popup close/reopen mid-pending.
+  approval triggers the warning path; nonce ledger survives popup close/reopen mid-pending;
+  **and (1.5.7)** with the feature OFF no request reaches `api.etherscan.io` (e2e-asserted);
+  with a real key on BSC testnet (97) an inbound tBNB transfer from MetaMask appears as a `+`
+  row within one poll; a rejected key leaves the local ledger rendered.
 
 ## Step 1.6 — Multi-chain read-only balances (BSC + Ethereum + Polygon)
 **Blocked by:** 1.5
