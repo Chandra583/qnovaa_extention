@@ -451,4 +451,24 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   1.5.7 covers **native BNB only** — incoming BEP-20 needs `action=tokentx` and is tracked as 1.5.8
   rather than bundled (PD5).
 
+- **ADR-019 (2026-07, accepted, FOUNDER-APPROVED):** The active chain is user-selected and
+  persisted; testnet-default is enforced by STORAGE ABSENCE (no key ⇒ 97), not by a compile-time
+  const. Mainnet requires an explicit in-UI confirmation.
+  Why: [[rules]] §1, [[prd]] FR-5.3 and [[phases]] 1.8's DONE-when all require a mainnet opt-in, and
+  no task ever built one — `DEFAULT_CHAIN_ID` was a hardcoded `97` with no setter, so chain 56 was
+  unreachable from every screen and undisplayable even read-only. The founder sent 0.005 BNB from
+  MetaMask, and the wallet showed three accurate zeros while the money sat on 56.
+  🔒 The uncomfortable half, recorded because it is the load-bearing part: before this, the ONLY
+  thing keeping real funds out of reach was that UI constant. `SIGN_CAPABLE = Set([56, 97])` — the
+  worker would have signed a mainnet transaction on request. That inverts this codebase's own
+  stated principle (`crypto.worker.ts`: "UI hiding is convenience, THIS is the boundary"), and it
+  is why the new default lives in a fail-closed READ rather than in a const someone can edit: an
+  absent key, a corrupt blob, and an unknown value all resolve to 97. Consequence: `readNetwork`
+  must never write (`e2e/webauthn.spec.ts` asserts the exact at-rest key set, and a lazy
+  default-persist would break it); `SendFlow` remounts on switch via `key={chainId}` because it
+  seeds curated tokens in a `useState` initializer that never re-runs — stale mainnet token chips
+  on testnet would be a wrong-address fund-loss bug ([[SECURITY]] §3); and the dashboard's
+  read-only badge now keys off "is this the active chain" rather than `isSignCapable`, which was
+  TRUE for 56 and would have rendered mainnet as spendable when it is not.
+
 *(New ADRs append below. An architecture change without an ADR is an undocumented change — revert it.)*

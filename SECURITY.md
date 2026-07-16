@@ -114,13 +114,34 @@ Allowed crypto sources are **exhaustive**. Anything not listed here is banned un
 - **Audit status:** widely used; no independent audit. Acceptable because it touches no secret and
   its output is verified by the round-trip test.
 
-### ⚠️ Curated token addresses (task 1.5.4) — FOUNDER MUST VERIFY BEFORE MAINNET
+### ✅ Curated token addresses (task 1.5.4) — VERIFIED 2026-07-16 (was: founder must verify)
 `core/tx/tokens.ts` ships a per-chain curated list. 🔒 Testnet (97) is EMPTY — no invented
 addresses; testnet tokens are added by address with an on-chain symbol/decimals fetch + user
 confirm. Mainnet (56) ships QNC (from product.md §7.5) + USDT/USDC/BUSD at their canonical BSC
-addresses (all 18-decimal on BSC). These MUST be independently verified against BscScan before any
-mainnet build — a wrong token address is a fund-loss bug. Custom tokens read decimals from chain,
-never assumed.
+addresses (all 18-decimal on BSC). A wrong token address is a fund-loss bug. Custom tokens read
+decimals from chain, never assumed.
+
+**Verification (2026-07-16, before mainnet became reachable via 1.8.5):** every mainnet entry was
+read back from BSC mainnet with `eth_call` — `symbol()`, `name()`, `decimals()` — and all four
+match what the constant claims:
+
+| Claims | On-chain `symbol()` | `name()` | `decimals()` |
+|---|---|---|---|
+| QNC `0xaB97…9d25` | `QNC` | `QNC` | 18 |
+| USDT `0x55d3…7955` | `USDT` | `Tether USD` | 18 |
+| USDC `0x8AC7…580d` | `USDC` | `USD Coin` | 18 |
+| BUSD `0xe9e7…7D56` | `BUSD` | `BUSD Token` | 18 |
+
+The three stablecoin addresses additionally match the canonical BSC deployments. QNC was confirmed
+by the founder in-session (it is our token; only the founder can attest to that, so this row rests
+on that attestation, not on the chain read). The `name` field in `tokens.ts` for QNC reads
+`'QNovaa'` where the contract says `'QNC'` — a friendly display label, not used in any math.
+
+🔒 **What this check does NOT prove.** An on-chain `symbol()` is evidence, not proof: anyone can
+deploy a contract that calls itself `USDT`, and a symbol match would look identical. What makes
+these trustworthy is the address, cross-checked against the canonical deployments — not the string
+the contract returns. Any FUTURE curated entry needs the same treatment: verify the address against
+an independent source, and never let a matching symbol stand in for that.
 
 ### 🔮 `@noble/post-quantum` — NOT SHIPPED
 Reserved for the **testnet-only** investor demo (scheme `0x01`, ML-DSA-44, demo-flag builds only —
@@ -198,6 +219,7 @@ enforced-as-stated or bounded by an ADR; none is a licence to relax a 🔒 rule.
 | A6 | **liboqs / `@noble/post-quantum` is not FIPS-validated and is NOT shipped.** | PQ is demo-only, testnet-only, scheme `0x01`, behind a demo-build flag. Never near mainnet. | The production disclaimer stands until a validated implementation exists. |
 | A7 | **Enabling incoming history (1.5.7) discloses your address to Etherscan, linked to your Etherscan account.** | Strictly worse than A5, and we say so rather than blur them: a public RPC learns IP + address **anonymously**, whereas an API key is an **identity** — it requires signup and links every query, across every session, to an email. There is no keyless path to native transfer history (they emit no logs, so `eth_getLogs` cannot see them). That asymmetry is precisely why the feature is **OFF by default**, ships **no** QNovaa key, requires the user's own, and states the disclosure in the UI **at the moment of consent** rather than in a doc nobody reads (ADR-018). | Revisit if a keyless or privacy-preserving indexer path exists. A dApp provider (v1.1) must NOT enable this implicitly. |
 | A8 | **The user's Etherscan API key is stored in plaintext `chrome.storage`.** | It is not key material — PD1 enumerates that set (seed, mnemonic, entropy, private key, KEK, PRF output) and a rate-limit token is not in it, so PD2 ("everything persisted is ciphertext") does not reach it. Sealing it into the `VaultEnvelope` would force an ask-before format change + migration (a cross-product compatibility contract) for ~zero gain: an attacker holding a storage dump already holds your envelope, and the key is the least of your problems. Worst case is stolen rate-limit budget on a **free, user-revocable** key. Cleared on wipe. | Revisit if a general encrypted-preferences store lands (then move it there, no envelope change). |
+| A9 | **Mainnet (56) is reachable, so a user can put REAL funds in a build whose red-team hour (1.7.5) is still outstanding.** | Stated rather than blurred: this is the one accepted risk where the downside is a user's money, not their privacy. It is accepted because (a) [[rules]] §1 and [[prd]] FR-5.3 always required mainnet to be *reachable by opt-in* — the alternative was not "safer", it was an unshippable Step 1.8; (b) testnet remains the default and the selection key is ABSENT until a deliberate choice is made, so no one arrives on mainnet by drift or by a parse bug (fail-closed read, ADR-019); (c) the confirm states plainly, at the moment of choice, that the build is pre-beta; (d) the curated mainnet token list — the fund-loss surface [[SECURITY]] §3 warned about — was verified on-chain first. 🔒 Before ADR-019 the ONLY guard was a UI const while the worker would sign for 56 on request; the opt-in is strictly *more* honest than what it replaced, not less. | Revisit gate: 1.7.5 red-team hour + 1.3 Touch ID matrix + 1.5.3 real-send record should ALL be discharged before mainnet is offered to anyone but the founder. Staged rollout ([[prd]] FR-5.3) must not widen while any remain open. |
 
 ## 5b. Red-team checklist — the manual hour (founder-owed)
 
