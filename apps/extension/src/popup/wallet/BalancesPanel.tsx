@@ -7,14 +7,22 @@
  * 🔒 No fiat: a price API call leaks which assets a user holds (product.md privacy). Amounts only.
  */
 import { useCallback, useEffect, useState, type ReactElement } from 'react';
-import { NATIVE_DECIMALS, formatAmount, isSignCapable, type ChainId } from '@qnovaa/core';
+import { NATIVE_DECIMALS, formatAmount, type ChainId } from '@qnovaa/core';
 import type { StorageAdapter } from '@qnovaa/core';
-import { DEFAULT_CHAIN_ID, chainConfig, providerFor } from '../../config/chains';
+import { chainConfig, providerFor } from '../../config/chains';
 import { cachedBalances, refreshBalances, type ChainBalance } from '../tx/balances';
+import type { ActiveChainId } from '../settings/network';
 import { Badge } from '../ui';
 
-/** BSC (active) + the two read-only chains the step names. */
-const DASHBOARD_CHAINS: readonly ChainId[] = [DEFAULT_CHAIN_ID, 1, 137];
+/**
+ * EVERY chain we know, always. The active one renders as the hero; the rest are read-only rows.
+ *
+ * 🔒 Both BSC chains are here on purpose (1.8.5.3). This list used to be `[DEFAULT_CHAIN_ID, 1,
+ * 137]`, i.e. testnet + ETH + Polygon — so a user holding real BNB on mainnet saw three accurate
+ * zeros and no sign their money existed. Funds you hold must never be invisible, whichever chain
+ * you happen to be standing on.
+ */
+const DASHBOARD_CHAINS: readonly ChainId[] = [97, 56, 1, 137];
 
 /** Trims a balance to a readable number of places without losing that it's non-zero. */
 function short(wei: string): string {
@@ -26,9 +34,11 @@ function short(wei: string): string {
 export function BalancesPanel({
   storage,
   address,
+  activeChainId,
 }: {
   storage: StorageAdapter;
   address: string;
+  activeChainId: ActiveChainId;
 }): ReactElement {
   const [balances, setBalances] = useState<ChainBalance[]>([]);
 
@@ -47,8 +57,8 @@ export function BalancesPanel({
     void load();
   }, [load]);
 
-  const active = balances.find((b) => b.chainId === DEFAULT_CHAIN_ID);
-  const activeCfg = chainConfig(DEFAULT_CHAIN_ID);
+  const active = balances.find((b) => b.chainId === activeChainId);
+  const activeCfg = chainConfig(activeChainId);
 
   return (
     <div className="stack">

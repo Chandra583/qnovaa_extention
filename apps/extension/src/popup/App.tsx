@@ -23,7 +23,8 @@ import { ReceiveScreen } from './wallet/ReceiveScreen';
 import { SendFlow } from './wallet/SendFlow';
 import { ActivityScreen } from './wallet/ActivityScreen';
 import { SettingsScreen } from './settings/SettingsScreen';
-import { DEFAULT_CHAIN_ID, chainConfig, providerFor } from '../config/chains';
+import { readNetwork, type ActiveChainId } from './settings/network';
+import { chainConfig, providerFor } from '../config/chains';
 import { Button, Notice, Screen } from './ui';
 
 type Route = 'loading' | 'welcome' | 'locked' | 'wallet' | 'receive' | 'send' | 'activity' | 'settings';
@@ -44,6 +45,13 @@ export function App(): ReactElement {
   const [route, setRoute] = useState<Route>('loading');
   const [passkey, setPasskey] = useState<PasskeyMeta | null>(null);
   const [backupVerified, setBackupVerified] = useState(false);
+  // 🔒 The active chain. Initialised to TESTNET and only ever moved by an explicit, confirmed user
+  // choice (ADR-019). Every screen below reads it from here — this is the single injection point.
+  const [chainId, setChainId] = useState<ActiveChainId>(97);
+
+  useEffect(() => {
+    void readNetwork(storageRef.current).then(setChainId);
+  }, []);
 
   useEffect(() => {
     const client = new VaultClient(storageRef.current);
@@ -133,6 +141,7 @@ export function App(): ReactElement {
         storage={storageRef.current}
         address={address}
         backupVerified={backupVerified}
+        activeChainId={chainId}
         onReceive={() => setRoute('receive')}
         onSend={() => setRoute('send')}
         onActivity={() => setRoute('activity')}
@@ -144,14 +153,14 @@ export function App(): ReactElement {
   }
 
   if (route === 'activity' && address !== null) {
-    const chain = chainConfig(DEFAULT_CHAIN_ID);
+    const chain = chainConfig(chainId);
     return (
       <ActivityScreen
         storage={storageRef.current}
         providerFor={providerFor}
         explorerUrl={chain.explorerUrl}
         address={address}
-        chainId={DEFAULT_CHAIN_ID}
+        chainId={chainId}
         nativeSymbol={chain.nativeSymbol}
         onBack={() => setRoute('wallet')}
         onSettings={() => setRoute('settings')}
@@ -160,7 +169,14 @@ export function App(): ReactElement {
   }
 
   if (route === 'settings') {
-    return <SettingsScreen storage={storageRef.current} onBack={() => setRoute('wallet')} />;
+    return (
+      <SettingsScreen
+        storage={storageRef.current}
+        activeChainId={chainId}
+        onNetworkChange={setChainId}
+        onBack={() => setRoute('wallet')}
+      />
+    );
   }
 
   if (route === 'receive' && address !== null) {
@@ -168,21 +184,26 @@ export function App(): ReactElement {
       <ReceiveScreen
         address={address}
         descriptor={descriptor ?? '01000000'}
-        networkName={chainConfig(DEFAULT_CHAIN_ID).name}
+        networkName={chainConfig(chainId).name}
         onBack={() => setRoute('wallet')}
       />
     );
   }
 
   if (route === 'send' && address !== null) {
-    const chain = chainConfig(DEFAULT_CHAIN_ID);
+    const chain = chainConfig(chainId);
     return (
       <SendFlow
+        // 🔒 key={chainId} REMOUNTS on a network switch. SendFlow seeds its curated-token list in
+        // a `useState` initialiser, which never re-runs — without this, mainnet's QNC/USDT chips
+        // would linger onto testnet where those addresses are meaningless. SECURITY.md §3 calls a
+        // wrong token address a fund-loss bug. Do not "optimise" this key away.
+        key={chainId}
         client={client}
-        rpc={providerFor(DEFAULT_CHAIN_ID)}
+        rpc={providerFor(chainId)}
         storage={storageRef.current}
         from={address}
-        chainId={DEFAULT_CHAIN_ID}
+        chainId={chainId}
         networkName={chain.name}
         nativeSymbol={chain.nativeSymbol}
         explorerUrl={chain.explorerUrl}
