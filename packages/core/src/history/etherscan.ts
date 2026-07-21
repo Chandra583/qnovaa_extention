@@ -5,9 +5,12 @@
  *
  * 🔒 WHAT WE SEND, EXHAUSTIVELY:
  *   GET https://api.etherscan.io/v2/api
- *       ?chainid=<n>&module=account&action=txlist&address=<addr>
+ *       ?chainid=<n>&module=account&action=<txlist|tokentx>&address=<addr>
  *       &startblock=0&endblock=99999999&page=1&offset=<limit>&sort=desc
  *       &apikey=<THE USER'S OWN KEY — QNovaa ships none>
+ *   The two actions (`txlist` = native, `tokentx` = BEP-20, task 1.5.8) differ in ONE query
+ *   parameter and in how each row parses; everything else — the URL, the empty header set, the
+ *   error mapping — is shared, so there is exactly one place a request can be built.
  *   headers: NONE. No body (it is a GET). credentials: 'omit'. cache: 'no-store'.
  *
  * Nothing else. No client id, no wallet version, no telemetry, no cookies. A negative test
@@ -26,7 +29,7 @@
 import type { ChainId } from '../chains/registry';
 import type { FetchLike } from '../rpc/transport';
 import { HistoryError } from './errors';
-import type { HistoryProvider, HistoryQuery, HistoryTx, TxDirection } from './types';
+import type { HistoryProvider, HistoryQuery, HistoryTx, TokenTransferTx, TxDirection } from './types';
 
 /** The V2 unified endpoint — one host, chain selected by `chainid`. */
 const ETHERSCAN_V2_URL = 'https://api.etherscan.io/v2/api';
@@ -43,6 +46,16 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 
 /** Etherscan's "no rows" reply is a `status:'0'`, NOT an error. Every fresh wallet hits it. */
 const NO_TRANSACTIONS = 'no transactions found';
+
+/**
+ * 🔒 Upper bound on a token symbol length (task 1.5.8). The symbol comes from an arbitrary contract
+ * the sender picked; a real BEP-20 symbol is a handful of characters. A pathological one exists only
+ * to break layout or hide intent, so a row whose symbol exceeds this is dropped rather than rendered.
+ */
+const MAX_SYMBOL_LENGTH = 32;
+
+/** 🔒 A token's decimals must be a sane integer — same guard as `fetchToken` (task 1.5.4). */
+const MAX_DECIMALS = 36;
 
 /**
  * Which way the value moved, relative to `self`. All three are lowercased before comparing —
@@ -136,10 +149,15 @@ function parseRow(raw: RawRow, self: string, chainId: ChainId): HistoryTx | null
 }
 
 /**
- * Turns one Etherscan envelope into rows.
- * Throws `HistoryError` for anything we cannot trust — never a raw string, never their `message`.
+ * Reads the shared V2 envelope (task 1.5.7/1.5.8): both `txlist` and `tokentx` wrap their rows in
+ * the SAME `{status, message, result}` shape and report the SAME failures the same way. Returns the
+ * raw rows array for a success (`status:'1'`), an empty array for the legitimate "no history" case,
+ * or throws a mapped `HistoryError`. It never inspects row contents — that is each caller's job,
+ * because a native row and a token row are validated differently.
+ *
+ * 🔒 Throws never carry the explorer's own `message` — only authored copy (rules.md §2).
  */
-export function parseTxList(payload: unknown, address: string, chainId: ChainId): readonly HistoryTx[] {
+function envelopeRows(payload: unknown): readonly unknown[] {
   if (payload === null || typeof payload !== 'object') {
     throw new HistoryError('malformed', 'the explorer sent a response we could not read');
   }
@@ -147,18 +165,7 @@ export function parseTxList(payload: unknown, address: string, chainId: ChainId)
   const result = envelope.result;
 
   if (asString(envelope.status) === '1' && Array.isArray(result)) {
-    const rows: HistoryTx[] = [];
-    for (const item of result as readonly unknown[]) {
-      if (item === null || typeof item !== 'object') {
-        throw new HistoryError('malformed', 'the explorer sent a response we could not read');
-      }
-      const row = parseRow(item as RawRow, address, chainId);
-      if (row === null) {
-        throw new HistoryError('malformed', 'the explorer sent a response we could not read');
-      }
-      rows.push(row);
-    }
-    return rows;
+    return result as readonly unknown[];
   }
 
   // Everything below is a status:'0'. The text lives in `message`, or in `result` when the
@@ -179,6 +186,116 @@ export function parseTxList(payload: unknown, address: string, chainId: ChainId)
   throw new HistoryError('malformed', 'the explorer sent a response we could not read');
 }
 
+/**
+ * Turns one Etherscan `txlist` envelope into native-transfer rows.
+ * 🔒 STRICT: a row it cannot fully parse throws `malformed` for the whole response. Native rows
+ * carry no attacker-controlled fields — the addresses and value are the tx's own — so an
+ * unparseable one means the explorer's contract changed under us, and guessing is worse than failing.
+ */
+export function parseTxList(payload: unknown, address: string, chainId: ChainId): readonly HistoryTx[] {
+  const rows: HistoryTx[] = [];
+  for (const item of envelopeRows(payload)) {
+    if (item === null || typeof item !== 'object') {
+      throw new HistoryError('malformed', 'the explorer sent a response we could not read');
+    }
+    const row = parseRow(item as RawRow, address, chainId);
+    if (row === null) {
+      throw new HistoryError('malformed', 'the explorer sent a response we could not read');
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+/** One `tokentx` row. Every field arrives as a string, and the token fields are attacker-chosen. */
+interface RawTokenRow extends RawRow {
+  readonly contractAddress?: unknown;
+  readonly tokenSymbol?: unknown;
+  readonly tokenDecimal?: unknown;
+}
+
+function parseTokenRow(raw: RawTokenRow, self: string, chainId: ChainId): TokenTransferTx | null {
+  const hash = asString(raw.hash);
+  const from = asString(raw.from);
+  const to = asString(raw.to);
+  const value = asString(raw.value);
+  const contract = asString(raw.contractAddress);
+  const symbol = asString(raw.tokenSymbol);
+  const decimals = asInt(raw.tokenDecimal);
+  const nonce = asInt(raw.nonce);
+  const blockNumber = asInt(raw.blockNumber);
+  const timeStampSec = asInt(raw.timeStamp);
+
+  if (hash === null || from === null || to === null || value === null) {
+    return null;
+  }
+  // 🔒 A token transfer without a contract is not a token transfer — drop it. (This is also what
+  // makes a native `txlist` row, fed here by a misrouted response, parse to null instead of a fake.)
+  if (contract === null || contract === '') {
+    return null;
+  }
+  // 🔒 Bound the untrusted symbol; an out-of-range decimals is not a token we can price safely.
+  if (symbol === null || symbol === '' || symbol.length > MAX_SYMBOL_LENGTH) {
+    return null;
+  }
+  if (decimals === null || decimals < 0 || decimals > MAX_DECIMALS) {
+    return null;
+  }
+  if (nonce === null || blockNumber === null || timeStampSec === null) {
+    return null;
+  }
+
+  let value_: bigint;
+  try {
+    value_ = BigInt(value);
+  } catch {
+    return null;
+  }
+
+  return {
+    hash,
+    chainId,
+    from: from.toLowerCase(),
+    to: to.toLowerCase(),
+    value: value_,
+    tokenAddress: contract.toLowerCase(),
+    tokenSymbol: symbol,
+    tokenDecimals: decimals,
+    nonce,
+    blockNumber,
+    timestampMs: timeStampSec * 1000,
+    direction: deriveDirection(from, to, self),
+    // 🔒 A `tokentx` row IS an emitted `Transfer` event — the tx mined and succeeded. There is no
+    // failed row to represent (see the type). `isError` is not even part of this response.
+    status: 'confirmed',
+  };
+}
+
+/**
+ * Turns one Etherscan `tokentx` envelope into token-transfer rows (task 1.5.8).
+ * 🔒 LENIENT, unlike `parseTxList`: a row it cannot trust is SKIPPED, not thrown. Token rows carry
+ * metadata from an arbitrary sender-chosen contract, so one poisoned airdrop row (bad decimals, a
+ * 10kB symbol) must not suppress the user's real token history. Envelope-level failures (bad key,
+ * rate limit) still throw — those are about the request, not a single row.
+ */
+export function parseTokenTxList(
+  payload: unknown,
+  address: string,
+  chainId: ChainId,
+): readonly TokenTransferTx[] {
+  const rows: TokenTransferTx[] = [];
+  for (const item of envelopeRows(payload)) {
+    if (item === null || typeof item !== 'object') {
+      continue;
+    }
+    const row = parseTokenRow(item as RawTokenRow, address, chainId);
+    if (row !== null) {
+      rows.push(row);
+    }
+  }
+  return rows;
+}
+
 /** Construction options. `baseUrl` exists for tests only — the shell never sets it. */
 export interface EtherscanOptions {
   /** 🔒 The USER'S key. QNovaa has none to pass here. */
@@ -188,7 +305,7 @@ export interface EtherscanOptions {
   readonly baseUrl?: string;
 }
 
-/** Etherscan V2 implementation of `HistoryProvider`. Native transfers only (see 1.5.8). */
+/** Etherscan V2 implementation of `HistoryProvider` — native (`txlist`) and BEP-20 (`tokentx`). */
 export class EtherscanHistoryProvider implements HistoryProvider {
   readonly chainId: ChainId;
   readonly #apiKey: string;
@@ -210,6 +327,22 @@ export class EtherscanHistoryProvider implements HistoryProvider {
   }
 
   async listNativeTransfers(query: HistoryQuery): Promise<readonly HistoryTx[]> {
+    const payload = await this.#request('txlist', query);
+    return parseTxList(payload, query.address, query.chainId);
+  }
+
+  async listTokenTransfers(query: HistoryQuery): Promise<readonly TokenTransferTx[]> {
+    const payload = await this.#request('tokentx', query);
+    return parseTokenTxList(payload, query.address, query.chainId);
+  }
+
+  /**
+   * The ONE place a request is built (task 1.5.7/1.5.8). `txlist` and `tokentx` differ only in the
+   * `action` parameter — everything privacy-critical (the empty header set, `credentials:'omit'`,
+   * the abort timeout, the swallow-the-cause error mapping) lives here, once, so it cannot drift
+   * between the two endpoints.
+   */
+  async #request(action: 'txlist' | 'tokentx', query: HistoryQuery): Promise<unknown> {
     if (this.#apiKey === '') {
       // 🔒 Never reaches the network. The shell gates on this too; this is the backstop.
       throw new HistoryError('no-key', 'add your Etherscan API key to see incoming transfers');
@@ -218,7 +351,7 @@ export class EtherscanHistoryProvider implements HistoryProvider {
     const params = new URLSearchParams({
       chainid: String(query.chainId),
       module: 'account',
-      action: 'txlist',
+      action,
       address: query.address,
       startblock: '0',
       endblock: '99999999',
@@ -258,12 +391,10 @@ export class EtherscanHistoryProvider implements HistoryProvider {
       throw new HistoryError('unavailable', "couldn't reach the explorer");
     }
 
-    let payload: unknown;
     try {
-      payload = await response.json();
+      return await response.json();
     } catch {
       throw new HistoryError('malformed', 'the explorer sent a response we could not read');
     }
-    return parseTxList(payload, query.address, query.chainId);
   }
 }

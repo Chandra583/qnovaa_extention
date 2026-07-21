@@ -15,7 +15,14 @@
  * of a ~500ms refetch on each popup open. Worth it.
  */
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
-import type { ChainId, HistoryErrorCode, HistoryTx, RpcProvider, StorageAdapter } from '@qnovaa/core';
+import type {
+  ChainId,
+  HistoryErrorCode,
+  HistoryTx,
+  RpcProvider,
+  StorageAdapter,
+  TokenTransferTx,
+} from '@qnovaa/core';
 import { listPending, reconcile, type PendingTx } from '../tx/ledger';
 import { toActivity, type ActivityItem } from '../tx/activity';
 import { fetchRemoteHistory, isTerminal } from '../tx/history';
@@ -88,6 +95,8 @@ export function ActivityScreen({
 
   /** Remote rows for this session. A ref, not state: the poll reads it without re-subscribing. */
   const remote = useRef<readonly HistoryTx[]>([]);
+  /** Remote BEP-20 rows for this session (task 1.5.8) — same lifetime, same rationale as `remote`. */
+  const remoteTokens = useRef<readonly TokenTransferTx[]>([]);
   /** Once a remote fetch fails, stop asking for the rest of the session (see tx/history.ts). */
   const stopRemote = useRef(false);
 
@@ -103,10 +112,12 @@ export function ActivityScreen({
       const current = await readHistorySettings(storage);
       setSettings(current);
       const result = await fetchRemoteHistory(current, historyProviderFor, chainId, address);
-      // 🔒 On failure `result.txs` is [] — but we keep the PREVIOUS remote rows rather than
-      // replace them with nothing, mirroring balances.ts: a transient failure keeps last-known.
+      // 🔒 On failure `result.txs`/`result.tokens` are [] — but we keep the PREVIOUS remote rows
+      // rather than replace them with nothing, mirroring balances.ts: a transient failure keeps
+      // last-known. Both sources move together (they succeed or fail as a pair — see tx/history.ts).
       if (result.error === null) {
         remote.current = result.txs;
+        remoteTokens.current = result.tokens;
       }
       setHistoryError(result.error);
       if (isTerminal(result.error)) {
@@ -114,7 +125,7 @@ export function ActivityScreen({
       }
     }
 
-    setItems(toActivity(pending, remote.current, address, nativeSymbol));
+    setItems(toActivity(pending, remote.current, remoteTokens.current, address, nativeSymbol));
     setLoaded(true);
     return pending.some((t) => t.status === 'pending');
   }, [address, chainId, nativeSymbol, providerFor, storage]);
@@ -161,7 +172,7 @@ export function ActivityScreen({
       ) : (
         <ul data-testid="activity-list" className="activity">
           {items.map((item) => (
-            <li key={item.hash} className="activity__row" data-testid="activity-row">
+            <li key={item.id} className="activity__row" data-testid="activity-row">
               <div className="activity__main">
                 <span
                   className={`activity__amt${item.direction === 'in' ? ' activity__amt--in' : ''}`}

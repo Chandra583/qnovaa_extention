@@ -31,17 +31,21 @@ tags: [qnovaa, memory, state]
 4. **1.5.7.5 real-key history check** — with a free Etherscan key on testnet, receive tBNB from
    MetaMask → a `+` row appears. Every automated test stubs `page.route`, so this is the only thing
    that proves the LIVE API's shape matches our parser. Do it alongside #3 — same faucet, same hour.
+   **Now ALSO covers 1.5.8:** receive a test BEP-20 the same session and confirm a `+<amt> <SYMBOL>`
+   row — the live `tokentx` field names (`tokenDecimal`/`tokenSymbol`/`contractAddress`) are stubbed
+   in tests and unverified against the real API. Same key, same hour.
    (~~5. Curated mainnet token addresses~~ — ✅ DONE 2026-07-16: verified on-chain before 1.8.5 made
    mainnet reachable; all four match `symbol()`/`name()`/`decimals()`. SECURITY.md §3 records it.)
 
 **▶ NEXT: Step 1.8 — Closed beta distribution.** 1.8.5 (network/mainnet opt-in) is DONE; what
 remains is 1.8.1 store listing + privacy policy, 1.8.2 Sentry (errors only, scrub 0x-strings),
 1.8.3 in-popup feedback, 1.8.4 release pipeline. See phases.md §1.8.
-STEPS 1.5 (incl. 1.5.7) + 1.6 + 1.7 ARE CODE-COMPLETE.
+STEPS 1.5 (incl. 1.5.7 + 1.5.8) + 1.6 + 1.7 ARE CODE-COMPLETE.
 
 **⚠️ KNOWN GAPS, NOT BUGS (read before "fixing" either):**
-1. Activity is OUTBOUND-ONLY unless the user opts in (1.5.7), and 1.5.7 shows incoming **native BNB
-   only** — a received BEP-20 has no row until **1.5.8** (`action=tokentx`). Tracked, not forgotten.
+1. Activity is OUTBOUND-ONLY unless the user opts in (1.5.7). Incoming **native BNB** (1.5.7) AND
+   **BEP-20 tokens** (1.5.8, DONE 2026-07-21, `action=tokentx`) now both show once the feature is on.
+   Still gated on the user's own Etherscan key; still off by default.
 2. **Every screen shows the ACTIVE chain only** — balances are the one exception (the dashboard
    shows all four since 1.8.5). If something "isn't showing", check which chain it is on FIRST.
    That is what cost an hour on 2026-07-16: 0.005 BNB sat on mainnet while the wallet was hardcoded

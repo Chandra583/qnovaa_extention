@@ -10,19 +10,29 @@
  * what makes the never-blank guarantee structural downstream: `toActivity(pending, [])` still
  * returns every local row. A history failure can degrade the list; it can never empty it.
  */
-import { HistoryError, type ChainId, type HistoryErrorCode, type HistoryProvider, type HistoryTx } from '@qnovaa/core';
+import {
+  HistoryError,
+  type ChainId,
+  type HistoryErrorCode,
+  type HistoryProvider,
+  type HistoryTx,
+  type TokenTransferTx,
+} from '@qnovaa/core';
 import { isHistoryConfigured, type HistorySettings } from '../settings/history-settings';
 
 /** How many rows to ask for. One popup session's worth — the local ledger is the durable half. */
 const HISTORY_LIMIT = 25;
 
 export interface RemoteHistory {
+  /** Native transfers (task 1.5.7). */
   readonly txs: readonly HistoryTx[];
+  /** BEP-20 transfers (task 1.5.8). */
+  readonly tokens: readonly TokenTransferTx[];
   /** null = nothing went wrong (including the legitimate "off" and "empty history" cases). */
   readonly error: HistoryErrorCode | null;
 }
 
-const NOTHING: RemoteHistory = { txs: [], error: null };
+const NOTHING: RemoteHistory = { txs: [], tokens: [], error: null };
 
 /**
  * Fetches remote history if — and only if — the user turned it on and supplied a key.
@@ -41,18 +51,26 @@ export async function fetchRemoteHistory(
     return NOTHING;
   }
   if (!isHistoryConfigured(settings)) {
-    return { txs: [], error: 'no-key' };
+    return { txs: [], tokens: [], error: 'no-key' };
   }
 
   try {
     const provider = providerFactory(chainId, settings.apiKey);
-    const txs = await provider.listNativeTransfers({ chainId, address, limit: HISTORY_LIMIT });
-    return { txs, error: null };
+    const query = { chainId, address, limit: HISTORY_LIMIT };
+    // 🔒 Both calls, together: native and BEP-20 are two indexes of the same account. `Promise.all`
+    // means either failing fails the pair — deliberate. They share one key and one endpoint, so a
+    // real failure (bad key, rate limit) hits both anyway, and the never-blank guarantee holds
+    // regardless: on ANY failure both arrays are [] and every LOCAL row still renders downstream.
+    const [txs, tokens] = await Promise.all([
+      provider.listNativeTransfers(query),
+      provider.listTokenTransfers(query),
+    ]);
+    return { txs, tokens, error: null };
   } catch (error) {
     // 🔒 Map to a code and drop everything else on the floor. An unknown error is NOT re-thrown
     // and NOT stringified: the only exceptions that can arrive here were built near a URL that
     // carries the user's key, and none of that may reach a component or a log.
-    return { txs: [], error: error instanceof HistoryError ? error.code : 'unavailable' };
+    return { txs: [], tokens: [], error: error instanceof HistoryError ? error.code : 'unavailable' };
   }
 }
 

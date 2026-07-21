@@ -4,7 +4,13 @@
  * seam. If `providerFactory` is never called, no provider exists, so no request can exist.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { HistoryError, type ChainId, type HistoryProvider, type HistoryTx } from '@qnovaa/core';
+import {
+  HistoryError,
+  type ChainId,
+  type HistoryProvider,
+  type HistoryTx,
+  type TokenTransferTx,
+} from '@qnovaa/core';
 import { fetchRemoteHistory, isTerminal } from './history';
 
 const ME = '0x1111111111111111111111111111111111111111';
@@ -22,10 +28,34 @@ const TX: HistoryTx = {
   status: 'confirmed',
 };
 
-function factoryReturning(result: readonly HistoryTx[] | Error) {
+const TOKEN_TX: TokenTransferTx = {
+  hash: '0xbbbb',
+  chainId: 97,
+  from: '0x2222222222222222222222222222222222222222',
+  to: ME,
+  value: 25_000_000_000_000_000_000n,
+  tokenAddress: '0x55d398326f99059ff775485246999027b3197955',
+  tokenSymbol: 'USDT',
+  tokenDecimals: 18,
+  nonce: 2,
+  blockNumber: 43,
+  timestampMs: 1_752_600_100_000,
+  direction: 'in',
+  status: 'confirmed',
+};
+
+/**
+ * A provider stub. `native`/`tokens` may each be a result array or an Error to reject with — so a
+ * test can fail one call and prove the pair still behaves (either failing fails the whole fetch).
+ */
+function factoryReturning(
+  native: readonly HistoryTx[] | Error,
+  tokens: readonly TokenTransferTx[] | Error = [],
+) {
   return vi.fn((chainId: ChainId, _apiKey: string): HistoryProvider => ({
     chainId,
-    listNativeTransfers: () => (result instanceof Error ? Promise.reject(result) : Promise.resolve(result)),
+    listNativeTransfers: () => (native instanceof Error ? Promise.reject(native) : Promise.resolve(native)),
+    listTokenTransfers: () => (tokens instanceof Error ? Promise.reject(tokens) : Promise.resolve(tokens)),
   }));
 }
 
@@ -35,7 +65,7 @@ describe('fetchRemoteHistory', () => {
     const result = await fetchRemoteHistory({ enabled: false, apiKey: 'KEY' }, factory, 97, ME);
 
     expect(factory, 'a provider was built while the feature was off').not.toHaveBeenCalled();
-    expect(result).toEqual({ txs: [], error: null });
+    expect(result).toEqual({ txs: [], tokens: [], error: null });
   });
 
   it('🔒 off is not a failure — it raises no error for the UI to nag about', async () => {
@@ -48,15 +78,23 @@ describe('fetchRemoteHistory', () => {
     const result = await fetchRemoteHistory({ enabled: true, apiKey: '' }, factory, 97, ME);
 
     expect(factory).not.toHaveBeenCalled();
-    expect(result).toEqual({ txs: [], error: 'no-key' });
+    expect(result).toEqual({ txs: [], tokens: [], error: 'no-key' });
   });
 
-  it('returns rows when enabled and configured', async () => {
-    const factory = factoryReturning([TX]);
+  it('returns BOTH native and token rows when enabled and configured', async () => {
+    const factory = factoryReturning([TX], [TOKEN_TX]);
     const result = await fetchRemoteHistory({ enabled: true, apiKey: 'KEY' }, factory, 97, ME);
 
     expect(factory).toHaveBeenCalledWith(97, 'KEY');
-    expect(result).toEqual({ txs: [TX], error: null });
+    expect(result).toEqual({ txs: [TX], tokens: [TOKEN_TX], error: null });
+  });
+
+  it('🔒 either call failing fails the pair — both arrays empty, so downstream shows local only', async () => {
+    // Native succeeds, tokens rejects: the fetch as a whole degrades to an error with empty data,
+    // never a half-populated result that a later refactor could misread as "token history is empty".
+    const factory = factoryReturning([TX], new HistoryError('rate-limited', 'slow down'));
+    const result = await fetchRemoteHistory({ enabled: true, apiKey: 'KEY' }, factory, 97, ME);
+    expect(result).toEqual({ txs: [], tokens: [], error: 'rate-limited' });
   });
 
   it('🔒 NEVER throws — every failure becomes a code, so the caller cannot forget to catch', async () => {

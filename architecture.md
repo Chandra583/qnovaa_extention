@@ -447,9 +447,16 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   (ADR-014) — the bundle assertion in `e2e/boundary.spec.ts` proves the worker carries neither
   `api.etherscan.io` nor `txlist`, and (per that file's own inverse-test lesson) that the popup
   does. A remote failure can never blank the local ledger: every failure path passes `remote = []`,
-  so `toActivity(pending, [])` returns every local row *by construction*, not by discipline. And
-  1.5.7 covers **native BNB only** — incoming BEP-20 needs `action=tokentx` and is tracked as 1.5.8
-  rather than bundled (PD5).
+  so `toActivity(pending, [])` returns every local row *by construction*, not by discipline.
+  **Extended by 1.5.8 (2026-07-21):** incoming BEP-20 history via `action=tokentx`, the SAME client
+  and one shared request builder (only `action` differs, so the audited one-request contract cannot
+  drift between the two). One deliberate asymmetry: `parseTxList` is strict (a bad native row throws
+  and fails the response), but `parseTokenTxList` is **lenient** — a row's token symbol/decimals come
+  from an arbitrary sender-chosen contract, so a poisoned airdrop row is skipped, never thrown, or an
+  attacker could suppress a victim's whole token history with one airdrop. Token value is carried at
+  the token's OWN decimals (`TokenTransferTx`, never `NATIVE_DECIMALS`); the merge keys token rows
+  `hash#tokenAddress` (two tokens in one tx both show) and dedupes our own token sends to the local
+  label, exactly as native does. The boundary assertion now covers `tokentx` alongside `txlist`.
 
 - **ADR-019 (2026-07, accepted, FOUNDER-APPROVED):** The active chain is user-selected and
   persisted; testnet-default is enforced by STORAGE ABSENCE (no key ⇒ 97), not by a compile-time

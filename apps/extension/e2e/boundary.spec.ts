@@ -95,22 +95,23 @@ test('🔒 ADR-014: the crypto worker has NO network client — it has nowhere t
   }
 });
 
-test('🔒 ADR-018: the crypto worker has no EXPLORER client either (1.5.7)', () => {
+test('🔒 ADR-018: the crypto worker has no EXPLORER client either (1.5.7 + 1.5.8)', () => {
   // The history client is a second network client, so ADR-014 applies to it identically: the
   // vault must not learn how to reach the internet by any route. It also carries the user's API
-  // key, which has no business anywhere near key material.
+  // key, which has no business anywhere near key material. `tokentx` (1.5.8) is the same client,
+  // held to the same bar.
   const worker = workerCode();
-  for (const marker of ['api.etherscan.io', 'txlist']) {
+  for (const marker of ['api.etherscan.io', 'txlist', 'tokentx']) {
     expect(worker.includes(marker), `worker must not contain ${marker}`).toBe(false);
   }
 });
 
 test('🔒 …and the popup DOES carry the explorer client — the inverse, per this file’s own lesson', () => {
   // Mirrors the KEY_MACHINERY inverse above. Without this, "no api.etherscan.io in the worker"
-  // would pass just as happily if 1.5.7 had never been built, or had been silently tree-shaken
-  // out of the shipped popup.
+  // would pass just as happily if 1.5.7/1.5.8 had never been built, or had been silently
+  // tree-shaken out of the shipped popup.
   const code = pageCode('popup.html');
-  for (const marker of ['api.etherscan.io', 'txlist']) {
+  for (const marker of ['api.etherscan.io', 'txlist', 'tokentx']) {
     expect(code.includes(marker), `popup must contain the history client's ${marker}`).toBe(true);
   }
 });

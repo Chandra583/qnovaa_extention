@@ -10,11 +10,12 @@
  * construction and must never cross into the worker, a log, or an error. QNovaa ships no key
  * (ADR-018); the user supplies their own (SECURITY.md A7/A8).
  */
-export type { HistoryProvider, HistoryQuery, HistoryTx, TxDirection } from './types';
+export type { HistoryProvider, HistoryQuery, HistoryTx, TokenTransferTx, TxDirection } from './types';
 export { HistoryError, type HistoryErrorCode } from './errors';
 export {
   EtherscanHistoryProvider,
   deriveDirection,
   parseTxList,
+  parseTokenTxList,
   type EtherscanOptions,
 } from './etherscan';

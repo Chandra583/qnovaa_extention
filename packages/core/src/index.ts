@@ -29,12 +29,13 @@ export type { SignRequest, TxIntent, SignedTx } from './tx/types';
 // Transfer history (task 1.5.7). 🔒 Main-thread only, same rule and same reason as RPC above
 // (ADR-014) — a network client must never exist inside the vault. OFF by default and driven by
 // a key the USER supplies; QNovaa ships none (ADR-018, decision D holds).
-export type { HistoryProvider, HistoryQuery, HistoryTx, TxDirection } from './history/types';
+export type { HistoryProvider, HistoryQuery, HistoryTx, TokenTransferTx, TxDirection } from './history/types';
 export { HistoryError, type HistoryErrorCode } from './history/errors';
 export {
   EtherscanHistoryProvider,
   deriveDirection,
   parseTxList,
+  parseTokenTxList,
   type EtherscanOptions,
 } from './history/etherscan';
 

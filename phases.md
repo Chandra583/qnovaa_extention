@@ -231,8 +231,15 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
         receive tBNB from MetaMask and confirm a `+` row appears. Everything automated is stubbed
         at `page.route`, so this is the only thing that proves the live API's shape matches our
         parser. Record the tx hash. (Pairs with the 1.5.3 real-send record, which is also owed.)
-- [ ] 1.5.8 Incoming BEP-20 history (`action=tokentx`) — 1.5.7 covers native BNB ONLY. A user who
+- [x] 1.5.8 Incoming BEP-20 history (`action=tokentx`) — 1.5.7 covers native BNB ONLY. A user who
       receives USDT still sees no row until this lands. Tracked, deliberately not bundled (PD5).
+      DONE 2026-07-21: `listTokenTransfers` added to the same `HistoryProvider`/`EtherscanHistoryProvider`,
+      sharing ONE request builder with `txlist` (only `action` differs). New `TokenTransferTx` type —
+      value in the token's OWN decimals (never wei), untrusted per-token metadata. 🔒 Token parsing is
+      LENIENT (a poisoned airdrop row is skipped, not thrown — unlike strict native parsing) so one bad
+      row can't hide real tokens. `toActivity` merges a third source, keyed `hash#token` so two tokens in
+      one tx both show (hence `ActivityItem.id`); our own token sends dedupe to the local label. Boundary
+      spec extended: worker excludes `tokentx`, popup includes it. e2e: inbound USDT shows `+25.0 USDT`.
 - **DONE when:** on BSC TESTNET e2e — send tBNB and a test BEP-20 end-to-end from a fresh
   wallet; simulation blocks a deliberately reverting tx with readable reason; unlimited
   approval triggers the warning path; nonce ledger survives popup close/reopen mid-pending;

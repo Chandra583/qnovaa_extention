@@ -17,7 +17,11 @@ const SETTINGS_KEY = 'qnovaa.history.settings.v1';
 const SENDER = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 const IN_HASH = '0xdef0000000000000000000000000000000000000000000000000000000000def';
 const OUT_HASH = '0xabc0000000000000000000000000000000000000000000000000000000000abc';
+const TOKEN_HASH = '0xf00d000000000000000000000000000000000000000000000000000000000f00';
+const USDT = '0x55d398326f99059fF775485246999027B3197955';
 const API_KEY = 'E2EKEY1234567890ABCDEFGHIJKLMNOPQR';
+
+const EMPTY_OK = { status: '0', message: 'No transactions found', result: [] };
 
 /** Counts every request that reaches the explorer, and answers with `body`. */
 async function interceptEtherscan(page: Page, body: unknown): Promise<{ hits: () => number }> {
@@ -27,6 +31,45 @@ async function interceptEtherscan(page: Page, body: unknown): Promise<{ hits: ()
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
   });
   return { hits: () => hits };
+}
+
+/**
+ * Routes by `action` (task 1.5.8): the Activity screen now fires TWO requests per refresh — a
+ * `txlist` (native) and a `tokentx` (BEP-20). A single-body stub would feed native rows to the
+ * token parser; this serves each its own shape.
+ */
+async function interceptByAction(
+  page: Page,
+  bodies: { txlist: unknown; tokentx: unknown },
+): Promise<void> {
+  await page.route('**/api.etherscan.io/**', async (route) => {
+    const action = new URL(route.request().url()).searchParams.get('action');
+    const body = action === 'tokentx' ? bodies.tokentx : bodies.txlist;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  });
+}
+
+/** One inbound BEP-20 transfer, in Etherscan's `tokentx` shape. `to` MUST be the wallet's address. */
+function inboundTokenTx(to: string): unknown {
+  return {
+    status: '1',
+    message: 'OK',
+    result: [
+      {
+        hash: TOKEN_HASH,
+        from: SENDER,
+        contractAddress: USDT,
+        to,
+        value: '25000000000000000000', // 25 USDT (18 decimals on BSC)
+        tokenName: 'Tether USD',
+        tokenSymbol: 'USDT',
+        tokenDecimal: '18',
+        nonce: '4',
+        blockNumber: '50',
+        timeStamp: '1752600100',
+      },
+    ],
+  };
 }
 
 /**
@@ -129,6 +172,25 @@ test('enabled: an inbound transfer the wallet never sent appears as a + row', as
     await expect(page.getByTestId('activity-link')).toHaveAttribute('href', /testnet\.bscscan\.com\/tx\/0xdef/);
     // The hint is the "you're missing rows" nudge — it must go once the feature is on.
     await expect(page.getByTestId('history-hint')).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test('enabled: an inbound BEP-20 transfer appears as a + row with the token symbol (1.5.8)', async () => {
+  const { context, extensionId } = await launchExtension();
+  try {
+    const { page, address } = await freshWallet(context, extensionId);
+    // Native index is empty; the token index carries the USDT deposit — the row must still appear.
+    await interceptByAction(page, { txlist: EMPTY_OK, tokentx: inboundTokenTx(address) });
+    await enableHistory(page);
+
+    await page.getByTestId('goto-activity').click();
+
+    const row = page.getByTestId('activity-row');
+    await expect(row).toHaveCount(1);
+    await expect(page.getByTestId('activity-amt')).toHaveText('+25.0 USDT');
+    await expect(page.getByTestId('activity-link')).toHaveAttribute('href', /testnet\.bscscan\.com\/tx\/0xf00d/);
   } finally {
     await context.close();
   }

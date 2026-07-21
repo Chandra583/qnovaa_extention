@@ -14,6 +14,44 @@ import type { ChainId } from '../chains/registry';
  */
 export type TxDirection = 'in' | 'out' | 'self';
 
+/**
+ * One historical BEP-20 token transfer (task 1.5.8), from Etherscan's `tokentx` index.
+ *
+ * 🔒 Distinct from `HistoryTx` on purpose. Two truths make a shared type a lie:
+ *   1. VALUE IS NOT WEI. It is in the token's OWN base units, scaled by `tokenDecimals` — which
+ *      varies per token (BSC stablecoins are 18, but a token may be anything). Calling it `valueWei`
+ *      and reusing `NATIVE_DECIMALS` to format it would misprice every non-18-decimal token.
+ *   2. THE METADATA IS UNTRUSTED. `tokenSymbol`, `tokenDecimals`, and `tokenAddress` come from an
+ *      arbitrary contract the sender chose — a scam airdrop can put anything here. The parser bounds
+ *      and validates them; downstream code must still treat the symbol as a display string, never a
+ *      trust signal (a token calling itself "BNB" is not BNB).
+ */
+export interface TokenTransferTx {
+  readonly hash: string;
+  readonly chainId: ChainId;
+  /** Lowercased. */
+  readonly from: string;
+  /** Lowercased. */
+  readonly to: string;
+  /** 🔒 In the token's base units, at `tokenDecimals`. `bigint` — rules.md §1 bans float value math. */
+  readonly value: bigint;
+  /** The token contract, lowercased. A transfer with no contract is not a token transfer. */
+  readonly tokenAddress: string;
+  /** 🔒 Untrusted display symbol from the contract. Bounded in length; never a trust signal. */
+  readonly tokenSymbol: string;
+  /** 🔒 The token's decimals, validated to [0, 36] like `fetchToken` — a bad value drops the row. */
+  readonly tokenDecimals: number;
+  readonly nonce: number;
+  readonly blockNumber: number;
+  readonly timestampMs: number;
+  readonly direction: TxDirection;
+  /**
+   * Always `confirmed`. A `Transfer` event exists ONLY for a mined, successful tx — a reverted tx
+   * emits no log, so it never appears in `tokentx`. There is no failed token-transfer row.
+   */
+  readonly status: 'confirmed';
+}
+
 /** One historical transfer, as reported by an explorer index and normalised for display. */
 export interface HistoryTx {
   readonly hash: string;
@@ -50,7 +88,13 @@ export interface HistoryProvider {
   /**
    * Native transfers only. 🔒 Native transfers emit NO logs, so `eth_getLogs` cannot see them —
    * an explorer's tx-list index is the only route. Token transfers DO emit `Transfer` events and
-   * need a separate call (`action=tokentx`) — that is task 1.5.8, deliberately not bundled here.
+   * are fetched separately by `listTokenTransfers` (task 1.5.8).
    */
   listNativeTransfers(query: HistoryQuery): Promise<readonly HistoryTx[]>;
+  /**
+   * Incoming/outgoing BEP-20 transfers (task 1.5.8), via `action=tokentx`. A user who RECEIVES a
+   * token needs this — a token transfer is a contract event, invisible to `txlist`. Rows carry
+   * untrusted, per-token metadata (see `TokenTransferTx`).
+   */
+  listTokenTransfers(query: HistoryQuery): Promise<readonly TokenTransferTx[]>;
 }

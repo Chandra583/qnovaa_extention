@@ -8,11 +8,25 @@
  * The two sources overlap: a tx we broadcast appears in OUR ledger immediately and in the
  * explorer's index once mined. Same hash, two rows, unless we merge them.
  */
-import { deriveDirection, formatAmount, NATIVE_DECIMALS, type ChainId, type HistoryTx, type TxDirection } from '@qnovaa/core';
+import {
+  deriveDirection,
+  formatAmount,
+  NATIVE_DECIMALS,
+  type ChainId,
+  type HistoryTx,
+  type TokenTransferTx,
+  type TxDirection,
+} from '@qnovaa/core';
 import type { PendingTx } from './ledger';
 
 /** One row as the activity list renders it. */
 export interface ActivityItem {
+  /**
+   * Stable, UNIQUE render key. Not the hash: one tx hash can now carry several rows (a native
+   * transfer plus token transfers, or two different tokens in one tx — task 1.5.8), and a hash used
+   * as a React key would collide and drop rows. `id` is the merge key; the hash still lives below.
+   */
+  readonly id: string;
   readonly hash: string;
   readonly chainId: ChainId;
   readonly direction: TxDirection;
@@ -26,7 +40,10 @@ export interface ActivityItem {
   readonly source: 'local' | 'remote';
 }
 
-function fromRemote(tx: HistoryTx, nativeSymbol: string): ActivityItem {
+/** Everything but the merge key — assigned by `toActivity` when the row goes into the map. */
+type Row = Omit<ActivityItem, 'id'>;
+
+function fromRemote(tx: HistoryTx, nativeSymbol: string): Row {
   return {
     hash: tx.hash,
     chainId: tx.chainId,
@@ -39,7 +56,24 @@ function fromRemote(tx: HistoryTx, nativeSymbol: string): ActivityItem {
   };
 }
 
-function fromLocal(tx: PendingTx, address: string): ActivityItem {
+/**
+ * A BEP-20 transfer row (task 1.5.8). 🔒 Formatted at the TOKEN'S OWN decimals — never
+ * `NATIVE_DECIMALS` — and labelled with the token's (untrusted) symbol, which React escapes on render.
+ */
+function fromRemoteToken(tx: TokenTransferTx): Row {
+  return {
+    hash: tx.hash,
+    chainId: tx.chainId,
+    direction: tx.direction,
+    label: `${formatAmount(tx.value, tx.tokenDecimals)} ${tx.tokenSymbol}`,
+    counterparty: tx.direction === 'in' ? tx.from : tx.to,
+    status: tx.status,
+    at: tx.timestampMs,
+    source: 'remote',
+  };
+}
+
+function fromLocal(tx: PendingTx, address: string): Row {
   const direction = deriveDirection(tx.from, tx.to, address);
   return {
     hash: tx.hash,
@@ -54,54 +88,81 @@ function fromLocal(tx: PendingTx, address: string): ActivityItem {
 }
 
 /**
- * Merges both sources into one ordered list.
+ * Merges the three sources — local ledger, remote native transfers, remote BEP-20 transfers — into
+ * one ordered list (task 1.5.7 + 1.5.8).
  *
- * 🔒 THE NEVER-BLANK GUARANTEE IS STRUCTURAL: every remote failure path passes `remote = []`,
- * and this function then returns every local row unchanged. The list cannot be emptied by a
- * network problem, because there is no code path in which remote data removes a local row.
+ * 🔒 THE NEVER-BLANK GUARANTEE IS STRUCTURAL: every remote failure path passes `remote = []` and
+ * `tokens = []`, and this function then returns every local row unchanged. The list cannot be
+ * emptied by a network problem, because no code path lets remote data remove a local row.
+ *
+ * Keying: native + local rows key on the lowercased HASH (one native transfer per tx). Token rows
+ * key on `hash#tokenAddress`, so two DIFFERENT tokens moved in one tx both show — a hash-only key
+ * would collapse them. That is also why `ActivityItem` carries an `id`: the hash is no longer unique.
  *
  * @param address the account we are viewing; decides which way each transfer points.
  */
 export function toActivity(
   pending: readonly PendingTx[],
   remote: readonly HistoryTx[],
+  tokens: readonly TokenTransferTx[],
   address: string,
   nativeSymbol: string,
 ): ActivityItem[] {
-  const byHash = new Map<string, ActivityItem>();
+  const byKey = new Map<string, ActivityItem>();
+  const set = (key: string, row: Row): void => {
+    byKey.set(key, { ...row, id: key });
+  };
 
-  // Remote first: it is authoritative for block time and mined status.
+  // 🔒 Hashes we already own locally. A token row whose hash is in here is OUR OWN send — the
+  // ledger already holds it with the real label, so the remote duplicate is skipped below.
+  const localHashes = new Set(pending.map((t) => t.hash.toLowerCase()));
+
+  // Remote native first: authoritative for block time and mined status.
   for (const tx of remote) {
-    // 🔒 Drop third-party zero-value contract calls (approvals, spam) — they are not transfers,
-    // and an activity list that shows them is noise. Our OWN token sends are also zero-value
-    // natively, but they survive: the loop below re-adds them from the ledger, with a real label.
+    // 🔒 Drop third-party zero-value contract calls (approvals, spam) — not transfers. Our OWN
+    // token sends are also zero native-value, but they survive: the ledger loop re-adds them.
     if (tx.valueWei === 0n) {
       continue;
     }
-    byHash.set(tx.hash.toLowerCase(), fromRemote(tx, nativeSymbol));
+    set(tx.hash.toLowerCase(), fromRemote(tx, nativeSymbol));
+  }
+
+  // Remote BEP-20 transfers (task 1.5.8).
+  for (const tx of tokens) {
+    // 🔒 A zero-value token "transfer" carries nothing and is a known airdrop-spam shape — drop it.
+    if (tx.value === 0n) {
+      continue;
+    }
+    const hash = tx.hash.toLowerCase();
+    // 🔒 THE LOCAL LABEL WINS, again: a token send we made is in the ledger with "25 USDT". The
+    // remote token row is the same event — skip it entirely so the local row (added below) stands.
+    if (localHashes.has(hash)) {
+      continue;
+    }
+    set(`${hash}#${tx.tokenAddress}`, fromRemoteToken(tx));
   }
 
   for (const tx of pending) {
     const key = tx.hash.toLowerCase();
-    const remoteItem = byHash.get(key);
+    const remoteItem = byKey.get(key);
     if (remoteItem) {
       // 🔒 THE LOCAL LABEL WINS. `txlist` only reports NATIVE value, which is 0 for a BEP-20
       // send — taking the remote label would silently turn "25 USDT" into "0 tBNB" and regress
       // 1.5.6. Keep the remote block time and status (they are real), keep our label.
-      byHash.set(key, { ...remoteItem, label: tx.label, source: 'local' });
+      byKey.set(key, { ...remoteItem, label: tx.label, source: 'local' });
       continue;
     }
     // Not in the index: still in the mempool, or the feature is off. Either way it is ours and
     // it must show — this is what keeps a just-sent tx visible.
-    byHash.set(key, fromLocal(tx, address));
+    set(key, fromLocal(tx, address));
   }
 
-  return [...byHash.values()].sort((a, b) => {
-    // 🔒 Tiebreak on hash: two txs in the same block share a timestamp, and an unstable sort
+  return [...byKey.values()].sort((a, b) => {
+    // 🔒 Tiebreak on id (unique): two txs in the same block share a timestamp, and an unstable sort
     // would let them swap places between renders while the user is reading the list.
     if (b.at !== a.at) {
       return b.at - a.at;
     }
-    return a.hash.localeCompare(b.hash);
+    return a.id.localeCompare(b.id);
   });
 }

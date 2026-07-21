@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { EtherscanHistoryProvider, deriveDirection, parseTxList } from './etherscan';
+import { EtherscanHistoryProvider, deriveDirection, parseTokenTxList, parseTxList } from './etherscan';
 import { HistoryError } from './errors';
 import type { FetchLike } from '../rpc/transport';
 
 const ME = '0x1111111111111111111111111111111111111111';
 const OTHER = '0x2222222222222222222222222222222222222222';
+const TOKEN = '0x55d398326f99059fF775485246999027B3197955';
 const KEY = 'ABCDEF1234567890ABCDEF1234567890AB';
 
 function row(over: Record<string, string> = {}): Record<string, string> {
@@ -17,6 +18,24 @@ function row(over: Record<string, string> = {}): Record<string, string> {
     blockNumber: '42',
     timeStamp: '1752600000',
     isError: '0',
+    ...over,
+  };
+}
+
+/** One `tokentx` row — same envelope, but token-specific fields the sender's contract controls. */
+function tokenRow(over: Record<string, string> = {}): Record<string, string> {
+  return {
+    hash: '0xbbbb',
+    from: OTHER,
+    to: ME,
+    contractAddress: TOKEN,
+    value: '25000000000000000000',
+    tokenName: 'Tether USD',
+    tokenSymbol: 'USDT',
+    tokenDecimal: '18',
+    nonce: '9',
+    blockNumber: '50',
+    timeStamp: '1752600100',
     ...over,
   };
 }
@@ -116,6 +135,53 @@ describe('parseTxList', () => {
   });
 });
 
+describe('parseTokenTxList', () => {
+  it('normalises a token row: value at the token decimals, symbol, lowercased contract', () => {
+    const [tx] = parseTokenTxList(ok([tokenRow()]), ME, 97);
+    expect(tx).toBeDefined();
+    expect(tx?.value).toBe(25_000_000_000_000_000_000n);
+    expect(tx?.tokenSymbol).toBe('USDT');
+    expect(tx?.tokenDecimals).toBe(18);
+    expect(tx?.tokenAddress).toBe(TOKEN.toLowerCase());
+    expect(tx?.direction).toBe('in');
+    // 🔒 A tokentx row is always a mined, successful Transfer — there is no failed status here.
+    expect(tx?.status).toBe('confirmed');
+  });
+
+  it('🔒 an empty token history is SUCCESS, not an error — a wallet with no tokens hits this', () => {
+    const empty = { status: '0', message: 'No transactions found', result: [] };
+    expect(parseTokenTxList(empty, ME, 97)).toEqual([]);
+  });
+
+  it('shares the envelope: a rejected key still throws bad-key on the token path', () => {
+    const bad = { status: '0', message: 'NOTOK', result: 'Invalid API Key' };
+    expect(() => parseTokenTxList(bad, ME, 97)).toThrow(
+      expect.objectContaining({ code: 'bad-key' }) as Error,
+    );
+  });
+
+  it('🔒 SKIPS a poisoned row rather than throwing — one bad airdrop must not hide real tokens', () => {
+    const good = tokenRow();
+    for (const poison of [
+      tokenRow({ contractAddress: '' }), // not a token transfer
+      tokenRow({ tokenDecimal: '999' }), // out-of-range decimals
+      tokenRow({ tokenDecimal: 'abc' }), // non-numeric decimals
+      tokenRow({ tokenSymbol: '' }), // no symbol
+      tokenRow({ tokenSymbol: 'X'.repeat(64) }), // pathological symbol
+      tokenRow({ value: '1.5' }), // non-integer value
+    ]) {
+      const rows = parseTokenTxList(ok([poison, good]), ME, 97);
+      // The good row survives; the poisoned one is dropped, not thrown.
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.hash).toBe('0xbbbb');
+    }
+  });
+
+  it('🔒 does not throw on a non-object row — it is skipped, keeping the list resilient', () => {
+    expect(parseTokenTxList(ok(['x', 42, null, tokenRow()]), ME, 97)).toHaveLength(1);
+  });
+});
+
 describe('EtherscanHistoryProvider', () => {
   it('🔒 sends an EMPTY header set, no cookies, no cache, and no body', async () => {
     const { impl, calls } = stubFetch(ok([row()]));
@@ -190,6 +256,30 @@ describe('EtherscanHistoryProvider', () => {
     expect(url.searchParams.get('address')).toBe(ME);
     expect(url.searchParams.get('offset')).toBe('25');
     expect(url.searchParams.get('sort')).toBe('desc');
+  });
+
+  it('listTokenTransfers hits the SAME endpoint with action=tokentx and nothing else changed', async () => {
+    const { impl, calls } = stubFetch(ok([tokenRow()]));
+    const provider = new EtherscanHistoryProvider(97, { apiKey: KEY, fetchImpl: impl });
+    const [tx] = await provider.listTokenTransfers({ chainId: 97, address: ME, limit: 25 });
+
+    const url = new URL(calls[0]?.url ?? '');
+    expect(url.origin + url.pathname).toBe('https://api.etherscan.io/v2/api');
+    expect(url.searchParams.get('action')).toBe('tokentx');
+    expect(url.searchParams.get('chainid')).toBe('97');
+    expect(url.searchParams.get('address')).toBe(ME);
+    // 🔒 The header set stays empty on the token path too — same request builder, same contract.
+    expect(calls[0]?.init.headers).toBeUndefined();
+    expect(tx?.tokenSymbol).toBe('USDT');
+  });
+
+  it('🔒 an empty key never reaches the network on the token path either', async () => {
+    const { impl, calls } = stubFetch(ok([]));
+    const provider = new EtherscanHistoryProvider(97, { apiKey: '', fetchImpl: impl });
+    await expect(provider.listTokenTransfers({ chainId: 97, address: ME, limit: 25 })).rejects.toThrow(
+      expect.objectContaining({ code: 'no-key' }) as Error,
+    );
+    expect(calls).toHaveLength(0);
   });
 
   it('aborts a hung request rather than hanging the activity screen', async () => {
