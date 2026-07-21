@@ -6,7 +6,7 @@
  * unlimited approval gets a red warning. 🔒 Token amounts scale by the token's OWN decimals (read
  * from chain), never assumed — a wrong-decimals send is a fund-loss bug.
  */
-import { useCallback, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import {
   NATIVE_DECIMALS,
   checksumAddress,
@@ -28,6 +28,7 @@ import {
   send,
   type PreparedSend,
 } from '../tx/send';
+import { addToken, readTokens } from '../settings/tokens';
 import { Alert, Badge, Button, Card, Field, Notice, Screen } from '../ui';
 
 interface Props {
@@ -69,6 +70,31 @@ export function SendFlow({
   const [prepared, setPrepared] = useState<PreparedSend | null>(null);
   const [sentHash, setSentHash] = useState<string | null>(null);
 
+  // Merge the user's PERSISTED tokens into the curated seed on mount. SendFlow remounts per chain
+  // (App.tsx `key={chainId}`), so this loads exactly the active chain's list. Deduped by address so
+  // a token that is both curated and persisted shows once. A read failure leaves the seed untouched.
+  useEffect(() => {
+    let cancelled = false;
+    void readTokens(storage, chainId).then((saved) => {
+      if (cancelled || saved.length === 0) {
+        return;
+      }
+      setTokens((prev) => {
+        const seen = new Set(prev.map((t) => t.address.toLowerCase()));
+        const merged = [...prev];
+        for (const t of saved) {
+          if (!seen.has(t.address.toLowerCase())) {
+            merged.push(t);
+          }
+        }
+        return merged;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [storage, chainId]);
+
   const symbol = asset ? asset.symbol : nativeSymbol;
 
   const recipientValid = (() => {
@@ -96,12 +122,16 @@ export function SendFlow({
       setAsset(info);
       setAdding(false);
       setCustomAddr('');
+      // 🔒 Persist so it comes back as a chip next time — same chain only. `info` is chain-verified
+      // (fetchToken read its symbol/decimals); nothing invented is written. A persist failure must
+      // not undo the in-memory add, so it is best-effort and swallowed here.
+      await addToken(storage, chainId, info).catch(() => undefined);
     } catch {
       setNotice('Could not read that address as a token. Check the contract address.');
     } finally {
       setBusy(false);
     }
-  }, [customAddr, rpc, tokens]);
+  }, [customAddr, rpc, tokens, storage, chainId]);
 
   const onReview = useCallback(async (): Promise<void> => {
     setBusy(true);
@@ -314,7 +344,7 @@ export function SendFlow({
 
         <div>
           <div className="row" style={{ justifyContent: 'space-between' }}>
-            <span className="label">Amount ({symbol})</span>
+            <span className="label" data-testid="send-amount-label">Amount ({symbol})</span>
             <button type="button" className="linkbtn" data-testid="send-max" onClick={() => void onMax()}>
               Max
             </button>

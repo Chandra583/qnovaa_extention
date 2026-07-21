@@ -4,8 +4,25 @@
  * unlocked + backed up. The full build→simulate→sign→broadcast path is proven by unit tests
  * (stubbed RPC) now, and by the anvil e2e once Foundry is installed.
  */
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { addAuthenticator, createWallet, launchExtension, openOnboarding, unlockPopup } from './helpers';
+
+const TOKENS_KEY = 'qnovaa.tokens.v1';
+// A real checksummed BSC address (USDT) — the persisted-token parser requires valid EIP-55.
+const USDT = '0x55d398326f99059fF775485246999027B3197955';
+
+/** Seeds the persisted token store for a chain, exactly as a successful "Add token" would. */
+async function seedToken(page: Page, chainId: number): Promise<void> {
+  await page.evaluate(
+    ([key, addr, chain]) => {
+      const store = {
+        [chain as string]: [{ address: addr as string, symbol: 'USDT', name: 'Tether USD', decimals: 18 }],
+      };
+      return chrome.storage.local.set({ [key as string]: JSON.stringify(store) });
+    },
+    [TOKENS_KEY, USDT, String(chainId)],
+  );
+}
 
 test('send: reachable when unlocked, and validates the recipient (EIP-55)', async () => {
   const { context, extensionId } = await launchExtension();
@@ -57,6 +74,55 @@ test('send: asset selector shows native + the custom-token entry (testnet has no
     await page.getByTestId('custom-token').fill('0xnot-a-contract');
     await page.getByTestId('custom-token-add').click();
     await expect(page.getByTestId('notice')).toContainText(/token|address/i);
+  } finally {
+    await context.close();
+  }
+});
+
+test('a PERSISTED token shows as a default chip on testnet — no re-pasting the contract', async () => {
+  const { context, extensionId } = await launchExtension();
+  try {
+    const page = await openOnboarding(context, extensionId);
+    await addAuthenticator(page, false);
+    await page.reload();
+    await createWallet(page);
+    await unlockPopup(page, extensionId);
+
+    // A token the user added on a PRIOR session (testnet curated list is empty, so this can only
+    // come from persistence). Seed before opening Send — SendFlow reads the store on mount.
+    await seedToken(page, 97);
+
+    await page.getByTestId('goto-send').click();
+
+    // The native chip is still there, and the persisted USDT is now a selectable chip beside it.
+    await expect(page.getByTestId('asset-native')).toHaveText('tBNB');
+    const chip = page.getByTestId('asset-USDT');
+    await expect(chip).toHaveText('USDT');
+    await chip.click();
+    // Selecting it switches the amount label to the token symbol — proof it is a real asset choice.
+    await expect(page.getByTestId('send-amount-label')).toContainText('USDT');
+  } finally {
+    await context.close();
+  }
+});
+
+test('🔒 wipe clears the persisted token store — no residue of the previous holder', async () => {
+  const { context, extensionId } = await launchExtension();
+  try {
+    const page = await openOnboarding(context, extensionId);
+    await addAuthenticator(page, false);
+    await page.reload();
+    await createWallet(page);
+    await unlockPopup(page, extensionId);
+    await seedToken(page, 97);
+
+    await page.getByTestId('wipe').click();
+    await page.getByTestId('wipe-confirm').fill('WIPE');
+    await page.getByTestId('wipe-go').click();
+
+    await expect
+      .poll(async () => page.evaluate((k) => chrome.storage.local.get(k).then((r) => r[k] ?? null), TOKENS_KEY))
+      .toBeNull();
   } finally {
     await context.close();
   }

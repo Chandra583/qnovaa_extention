@@ -199,6 +199,14 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
         token add by contract address (symbol/decimals fetched, user confirms)
   - [x] 1.5.4.2 `transfer(address,uint256)` calldata built in core; decimals-safe amount math
         (bigint only — 🔒 never floating point for value math)
+  - [x] 1.5.4.3 Persist the user's added tokens as sticky Send-screen chips — ADDED 2026-07-21 by
+        founder instruction. Until now a custom-added token lived only in React state and vanished on
+        popup close / network switch. New per-chain adapter `settings/tokens.ts` (mirrors network.ts:
+        pure read, fail-closed, plaintext = public data). 🔒 NO invented address — every entry came
+        from the user pasting a contract `fetchToken` then read from chain; a stored entry is
+        re-validated (EIP-55 checksum + decimals ∈ [0,36]) on read, dropped if malformed, so a
+        tampered address can never surface as a sendable chip. Per-chain keying keeps mainnet QNC off
+        testnet; cleared on wipe. e2e: a seeded token shows as a chip on testnet; wipe clears the store.
 - [x] 1.5.5 Transaction preview & simulation (decision C: Level 1)
   - [x] 1.5.5.1 `eth_call` dry-run: surface revert + decoded revert reason
   - [x] 1.5.5.2 Calldata decoder: recognize `transfer`/`approve`/`transferFrom`;

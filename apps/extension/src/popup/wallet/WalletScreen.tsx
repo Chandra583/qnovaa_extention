@@ -13,6 +13,7 @@ import type { VaultClient } from '../vault/client';
 import { BalancesPanel } from './BalancesPanel';
 import { clearHistorySettings } from '../settings/history-settings';
 import { clearNetwork, type ActiveChainId } from '../settings/network';
+import { clearTokens } from '../settings/tokens';
 import { Alert, Badge, Button, Card, Field, Notice, Screen } from '../ui';
 
 const CONFIRM_WORD = 'WIPE';
@@ -59,6 +60,8 @@ export function WalletScreen({
       // 🔒 …and it must come back on TESTNET, like a fresh install. A wiped device silently still
       // pointing at mainnet is exactly the kind of surprise that costs someone real money.
       await clearNetwork(storage);
+      // 🔒 …and it must not keep the previous holder's token chips — public data, but their footprint.
+      await clearTokens(storage);
       await client.lock();
       onWiped();
     } catch {
