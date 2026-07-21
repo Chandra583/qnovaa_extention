@@ -142,6 +142,7 @@ export function App(): ReactElement {
         address={address}
         backupVerified={backupVerified}
         activeChainId={chainId}
+        onNetworkChange={setChainId}
         onReceive={() => setRoute('receive')}
         onSend={() => setRoute('send')}
         onActivity={() => setRoute('activity')}

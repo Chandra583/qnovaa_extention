@@ -321,6 +321,14 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
   - [x] 1.8.5.4 🔒 `SendFlow` seeds curated tokens in a `useState` INITIALIZER — remount on switch
         (`key={chainId}`) or mainnet's QNC/USDT/USDC/BUSD chips linger onto testnet, where those
         addresses are meaningless. [[SECURITY]] calls a wrong token address a fund-loss bug.
+  - [x] 1.8.5.5 Surface the network toggle on the WALLET screen — ADDED 2026-07-21 by founder
+        instruction ("a toggle to test"). The selector existed only in Settings, two navigations away.
+        Extracted the Settings switch (Active badge + Testnet/Mainnet + the 🔒 mainnet-confirm) into a
+        shared `settings/NetworkToggle.tsx`, rendered by BOTH Settings and the wallet screen — ONE
+        implementation of the confirm, so it cannot drift. 🔒 ADR-019 held: switching TO mainnet still
+        routes through the confirm (nothing written until confirmed); leaving mainnet is instant. The
+        balance hero updates in place (BalancesPanel derives from the `activeChainId` prop, no remount).
+        e2e: switch straight from the wallet screen, confirm-gated, persists across reopen.
 - **DONE when:** v0.1.0 installable from unlisted listing by an invited tester; a thrown
   test error appears in Sentry with no PII; beta runs on TESTNET by default with an explicit
   opt-in switch for mainnet (**1.8.5** — the task that criterion always needed).

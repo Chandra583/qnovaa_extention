@@ -160,6 +160,40 @@ test('confirming switches to mainnet, and it survives a reopen', async () => {
   }
 });
 
+test('switches network straight from the wallet screen — no trip to Settings', async () => {
+  const { context, extensionId } = await launchExtension();
+  try {
+    await blockRpc(context);
+    const { page, address } = await freshWallet(context, extensionId);
+    await seedBalances(page, address);
+    await unlockPopup(page, extensionId); // reopen with the seeded cache, on the wallet screen
+
+    // The toggle is right here on the main screen — still testnet, hero reads tBNB zero.
+    await expect(page.getByTestId('network-active')).toHaveText('BNB Smart Chain Testnet');
+    await expect(page.getByTestId('active-balance')).toHaveText('0.0');
+
+    // 🔒 Switching TO mainnet from the wallet screen still routes through the confirm — the guard is
+    // the same one implementation as Settings, so nothing is written until the user confirms.
+    await page.getByTestId('network-mainnet').click();
+    await expect(page.getByTestId('network-confirm')).toBeVisible();
+    expect(await networkKey(page), 'mainnet written before confirm on the wallet screen').toBeNull();
+
+    await page.getByTestId('network-confirm-go').click();
+
+    // The hero updates IN PLACE (WalletScreen does not remount) to mainnet's 0.005 BNB, and it persisted.
+    await expect(page.getByTestId('network-active')).toHaveText('BNB Smart Chain');
+    await expect(page.getByTestId('active-balance')).toHaveText('0.005');
+    expect(await networkKey(page)).not.toBeNull();
+
+    // Leaving mainnet is the safe direction — instant, no confirm.
+    await page.getByTestId('network-testnet').click();
+    await expect(page.getByTestId('network-active')).toHaveText('BNB Smart Chain Testnet');
+    await expect(page.getByTestId('active-balance')).toHaveText('0.0');
+  } finally {
+    await context.close();
+  }
+});
+
 test('🔒 wipe returns the device to testnet — no silent mainnet after a reset', async () => {
   const { context, extensionId } = await launchExtension();
   try {

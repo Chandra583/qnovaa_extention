@@ -13,6 +13,7 @@ import type { VaultClient } from '../vault/client';
 import { BalancesPanel } from './BalancesPanel';
 import { clearHistorySettings } from '../settings/history-settings';
 import { clearNetwork, type ActiveChainId } from '../settings/network';
+import { NetworkToggle } from '../settings/NetworkToggle';
 import { clearTokens } from '../settings/tokens';
 import { Alert, Badge, Button, Card, Field, Notice, Screen } from '../ui';
 
@@ -24,6 +25,7 @@ interface Props {
   readonly address: string;
   readonly backupVerified: boolean;
   readonly activeChainId: ActiveChainId;
+  readonly onNetworkChange: (chainId: ActiveChainId) => void;
   readonly onReceive: () => void;
   readonly onSend: () => void;
   readonly onActivity: () => void;
@@ -38,6 +40,7 @@ export function WalletScreen({
   address,
   backupVerified,
   activeChainId,
+  onNetworkChange,
   onReceive,
   onSend,
   onActivity,
@@ -94,6 +97,13 @@ export function WalletScreen({
       <div className="stack">
         {/* task 1.6: balances — active chain prominent + read-only ETH/Polygon */}
         <BalancesPanel storage={storage} address={address} activeChainId={activeChainId} />
+
+        {/* Quick network switch — the same selector as Settings (🔒 mainnet still confirms). */}
+        <NetworkToggle
+          storage={storage}
+          activeChainId={activeChainId}
+          onNetworkChange={onNetworkChange}
+        />
 
         <div>
           <span className="label">Account 1</span>
