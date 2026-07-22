@@ -282,6 +282,35 @@ describe('EtherscanHistoryProvider', () => {
     expect(calls).toHaveLength(0);
   });
 
+  it('keyless (proxy) mode: an empty key DOES fetch — via the proxy baseUrl, with NO apikey param (1.5.10)', async () => {
+    const { impl, calls } = stubFetch(ok([row()]));
+    const provider = new EtherscanHistoryProvider(97, {
+      apiKey: '',
+      keyless: true,
+      baseUrl: 'https://qnovaa-history.example.workers.dev/',
+      fetchImpl: impl,
+    });
+    await provider.listNativeTransfers({ chainId: 97, address: ME, limit: 25 });
+
+    expect(calls).toHaveLength(1);
+    const url = new URL(calls[0]?.url ?? '');
+    // Hits the PROXY, not Etherscan directly.
+    expect(url.origin + url.pathname).toBe('https://qnovaa-history.example.workers.dev/');
+    // 🔒 The client URL carries NO key — the proxy injects it server-side.
+    expect(url.searchParams.has('apikey')).toBe(false);
+    expect(url.searchParams.get('chainid')).toBe('97');
+    expect(url.searchParams.get('action')).toBe('txlist');
+    expect(url.searchParams.get('address')).toBe(ME);
+  });
+
+  it('🔒 a user key IS sent as apikey when present (direct-to-Etherscan override)', async () => {
+    const { impl, calls } = stubFetch(ok([row()]));
+    const provider = new EtherscanHistoryProvider(97, { apiKey: KEY, fetchImpl: impl });
+    await provider.listNativeTransfers({ chainId: 97, address: ME, limit: 25 });
+    const url = new URL(calls[0]?.url ?? '');
+    expect(url.searchParams.get('apikey')).toBe(KEY);
+  });
+
   it('aborts a hung request rather than hanging the activity screen', async () => {
     vi.useFakeTimers();
     try {
