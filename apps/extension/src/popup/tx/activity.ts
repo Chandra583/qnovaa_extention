@@ -38,6 +38,12 @@ export interface ActivityItem {
   /** ms epoch — block time when known, else when we broadcast it. */
   readonly at: number;
   readonly source: 'local' | 'remote';
+  /**
+   * Human native-coin gas fee paid (e.g. "0.000021 tBNB"), set ONLY for our own outgoing sends
+   * once mined. Always native currency — even a token send pays gas in the native coin. Undefined
+   * while pending, for received rows, and for rows written before gas capture existed.
+   */
+  readonly fee?: string;
 }
 
 /** Everything but the merge key — assigned by `toActivity` when the row goes into the map. */
@@ -73,8 +79,15 @@ function fromRemoteToken(tx: TokenTransferTx): Row {
   };
 }
 
-function fromLocal(tx: PendingTx, address: string): Row {
+function fromLocal(tx: PendingTx, address: string, nativeSymbol: string): Row {
   const direction = deriveDirection(tx.from, tx.to, address);
+  // Fee = gasUsed × gasPrice, in the native coin. Only knowable for our OWN sends, and only once
+  // mined (gasUsed arrives with the receipt at reconcile). Both fields optional → guard both.
+  let fee: string | undefined;
+  if (direction === 'out' && tx.gasUsedWei !== undefined && tx.gasPriceWei !== undefined) {
+    const feeWei = BigInt(tx.gasUsedWei) * BigInt(tx.gasPriceWei);
+    fee = `${formatAmount(feeWei, NATIVE_DECIMALS)} ${nativeSymbol}`;
+  }
   return {
     hash: tx.hash,
     chainId: tx.chainId,
@@ -84,6 +97,7 @@ function fromLocal(tx: PendingTx, address: string): Row {
     status: tx.status,
     at: tx.submittedAt,
     source: 'local',
+    ...(fee !== undefined ? { fee } : {}),
   };
 }
 
@@ -144,17 +158,23 @@ export function toActivity(
 
   for (const tx of pending) {
     const key = tx.hash.toLowerCase();
+    const local = fromLocal(tx, address, nativeSymbol);
     const remoteItem = byKey.get(key);
     if (remoteItem) {
       // 🔒 THE LOCAL LABEL WINS. `txlist` only reports NATIVE value, which is 0 for a BEP-20
       // send — taking the remote label would silently turn "25 USDT" into "0 tBNB" and regress
-      // 1.5.6. Keep the remote block time and status (they are real), keep our label.
-      byKey.set(key, { ...remoteItem, label: tx.label, source: 'local' });
+      // 1.5.6. Keep the remote block time and status (they are real), keep our label AND our fee.
+      byKey.set(key, {
+        ...remoteItem,
+        label: local.label,
+        source: 'local',
+        ...(local.fee !== undefined ? { fee: local.fee } : {}),
+      });
       continue;
     }
     // Not in the index: still in the mempool, or the feature is off. Either way it is ours and
     // it must show — this is what keeps a just-sent tx visible.
-    set(key, fromLocal(tx, address));
+    set(key, local);
   }
 
   return [...byKey.values()].sort((a, b) => {

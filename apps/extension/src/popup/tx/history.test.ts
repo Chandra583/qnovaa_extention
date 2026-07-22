@@ -73,15 +73,16 @@ describe('fetchRemoteHistory', () => {
     expect(result.error).toBeNull();
   });
 
-  it('🔒 enabled with no key ⇒ no-key, and still no provider', async () => {
-    const factory = factoryReturning([TX]);
+  it('enabled with NO key ⇒ builds a keyless (proxy) provider — receives now just work (1.5.10)', async () => {
+    const factory = factoryReturning([TX], [TOKEN_TX]);
     const result = await fetchRemoteHistory({ enabled: true, apiKey: '' }, factory, 97, ME);
 
-    expect(factory).not.toHaveBeenCalled();
-    expect(result).toEqual({ txs: [], tokens: [], error: 'no-key' });
+    // The factory is called with an empty key; config/history routes that to the proxy.
+    expect(factory).toHaveBeenCalledWith(97, '');
+    expect(result).toEqual({ txs: [TX], tokens: [TOKEN_TX], error: null });
   });
 
-  it('returns BOTH native and token rows when enabled and configured', async () => {
+  it('enabled WITH the user’s own key ⇒ the key is passed through (direct-to-Etherscan override)', async () => {
     const factory = factoryReturning([TX], [TOKEN_TX]);
     const result = await fetchRemoteHistory({ enabled: true, apiKey: 'KEY' }, factory, 97, ME);
 

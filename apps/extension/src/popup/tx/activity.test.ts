@@ -190,4 +190,52 @@ describe('toActivity', () => {
     const second = toActivity([], [b, a], [], ME, 'tBNB').map((i) => i.hash);
     expect(first).toEqual(second);
   });
+
+  // Gas fee on our own sends (1.5.9).
+  it('shows the gas fee paid on an outgoing send: gasUsed × gasPrice, in the native coin', () => {
+    const [item] = toActivity(
+      [local({ status: 'confirmed', gasUsedWei: '21000', gasPriceWei: '1000000000' })],
+      [],
+      [],
+      ME,
+      'tBNB',
+    );
+    expect(item?.direction).toBe('out');
+    expect(item?.fee).toBe('0.000021 tBNB'); // 21000 × 1 gwei
+  });
+
+  it('🔒 a TOKEN send pays gas in the NATIVE coin — the fee is tBNB even though the label is USDT', () => {
+    const [item] = toActivity(
+      [local({ valueWei: '0', label: '25 USDT', gasUsedWei: '50000', gasPriceWei: '3000000000' })],
+      [],
+      [],
+      ME,
+      'tBNB',
+    );
+    expect(item?.label).toBe('25 USDT');
+    expect(item?.fee).toBe('0.00015 tBNB'); // 50000 × 3 gwei, native
+  });
+
+  it('has no fee before the tx is mined (gasUsed unknown) or on old rows without gas data', () => {
+    const [pendingRow] = toActivity([local({ gasPriceWei: '1000000000' })], [], [], ME, 'tBNB');
+    expect(pendingRow?.fee).toBeUndefined(); // no gasUsedWei yet
+    const [oldRow] = toActivity([local({ status: 'confirmed' })], [], [], ME, 'tBNB');
+    expect(oldRow?.fee).toBeUndefined(); // neither field present
+  });
+
+  it('never attaches a fee to a received row — we did not pay its gas', () => {
+    const [item] = toActivity([], [remote()], [], ME, 'tBNB');
+    expect(item?.direction).toBe('in');
+    expect(item?.fee).toBeUndefined();
+  });
+
+  it('keeps our fee on a merged row (explorer-indexed AND locally sent)', () => {
+    const pending = [
+      local({ hash: '0xdup', gasUsedWei: '21000', gasPriceWei: '1000000000' }),
+    ];
+    const indexed = [remote({ hash: '0xdup', from: ME.toLowerCase(), to: OTHER.toLowerCase(), direction: 'out' })];
+    const [item] = toActivity(pending, indexed, [], ME, 'tBNB');
+    expect(item?.source).toBe('local');
+    expect(item?.fee).toBe('0.000021 tBNB');
+  });
 });

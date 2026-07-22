@@ -6,7 +6,9 @@ import tseslint from 'typescript-eslint';
 import globals from 'globals';
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/node_modules/**', '**/coverage/**', '**/playwright-report/**'] },
+  // history-proxy is a standalone Cloudflare Worker with its own toolchain + types (see its README);
+  // it is not part of the extension bundle and is linted/typed by wrangler, not the workspace.
+  { ignores: ['**/dist/**', '**/node_modules/**', '**/coverage/**', '**/playwright-report/**', 'history-proxy/**'] },
   eslint.configs.recommended,
   tseslint.configs.strict,
   tseslint.configs.stylistic,

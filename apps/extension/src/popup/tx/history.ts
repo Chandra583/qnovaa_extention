@@ -45,13 +45,12 @@ export async function fetchRemoteHistory(
   chainId: ChainId,
   address: string,
 ): Promise<RemoteHistory> {
-  // 🔒 THE GATE. Off, or no key ⇒ we do not even build a provider. Note this returns a null
-  // error for the plain "off" case: being off is not a failure, and must not raise a notice.
-  if (!settings.enabled) {
-    return NOTHING;
-  }
+  // 🔒 THE GATE. Off ⇒ we do not even build a provider, so nothing reaches the network (the
+  // privacy off-switch; a unit test asserts the factory is never called here). Being off is not a
+  // failure, so the error is null. When ON, we always build a provider — keyless via the proxy, or
+  // direct with the user's own key (1.5.10). `isHistoryConfigured` now means simply "enabled".
   if (!isHistoryConfigured(settings)) {
-    return { txs: [], tokens: [], error: 'no-key' };
+    return NOTHING;
   }
 
   try {

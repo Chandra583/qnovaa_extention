@@ -143,10 +143,23 @@ these trustworthy is the address, cross-checked against the canonical deployment
 the contract returns. Any FUTURE curated entry needs the same treatment: verify the address against
 an independent source, and never let a matching symbol stand in for that.
 
-### 🔮 `@noble/post-quantum` — NOT SHIPPED
-Reserved for the **testnet-only** investor demo (scheme `0x01`, ML-DSA-44, demo-flag builds only —
-[[phases]] 1.9, ADR-007). It must never reach a mainnet chain ID. Production PQ replaces it with
-liboqs-wasm **after** the third-party audit.
+### `@noble/post-quantum` — pinned **0.6.1** (🔒 testnet demo only)
+- **Used for:** ML-DSA-44 signing (scheme `0x01`) — the `MlDsaSigner` behind the investor
+  hybrid-PQ demo on BSC testnet ([[phases]] 1.9.1, ADR-007). Its whole job is to *prove the
+  `Signer` seam*: a PQ scheme radically unlike ECDSA slots in behind the same interface.
+- **Why:** a pure-TypeScript FIPS-204 implementation. It proves crypto-agility WITHOUT pulling
+  liboqs-wasm (the production PQ path) forward, so the audit surface stays demo-only. Being
+  pure-JS it adds **no WASM and needs no CSP relaxation** — the popup `boundary.spec.ts`
+  "no WebAssembly" assertion is unaffected.
+- **Params:** ML-DSA-44 (128-bit security). Signature **2,420 B**, public key **1,312 B**,
+  secret key 2,560 B; keygen is deterministic in a **32-byte seed**. The demo signs
+  deterministically (`extraEntropy: false`) so the flow is reproducible on screen.
+- **Audit status:** not independently audited; **not FIPS-validated**. FIPS-204 (ML-DSA) is a
+  final NIST standard, but this library is **not** a validated implementation of it. 🔒 It is
+  testnet/demo only: `MlDsaSigner.sign()` refuses any chainId but `97` at the core level
+  (1.9.1); the demo-build-flag exclusion from beta/store builds lands in 1.9.3/1.9.4. It must
+  **never** reach a mainnet chain ID. Production PQ replaces it with liboqs-wasm **after** the
+  third-party audit.
 
 ### Banned, permanently
 - **Hand-rolled primitives.** Any of them. [[rules]] §1.

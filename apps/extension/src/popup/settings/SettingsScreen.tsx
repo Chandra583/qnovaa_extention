@@ -75,8 +75,9 @@ export function SettingsScreen({
       </h2>
 
       <p className="faint" style={{ marginTop: 0 }}>
-        Your Activity list shows only what you sent from this device. Money you <em>receive</em>{' '}
-        moves your balance but has no row, because finding it means asking a block explorer.
+        Your Activity list shows transfers you <em>received</em>, not just what you sent. Finding
+        received transfers means asking a block explorer, so QNovaa does this for you through a
+        private relay — no setup, no key needed.
       </p>
 
       <label className="field" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -86,29 +87,29 @@ export function SettingsScreen({
           checked={settings.enabled}
           onChange={(e) => void save({ ...settings, enabled: e.target.checked })}
         />
-        <span>Show incoming transfers (uses Etherscan)</span>
+        <span>Show incoming transfers</span>
       </label>
 
-      {/* 🔒 The disclosure. Stated plainly, at the moment of consent — see the file header. */}
+      {/* 🔒 The disclosure. Stated plainly — the default now phones home; say so, and offer the outs. */}
       <p className="faint" style={{ marginTop: 0 }}>
-        This uses <strong>your own</strong> Etherscan API key — QNovaa ships none and sends nothing
-        by default. Turning this on tells Etherscan your address, and because the key is tied to
-        your Etherscan account, it links those lookups to <strong>you</strong>, not just to an
-        anonymous IP. That is why it is off unless you choose otherwise. Get a free key at{' '}
+        When on, the wallet asks QNovaa's relay for transfers to your address. The relay keeps no
+        logs, but it does see your address. Two ways to be more private: turn this off (then nothing
+        is sent), or paste <strong>your own</strong> Etherscan key below — that routes lookups
+        straight to Etherscan, never through QNovaa. Get a free key at{' '}
         <a className="link" href="https://etherscan.io/apis" target="_blank" rel="noreferrer">
           etherscan.io/apis ↗
         </a>
       </p>
 
       <Field
-        label="Etherscan API key"
+        label="Use your own Etherscan key (optional, more private)"
         id="etherscan-key"
         data-testid="history-key"
         // 🔒 password, not text: the popup is a small window that people open in public.
         type="password"
         autoComplete="off"
         spellCheck={false}
-        placeholder="Paste your key"
+        placeholder="Paste your key (optional)"
         value={settings.apiKey}
         onChange={(e) => {
           setSettings({ ...settings, apiKey: e.target.value.trim() });

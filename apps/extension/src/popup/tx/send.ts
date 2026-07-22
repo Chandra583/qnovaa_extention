@@ -155,6 +155,9 @@ export async function send(
     to: prepared.intent.to,
     valueWei: prepared.intent.value.toString(),
     label: `${prepared.displayAmount} ${prepared.displaySymbol}`,
+    // Gas price is fixed at broadcast (legacy type-0); combined with the receipt's gasUsed at
+    // reconcile it yields the fee the activity list shows.
+    gasPriceWei: prepared.intent.gasPrice.toString(),
     submittedAt: nowMs,
     status: 'pending',
   });

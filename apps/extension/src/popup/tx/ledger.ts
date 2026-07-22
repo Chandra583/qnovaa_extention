@@ -25,6 +25,12 @@ export interface PendingTx {
   /** Human label of what was sent (e.g. "25 USDT" or "0.1 tBNB") — token amounts live in calldata,
    *  so this is captured at send time for the activity list. */
   readonly label: string;
+  /** Gas price paid, decimal wei string, captured at send time (legacy type-0 pricing → this is
+   *  the effective price). Optional: rows written before this field existed simply lack it. */
+  readonly gasPriceWei?: string;
+  /** Gas units actually used, decimal wei string, captured from the receipt once mined. Undefined
+   *  while pending. Combined with gasPriceWei this gives the fee paid (gasUsed × gasPrice). */
+  readonly gasUsedWei?: string;
   /** ms epoch when we broadcast it. Passed in — never generated here (deterministic under test). */
   readonly submittedAt: number;
   readonly status: 'pending' | 'confirmed' | 'failed';
@@ -97,7 +103,13 @@ export async function reconcile(
       receipt = null; // transient RPC failure — leave it pending, retry next reconcile
     }
     if (receipt) {
-      ledger[tx.hash] = { ...tx, status: receipt.status === 1 ? 'confirmed' : 'failed' };
+      // Capture gasUsed here — it is the ONLY moment we see it, and dropping it (as this used to)
+      // is why the activity list could never show the fee paid. gasPrice was stored at send time.
+      ledger[tx.hash] = {
+        ...tx,
+        status: receipt.status === 1 ? 'confirmed' : 'failed',
+        gasUsedWei: receipt.gasUsed.toString(),
+      };
       changed = true;
     }
   }

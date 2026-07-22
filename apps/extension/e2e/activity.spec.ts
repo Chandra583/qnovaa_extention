@@ -50,3 +50,39 @@ test('activity: empty state, then a seeded tx renders with status + explorer lin
     await context.close();
   }
 });
+
+test('activity: a mined send shows the gas fee paid (1.5.9)', async () => {
+  const { context, extensionId } = await launchExtension();
+  try {
+    const page = await openOnboarding(context, extensionId);
+    await addAuthenticator(page, false);
+    await page.reload();
+    await createWallet(page);
+    await unlockPopup(page, extensionId);
+
+    // Seed a CONFIRMED send carrying the gas fields reconcile now captures: gasUsed 21000 units
+    // at 1 gwei ⇒ fee 0.000021 tBNB.
+    await page.evaluate((key) => {
+      const tx = {
+        hash: '0xfee0000000000000000000000000000000000000000000000000000000000fee',
+        chainId: 97,
+        from: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266',
+        nonce: 0,
+        to: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
+        valueWei: '100000000000000000',
+        label: '0.1 tBNB',
+        gasPriceWei: '1000000000',
+        gasUsedWei: '21000',
+        submittedAt: 1,
+        status: 'confirmed',
+      };
+      return chrome.storage.local.set({ [key]: JSON.stringify({ [tx.hash]: tx }) });
+    }, LEDGER_KEY);
+
+    await page.getByTestId('goto-activity').click();
+    await expect(page.getByTestId('activity-row')).toHaveCount(1);
+    await expect(page.getByTestId('activity-fee')).toHaveText('Fee 0.000021 tBNB');
+  } finally {
+    await context.close();
+  }
+});

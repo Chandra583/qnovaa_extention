@@ -296,10 +296,16 @@ export function parseTokenTxList(
   return rows;
 }
 
-/** Construction options. `baseUrl` exists for tests only — the shell never sets it. */
+/** Construction options. `baseUrl` points at a proxy when the shell runs in keyless mode. */
 export interface EtherscanOptions {
-  /** 🔒 The USER'S key. QNovaa has none to pass here. */
+  /** The key. Empty is only valid together with `keyless` (a proxy then injects the real one). */
   readonly apiKey: string;
+  /**
+   * Keyless (proxy) mode: `baseUrl` is a QNovaa proxy that injects the shared key server-side, so
+   * an empty `apiKey` is legitimate and no `apikey` param is sent. Direct-to-Etherscan use leaves
+   * this false, where an empty key still fails closed (no keyless request ever hits Etherscan raw).
+   */
+  readonly keyless?: boolean;
   readonly fetchImpl?: FetchLike;
   readonly timeoutMs?: number;
   readonly baseUrl?: string;
@@ -309,6 +315,7 @@ export interface EtherscanOptions {
 export class EtherscanHistoryProvider implements HistoryProvider {
   readonly chainId: ChainId;
   readonly #apiKey: string;
+  readonly #keyless: boolean;
   readonly #fetch: FetchLike;
   readonly #timeoutMs: number;
   readonly #baseUrl: string;
@@ -321,6 +328,7 @@ export class EtherscanHistoryProvider implements HistoryProvider {
     }
     this.chainId = chainId;
     this.#apiKey = options.apiKey;
+    this.#keyless = options.keyless ?? false;
     this.#fetch = options.fetchImpl ?? ((url, init) => fetch(url, init));
     this.#timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.#baseUrl = options.baseUrl ?? ETHERSCAN_V2_URL;
@@ -343,8 +351,9 @@ export class EtherscanHistoryProvider implements HistoryProvider {
    * between the two endpoints.
    */
   async #request(action: 'txlist' | 'tokentx', query: HistoryQuery): Promise<unknown> {
-    if (this.#apiKey === '') {
-      // 🔒 Never reaches the network. The shell gates on this too; this is the backstop.
+    if (this.#apiKey === '' && !this.#keyless) {
+      // 🔒 Direct-to-Etherscan with no key never reaches the network. The shell gates on this too;
+      // this is the backstop. In keyless (proxy) mode the proxy holds the key, so this does not fire.
       throw new HistoryError('no-key', 'add your Etherscan API key to see incoming transfers');
     }
 
@@ -358,8 +367,12 @@ export class EtherscanHistoryProvider implements HistoryProvider {
       page: '1',
       offset: String(query.limit),
       sort: 'desc',
-      apikey: this.#apiKey,
     });
+    // 🔒 Only send our key when we actually have one. In keyless mode the proxy injects it, so the
+    // client URL carries no key at all.
+    if (this.#apiKey !== '') {
+      params.set('apikey', this.#apiKey);
+    }
 
     const controller = new AbortController();
     const timer = setTimeout(() => {

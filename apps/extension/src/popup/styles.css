@@ -844,6 +844,8 @@ textarea {
 /* Incoming (1.5.7). Colour REINFORCES the +/− sign, it does not replace it: the sign carries the
    meaning for anyone who cannot separate green from the default text. */
 .activity__amt--in { color: var(--success); }
+/* Gas fee paid on our own sends (1.5.9) — a quiet sub-line; `.faint` supplies the muted colour. */
+.activity__fee { font-size: 11.5px; }
 
 /* ── balances dashboard (1.6) ───────────────────────────────────────────── */
 .balance-hero {

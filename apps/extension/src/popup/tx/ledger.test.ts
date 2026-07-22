@@ -85,6 +85,20 @@ describe('reconcile', () => {
     const list = await reconcile(storage, providerFor);
     expect(list.find((t) => t.hash === '0xok')?.status).toBe('confirmed');
     expect(list.find((t) => t.hash === '0xbad')?.status).toBe('failed');
+    // 1.5.9: reconcile captures gasUsed from the receipt (it used to discard it) so the activity
+    // list can show the fee paid. Even a reverted tx burns gas, so '0xbad' carries it too.
+    expect(list.find((t) => t.hash === '0xok')?.gasUsedWei).toBe('21000');
+    expect(list.find((t) => t.hash === '0xbad')?.gasUsedWei).toBe('21000');
+  });
+
+  it('1.5.9: gasPriceWei recorded at send survives to reconcile, giving fee = gasUsed × gasPrice', async () => {
+    const storage = memStorage();
+    await recordPending(storage, { ...pending('0xfee', 0), gasPriceWei: '1000000000' });
+    const receipt: TxReceipt = { hash: '0xfee', status: 1, blockNumber: 1, gasUsed: 21_000n };
+    const providerFor = () => rpc({ getTransactionReceipt: async () => receipt });
+    const [row] = await reconcile(storage, providerFor);
+    expect(row?.gasPriceWei).toBe('1000000000');
+    expect(row?.gasUsedWei).toBe('21000');
   });
 
   it('leaves a still-pending tx alone on a transient RPC failure', async () => {

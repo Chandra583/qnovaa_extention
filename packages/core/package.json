@@ -14,6 +14,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@noble/post-quantum": "0.6.1",
     "ethers": "6.17.0",
     "hash-wasm": "4.12.0",
     "zod": "4.4.3"

@@ -190,6 +190,11 @@ export function ActivityScreen({
                 >
                   {shorten(item.hash)} ↗
                 </a>
+                {item.fee !== undefined && (
+                  <span className="activity__fee faint" data-testid="activity-fee">
+                    Fee {item.fee}
+                  </span>
+                )}
               </div>
               {statusBadge(item.status)}
             </li>

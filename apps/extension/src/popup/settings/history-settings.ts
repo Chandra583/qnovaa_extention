@@ -23,8 +23,21 @@ export interface HistorySettings {
   readonly apiKey: string;
 }
 
-/** 🔒 OFF, with no key. The default must be the private one (SECURITY.md A7). */
-const DEFAULTS: HistorySettings = { enabled: false, apiKey: '' };
+/**
+ * ON by default, with no user key — incoming transfers "just work" via the QNovaa proxy (1.5.10).
+ * The PRIVATE paths remain available and explicit: DISABLE the feature (no phone-home at all), or
+ * supply your OWN Etherscan key (routes direct to Etherscan, bypassing our proxy). See the 1.5.10
+ * ADR — this default reverses ADR-018's off-by-default for the shipping-to-normal-users goal.
+ */
+const DEFAULTS: HistorySettings = { enabled: true, apiKey: '' };
+
+/**
+ * 🔒 The FAIL-CLOSED fallback for a CORRUPT blob — distinct from DEFAULTS. A fresh user (no blob)
+ * gets the convenient on-by-default; but a blob we cannot parse means "something is wrong", and the
+ * safe read of "wrong" is the private one (off, no phone-home), never on. So corruption costs a
+ * feature, never privacy — the invariant survives the on-by-default flip (1.5.10).
+ */
+const CORRUPT_FALLBACK: HistorySettings = { enabled: false, apiKey: '' };
 
 function parse(raw: string | null): HistorySettings {
   if (raw === null) {
@@ -37,9 +50,7 @@ function parse(raw: string | null): HistorySettings {
       apiKey: typeof value.apiKey === 'string' ? value.apiKey : '',
     };
   } catch {
-    // 🔒 FAIL CLOSED. A corrupt blob must never be read as "enabled" — a parse bug should cost
-    // the user a feature, never their privacy.
-    return DEFAULTS;
+    return CORRUPT_FALLBACK;
   }
 }
 
@@ -64,9 +75,10 @@ export async function clearHistorySettings(storage: StorageAdapter): Promise<voi
 }
 
 /**
- * The gate: is the feature actually usable? Enabled with no key is NOT — it must resolve to a
- * "add your key" prompt, never to a request.
+ * The gate: is the feature usable? Since 1.5.10 a key is NO LONGER required — enabled is enough,
+ * because the proxy covers the keyless path. A user key, when present, is an optional override
+ * (direct-to-Etherscan) rather than a precondition.
  */
 export function isHistoryConfigured(settings: HistorySettings): boolean {
-  return settings.enabled && settings.apiKey !== '';
+  return settings.enabled;
 }

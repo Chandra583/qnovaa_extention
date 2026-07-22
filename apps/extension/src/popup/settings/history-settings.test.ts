@@ -28,9 +28,9 @@ function memStorage(seed?: Record<string, string>) {
 const KEY = 'qnovaa.history.settings.v1';
 
 describe('history settings', () => {
-  it('🔒 defaults to OFF with no key — the default must be the private one', async () => {
+  it('defaults to ON with no key — receives just work via the proxy (1.5.10)', async () => {
     const { storage } = memStorage();
-    expect(await readHistorySettings(storage)).toEqual({ enabled: false, apiKey: '' });
+    expect(await readHistorySettings(storage)).toEqual({ enabled: true, apiKey: '' });
   });
 
   it('🔒 reading empty storage NEVER writes (webauthn.spec asserts the exact key set)', async () => {
@@ -40,7 +40,9 @@ describe('history settings', () => {
     expect(map.size, 'reading created a storage key').toBe(0);
   });
 
-  it('🔒 a corrupt blob fails CLOSED — a parse bug costs a feature, never privacy', async () => {
+  it('🔒 a corrupt blob fails CLOSED to OFF — a parse bug costs a feature, never privacy', async () => {
+    // Distinct from the fresh-user default (ON): a blob we cannot read means "something is wrong",
+    // and the safe read of wrong is the private one — off, not the convenient default.
     const { storage } = memStorage({ [KEY]: '{not json' });
     expect(await readHistorySettings(storage)).toEqual({ enabled: false, apiKey: '' });
   });
@@ -61,12 +63,14 @@ describe('history settings', () => {
     await writeHistorySettings(storage, { enabled: true, apiKey: 'ABC123' });
     await clearHistorySettings(storage);
     expect(map.has(KEY)).toBe(false);
-    expect(await readHistorySettings(storage)).toEqual({ enabled: false, apiKey: '' });
+    // After clear there is no blob, so a read returns the fresh-user default (ON, no key).
+    expect(await readHistorySettings(storage)).toEqual({ enabled: true, apiKey: '' });
   });
 
-  it('🔒 enabled with no key is NOT configured — it must prompt, never request', () => {
-    expect(isHistoryConfigured({ enabled: true, apiKey: '' })).toBe(false);
-    expect(isHistoryConfigured({ enabled: false, apiKey: 'ABC123' })).toBe(false);
+  it('configured == enabled (1.5.10): a key is no longer required — the proxy covers keyless', () => {
+    expect(isHistoryConfigured({ enabled: true, apiKey: '' })).toBe(true);
     expect(isHistoryConfigured({ enabled: true, apiKey: 'ABC123' })).toBe(true);
+    expect(isHistoryConfigured({ enabled: false, apiKey: 'ABC123' })).toBe(false);
+    expect(isHistoryConfigured({ enabled: false, apiKey: '' })).toBe(false);
   });
 });

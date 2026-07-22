@@ -248,6 +248,14 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
       row can't hide real tokens. `toActivity` merges a third source, keyed `hash#token` so two tokens in
       one tx both show (hence `ActivityItem.id`); our own token sends dedupe to the local label. Boundary
       spec extended: worker excludes `tokentx`, popup includes it. e2e: inbound USDT shows `+25.0 USDT`.
+- [x] 1.5.9 Gas fee on sent transactions in Activity — the list showed WHAT you sent but never what
+      it cost. `reconcile` was fetching the receipt for status and discarding `gasUsed`; now it keeps
+      it (`gasUsedWei`), and `send` records the tx's `gasPriceWei`. `toActivity`/`fromLocal` derive the
+      fee (`gasUsed × gasPrice`) in the NATIVE coin — even for a token send — and render a quiet
+      "Fee …" sub-line on our own outgoing rows once mined. Both ledger fields OPTIONAL → old rows and
+      pending rows simply show no fee (no migration). No Etherscan key needed. Tests: ledger captures
+      gasUsed; activity derives native fee (incl. token→native) and never fees received/pending rows;
+      e2e asserts a mined send shows `Fee 0.000021 tBNB`. Received transfers untouched (still opt-in).
 - **DONE when:** on BSC TESTNET e2e — send tBNB and a test BEP-20 end-to-end from a fresh
   wallet; simulation blocks a deliberately reverting tx with readable reason; unlimited
   approval triggers the warning path; nonce ledger survives popup close/reopen mid-pending;
@@ -336,7 +344,7 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
 ## Step 1.9 — PARALLEL TRACK: investor testnet hybrid demo
 **Blocked by:** 1.2 (needs Signer interface only). Runs alongside 1.5–1.8. NOT part of beta build.
 
-- [ ] 1.9.1 `MlDsaSigner` (ML-DSA-44 via `@noble/post-quantum`) registered as scheme `0x01`
+- [x] 1.9.1 `MlDsaSigner` (ML-DSA-44 via `@noble/post-quantum`) registered as scheme `0x01`
       behind the SAME Signer interface — proves the seam
 - [ ] 1.9.2 Minimal ERC-4337 path on BSC TESTNET: prebuilt Dilithium verifier contract +
       simple account contract; public bundler (Pimlico/testnet) acceptable

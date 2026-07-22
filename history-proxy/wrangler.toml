@@ -1,0 +1,13 @@
+# QNovaa history proxy — Cloudflare Worker (phases.md 1.5.10).
+# Deploy: see README.md. The Etherscan key is a SECRET, never in this file:
+#   wrangler secret put ETHERSCAN_KEY
+name = "qnovaa-history"
+main = "src/worker.ts"
+compatibility_date = "2024-11-01"
+
+# Per-IP rate limiting + response cache. Create the namespace once with:
+#   wrangler kv namespace create RATE
+# then paste the returned id below. The Worker fails OPEN if this is absent, so it is optional.
+# [[kv_namespaces]]
+# binding = "RATE"
+# id = "<paste-kv-namespace-id-here>"
