@@ -27,16 +27,14 @@ import { listPending, reconcile, type PendingTx } from '../tx/ledger';
 import { toActivity, type ActivityItem } from '../tx/activity';
 import { fetchRemoteHistory, isTerminal } from '../tx/history';
 import { historyProviderFor } from '../../config/history';
+import { DISPLAY_CHAINS, chainConfig } from '../../config/chains';
 import { readHistorySettings, type HistorySettings } from '../settings/history-settings';
 import { Badge, Button, Notice, Screen } from '../ui';
 
 interface Props {
   readonly storage: StorageAdapter;
   readonly providerFor: (chainId: ChainId) => RpcProvider;
-  readonly explorerUrl: string;
   readonly address: string;
-  readonly chainId: ChainId;
-  readonly nativeSymbol: string;
   readonly onBack: () => void;
   readonly onSettings: () => void;
 }
@@ -81,10 +79,7 @@ function historyNotice(code: HistoryErrorCode): string {
 export function ActivityScreen({
   storage,
   providerFor,
-  explorerUrl,
   address,
-  chainId,
-  nativeSymbol,
   onBack,
   onSettings,
 }: Props): ReactElement {
@@ -93,12 +88,15 @@ export function ActivityScreen({
   const [settings, setSettings] = useState<HistorySettings>(OFF);
   const [historyError, setHistoryError] = useState<HistoryErrorCode | null>(null);
 
-  /** Remote rows for this session. A ref, not state: the poll reads it without re-subscribing. */
-  const remote = useRef<readonly HistoryTx[]>([]);
-  /** Remote BEP-20 rows for this session (task 1.5.8) — same lifetime, same rationale as `remote`. */
-  const remoteTokens = useRef<readonly TokenTransferTx[]>([]);
-  /** Once a remote fetch fails, stop asking for the rest of the session (see tx/history.ts). */
-  const stopRemote = useRef(false);
+  /**
+   * Per-chain remote rows for this session — the list is multi-chain (1.5.10), so each chain keeps
+   * its own last-known-good (mirrors balances.ts). Refs, not state: the poll reads without
+   * re-subscribing. `stoppedChains` holds chains whose remote fetch hit a terminal error this
+   * session — we stop asking them, but the others keep polling.
+   */
+  const remoteByChain = useRef<Map<ChainId, readonly HistoryTx[]>>(new Map());
+  const tokensByChain = useRef<Map<ChainId, readonly TokenTransferTx[]>>(new Map());
+  const stoppedChains = useRef<Set<ChainId>>(new Set());
 
   const refresh = useCallback(async (): Promise<boolean> => {
     let pending: PendingTx[];
@@ -108,27 +106,40 @@ export function ActivityScreen({
       pending = await listPending(storage); // offline: show what we have
     }
 
-    if (!stopRemote.current) {
-      const current = await readHistorySettings(storage);
-      setSettings(current);
-      const result = await fetchRemoteHistory(current, historyProviderFor, chainId, address);
-      // 🔒 On failure `result.txs`/`result.tokens` are [] — but we keep the PREVIOUS remote rows
-      // rather than replace them with nothing, mirroring balances.ts: a transient failure keeps
-      // last-known. Both sources move together (they succeed or fail as a pair — see tx/history.ts).
-      if (result.error === null) {
-        remote.current = result.txs;
-        remoteTokens.current = result.tokens;
+    const current = await readHistorySettings(storage);
+    setSettings(current);
+
+    if (current.enabled) {
+      // Fan out over every displayed chain in parallel (mirrors balances.ts). `fetchRemoteHistory`
+      // never throws, so one chain failing cannot affect the others — per-chain isolation is free.
+      const toFetch = DISPLAY_CHAINS.filter((c) => !stoppedChains.current.has(c));
+      const results = await Promise.all(
+        toFetch.map((c) =>
+          fetchRemoteHistory(current, historyProviderFor, c, address).then((r) => ({ chain: c, r })),
+        ),
+      );
+      let lastError: HistoryErrorCode | null = null;
+      for (const { chain, r } of results) {
+        // 🔒 On success replace this chain's rows; on failure KEEP its last-known (never blank).
+        if (r.error === null) {
+          remoteByChain.current.set(chain, r.txs);
+          tokensByChain.current.set(chain, r.tokens);
+        } else {
+          lastError = r.error;
+          if (isTerminal(r.error)) {
+            stoppedChains.current.add(chain);
+          }
+        }
       }
-      setHistoryError(result.error);
-      if (isTerminal(result.error)) {
-        stopRemote.current = true;
-      }
+      setHistoryError(lastError);
     }
 
-    setItems(toActivity(pending, remote.current, remoteTokens.current, address, nativeSymbol));
+    const allRemote = [...remoteByChain.current.values()].flat();
+    const allTokens = [...tokensByChain.current.values()].flat();
+    setItems(toActivity(pending, allRemote, allTokens, address));
     setLoaded(true);
     return pending.some((t) => t.status === 'pending');
-  }, [address, chainId, nativeSymbol, providerFor, storage]);
+  }, [address, providerFor, storage]);
 
   useEffect(() => {
     let cancelled = false;
@@ -181,10 +192,15 @@ export function ActivityScreen({
                   {sign(item.direction)}
                   {item.label}
                 </span>
+                <span className="activity__chain faint" data-testid="activity-chain">
+                  {chainConfig(item.chainId).name}
+                </span>
                 <a
                   className="link mono"
                   data-testid="activity-link"
-                  href={`${explorerUrl}/tx/${item.hash}`}
+                  // 🔒 Per-ROW explorer — the list is multi-chain, so a global URL would point an
+                  // ETH tx at BscScan. Each row links to its own chain's explorer (1.5.10).
+                  href={`${chainConfig(item.chainId).explorerUrl}/tx/${item.hash}`}
                   target="_blank"
                   rel="noreferrer"
                 >

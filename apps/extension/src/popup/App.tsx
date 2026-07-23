@@ -154,15 +154,12 @@ export function App(): ReactElement {
   }
 
   if (route === 'activity' && address !== null) {
-    const chain = chainConfig(chainId);
+    // Activity is multi-chain (1.5.10) — it self-sources DISPLAY_CHAINS, so no single-chain props.
     return (
       <ActivityScreen
         storage={storageRef.current}
         providerFor={providerFor}
-        explorerUrl={chain.explorerUrl}
         address={address}
-        chainId={chainId}
-        nativeSymbol={chain.nativeSymbol}
         onBack={() => setRoute('wallet')}
         onSettings={() => setRoute('settings')}
       />

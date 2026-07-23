@@ -478,4 +478,29 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   read-only badge now keys off "is this the active chain" rather than `isSignCapable`, which was
   TRUE for 56 and would have rendered mainnet as spendable when it is not.
 
+- **ADR-020 (2026-07, accepted, FOUNDER-APPROVED):** Incoming history is **ON by default** via a
+  QNovaa-hosted **proxy** (a stateless Cloudflare Worker, `history-proxy/`) that holds one shared
+  Etherscan V2 key server-side. A user's **own** key stays supported as an optional override.
+  **This reverses ADR-018's off-by-default + user-key-required posture** — recorded here, not hidden.
+  Why: ADR-018 made incoming history correct but not *usable* — shipping to normal users, nobody
+  registers on Etherscan and pastes a key, so "money arrived but Activity is empty" persists for
+  everyone. Etherscan V2 already serves all four chains from one endpoint with one key, so a
+  ~50-line proxy that injects the key server-side makes receives just work with zero setup. **No DB,
+  no indexer** — those only matter past Etherscan's free tier (100k/day; swap to a paid key, no code
+  change). The client ships only the proxy URL (`VITE_HISTORY_PROXY_URL`) — **still no key in client
+  code**, so decision D's letter holds; a URL is not a secret. What changes is the *spirit* of
+  ADR-018's "never phone home": by default the wallet now contacts QNovaa's proxy, which sees the
+  user's address and chains. The privacy cost is bounded and disclosed: the proxy keeps **no logs**
+  of addresses/IPs, is a **closed relay** (only `module=account` + `action∈{txlist,tokentx}` for
+  known chains + a well-formed address; else 400 — it cannot be used as a general Etherscan key),
+  and short-caches + rate-limits. Two escape hatches remain first-class: **disable** the feature
+  (zero phone-home — an e2e asserts zero requests) or paste **your own key** (routes direct to
+  Etherscan, never through us — an e2e asserts the `apikey` goes to `api.etherscan.io`). Implemented
+  keyless via `EtherscanOptions.keyless` (empty key + proxy `baseUrl`, no `apikey` param; the
+  direct-use empty-key backstop still throws). The crypto-worker boundary is untouched — history is
+  main-thread only (ADR-014), and `boundary.spec.ts` still proves the worker carries no explorer
+  client. Default flips to `{ enabled: true, apiKey: '' }`, but a **corrupt** settings blob still
+  fails closed to OFF (fresh-user default ≠ corruption fallback) so a parse bug costs a feature,
+  never privacy.
+
 *(New ADRs append below. An architecture change without an ADR is an undocumented change — revert it.)*

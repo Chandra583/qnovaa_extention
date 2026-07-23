@@ -256,6 +256,18 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
       pending rows simply show no fee (no migration). No Etherscan key needed. Tests: ledger captures
       gasUsed; activity derives native fee (incl. token→native) and never fees received/pending rows;
       e2e asserts a mined send shows `Fee 0.000021 tBNB`. Received transfers untouched (still opt-in).
+- [x] 1.5.10 Keyless, multi-chain incoming history via a QNovaa proxy (ADR-020, FOUNDER-APPROVED —
+      REVERSES ADR-018 off-by-default). Normal users will never register for an Etherscan key, so
+      receives were invisible. Fix: a stateless Cloudflare Worker (`history-proxy/`) holds ONE shared
+      Etherscan V2 key server-side; the wallet calls the proxy (client ships only a URL, still no key).
+      Incoming history is now ON by default; a user's own key remains an optional override that routes
+      direct to Etherscan. Core: `EtherscanOptions.keyless` (empty key + proxy baseUrl, no `apikey`;
+      direct-use empty-key backstop still throws). Settings default → `{enabled:true}`; corrupt blob
+      still fails closed to OFF. Multi-chain: Activity aggregates all four chains (ETH/BSC/Polygon)
+      like Balances, per-row symbol + explorer via `chainConfig(row.chainId)`. Privacy escape hatches
+      (e2e-asserted): disable ⇒ zero requests; BYO key ⇒ `apikey` goes direct to Etherscan. Proxy is a
+      closed relay (only `account`/`txlist`/`tokentx`), no logs, rate-limited + cached. DEPLOY is
+      founder-run (`wrangler deploy` + `ETHERSCAN_KEY` secret; see `history-proxy/README.md`).
 - **DONE when:** on BSC TESTNET e2e — send tBNB and a test BEP-20 end-to-end from a fresh
   wallet; simulation blocks a deliberately reverting tx with readable reason; unlimited
   approval triggers the warning path; nonce ledger survives popup close/reopen mid-pending;

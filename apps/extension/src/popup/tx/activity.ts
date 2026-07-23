@@ -17,6 +17,7 @@ import {
   type TokenTransferTx,
   type TxDirection,
 } from '@qnovaa/core';
+import { chainConfig } from '../../config/chains';
 import type { PendingTx } from './ledger';
 
 /** One row as the activity list renders it. */
@@ -49,12 +50,14 @@ export interface ActivityItem {
 /** Everything but the merge key — assigned by `toActivity` when the row goes into the map. */
 type Row = Omit<ActivityItem, 'id'>;
 
-function fromRemote(tx: HistoryTx, nativeSymbol: string): Row {
+function fromRemote(tx: HistoryTx): Row {
+  // Native symbol comes from the ROW's own chain — the list is now multi-chain (1.5.10), so a
+  // single global symbol would mislabel an ETH or POL transfer as tBNB.
   return {
     hash: tx.hash,
     chainId: tx.chainId,
     direction: tx.direction,
-    label: `${formatAmount(tx.valueWei, NATIVE_DECIMALS)} ${nativeSymbol}`,
+    label: `${formatAmount(tx.valueWei, NATIVE_DECIMALS)} ${chainConfig(tx.chainId).nativeSymbol}`,
     counterparty: tx.direction === 'in' ? tx.from : tx.to,
     status: tx.status,
     at: tx.timestampMs,
@@ -79,14 +82,14 @@ function fromRemoteToken(tx: TokenTransferTx): Row {
   };
 }
 
-function fromLocal(tx: PendingTx, address: string, nativeSymbol: string): Row {
+function fromLocal(tx: PendingTx, address: string): Row {
   const direction = deriveDirection(tx.from, tx.to, address);
-  // Fee = gasUsed × gasPrice, in the native coin. Only knowable for our OWN sends, and only once
-  // mined (gasUsed arrives with the receipt at reconcile). Both fields optional → guard both.
+  // Fee = gasUsed × gasPrice, in the row's native coin. Only knowable for our OWN sends, and only
+  // once mined (gasUsed arrives with the receipt at reconcile). Both fields optional → guard both.
   let fee: string | undefined;
   if (direction === 'out' && tx.gasUsedWei !== undefined && tx.gasPriceWei !== undefined) {
     const feeWei = BigInt(tx.gasUsedWei) * BigInt(tx.gasPriceWei);
-    fee = `${formatAmount(feeWei, NATIVE_DECIMALS)} ${nativeSymbol}`;
+    fee = `${formatAmount(feeWei, NATIVE_DECIMALS)} ${chainConfig(tx.chainId).nativeSymbol}`;
   }
   return {
     hash: tx.hash,
@@ -120,7 +123,6 @@ export function toActivity(
   remote: readonly HistoryTx[],
   tokens: readonly TokenTransferTx[],
   address: string,
-  nativeSymbol: string,
 ): ActivityItem[] {
   const byKey = new Map<string, ActivityItem>();
   const set = (key: string, row: Row): void => {
@@ -138,7 +140,7 @@ export function toActivity(
     if (tx.valueWei === 0n) {
       continue;
     }
-    set(tx.hash.toLowerCase(), fromRemote(tx, nativeSymbol));
+    set(tx.hash.toLowerCase(), fromRemote(tx));
   }
 
   // Remote BEP-20 transfers (task 1.5.8).
@@ -158,7 +160,7 @@ export function toActivity(
 
   for (const tx of pending) {
     const key = tx.hash.toLowerCase();
-    const local = fromLocal(tx, address, nativeSymbol);
+    const local = fromLocal(tx, address);
     const remoteItem = byKey.get(key);
     if (remoteItem) {
       // 🔒 THE LOCAL LABEL WINS. `txlist` only reports NATIVE value, which is 0 for a BEP-20

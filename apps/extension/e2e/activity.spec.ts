@@ -4,10 +4,25 @@
  * in chrome.storage — exactly what a broadcast would write — and asserts the Activity screen renders
  * it with a status badge and a BscScan link. Also covers the empty state.
  */
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { addAuthenticator, createWallet, launchExtension, openOnboarding, unlockPopup } from './helpers';
 
 const LEDGER_KEY = 'qnovaa.tx.pending.v1';
+
+/**
+ * Incoming history is ON by default (1.5.10) and fans out over every chain, so these local-only
+ * tests must stub the explorer to empty — otherwise they'd hit the real network. Local rows are
+ * what's under test here; remote is proven in history.spec.ts.
+ */
+async function stubEmptyHistory(page: Page): Promise<void> {
+  await page.route('**/api.etherscan.io/**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ status: '0', message: 'No transactions found', result: [] }),
+    }),
+  );
+}
 
 test('activity: empty state, then a seeded tx renders with status + explorer link', async () => {
   const { context, extensionId } = await launchExtension();
@@ -17,6 +32,7 @@ test('activity: empty state, then a seeded tx renders with status + explorer lin
     await page.reload();
     await createWallet(page);
     await unlockPopup(page, extensionId);
+    await stubEmptyHistory(page);
 
     // Empty state first.
     await page.getByTestId('goto-activity').click();
@@ -59,6 +75,7 @@ test('activity: a mined send shows the gas fee paid (1.5.9)', async () => {
     await page.reload();
     await createWallet(page);
     await unlockPopup(page, extensionId);
+    await stubEmptyHistory(page);
 
     // Seed a CONFIRMED send carrying the gas fields reconcile now captures: gasUsed 21000 units
     // at 1 gwei ⇒ fee 0.000021 tBNB.

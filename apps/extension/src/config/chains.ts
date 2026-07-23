@@ -24,6 +24,13 @@ export const chains: ReadonlyMap<ChainId, ChainConfig> = createChainRegistry(rpc
  */
 export const DEFAULT_CHAIN_ID: 56 | 97 = 97;
 
+/**
+ * The chains shown across the multi-chain surfaces (Balances 1.6, Activity 1.5.10). Testnet-first.
+ * 🔒 Funds you hold — and transfers you received — must never be invisible just because they landed
+ * on a chain you are not currently standing on. The active chain governs only what you can SEND.
+ */
+export const DISPLAY_CHAINS: readonly ChainId[] = [97, 56, 1, 137];
+
 const providers = new Map<ChainId, RpcProvider>();
 
 /** Returns the (memoised) failover provider for a chain. */
