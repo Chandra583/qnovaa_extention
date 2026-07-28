@@ -4,13 +4,31 @@
  * Cached-first (instant), then refreshed. 🔒 ETH/Polygon carry a "read-only" badge — you hold value
  * there but can only SEND on BSC (the worker refuses to sign for the others; isSignCapable).
  *
- * 🔒 No fiat: a price API call leaks which assets a user holds (product.md privacy). Amounts only.
+ * 🔒 Fiat is OPTIONAL and OFF BY DEFAULT (1.6.3 / FR-3.3): a price API call leaks which assets a
+ * user holds, so nothing here reaches the network unless the user switched it on in Settings.
+ * With it off — the default — this panel behaves exactly as it always did: amounts only.
  */
 import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import { NATIVE_DECIMALS, formatAmount, type ChainId } from '@qnovaa/core';
 import type { StorageAdapter } from '@qnovaa/core';
 import { chainConfig, providerFor } from '../../config/chains';
 import { cachedBalances, refreshBalances, type ChainBalance } from '../tx/balances';
+import {
+  cachedPrices,
+  priceIdFor,
+  refreshPrices,
+  tokenPriceIdFor,
+  usdFromUnits,
+  usdFromWei,
+  type UsdPrices,
+} from '../tx/prices';
+import {
+  fetchTokenBalances,
+  tokensFor,
+  visibleBalances,
+  type TokenBalance,
+} from '../tx/token-balances';
+import { readFiatSettings } from '../settings/fiat-settings';
 import type { ActiveChainId } from '../settings/network';
 import { Badge } from '../ui';
 
@@ -41,6 +59,8 @@ export function BalancesPanel({
   activeChainId: ActiveChainId;
 }): ReactElement {
   const [balances, setBalances] = useState<ChainBalance[]>([]);
+  const [prices, setPrices] = useState<UsdPrices>({});
+  const [tokens, setTokens] = useState<TokenBalance[]>([]);
 
   const load = useCallback(async (): Promise<void> => {
     // cached-first, so the dashboard is never blank on open…
@@ -51,7 +71,35 @@ export function BalancesPanel({
     } catch {
       /* keep the cached values on a network failure */
     }
-  }, [address, storage]);
+
+    // BEP-20 balances on the ACTIVE chain only (1.6.5). A token whose call fails is dropped by
+    // `fetchTokenBalances`, and the whole block is best-effort: no token read may blank the natives.
+    try {
+      const known = await tokensFor(storage, activeChainId);
+      setTokens(visibleBalances(await fetchTokenBalances(providerFor(activeChainId), known, address)));
+    } catch {
+      /* leave the previous token rows in place */
+    }
+
+    // 🔒 THE GATE. Read the setting BEFORE touching the network — with fiat off (the default) not a
+    // single request leaves the machine, which is the whole privacy contract of 1.6.3. Wiring the
+    // fetch above this check would "work" identically on screen while silently phoning home for
+    // every user who never asked for it.
+    const { enabled } = await readFiatSettings(storage);
+    if (!enabled) {
+      setPrices({});
+      return;
+    }
+    setPrices(await cachedPrices(storage));
+    setPrices(await refreshPrices(storage));
+  }, [address, storage, activeChainId]);
+
+  /** The USD line for a balance, or undefined when fiat is off, unpriced (testnet), or unknown. */
+  const usd = (chainId: ChainId, wei: string): string | undefined => {
+    const id = priceIdFor(chainId);
+    const price = id === undefined ? undefined : prices[id];
+    return price === undefined ? undefined : usdFromWei(BigInt(wei), price);
+  };
 
   useEffect(() => {
     void load();
@@ -68,10 +116,49 @@ export function BalancesPanel({
           {active ? short(active.wei) : '—'}
         </span>
         <span className="balance-hero__sym">{activeCfg.nativeSymbol}</span>
+        {active && usd(activeChainId, active.wei) !== undefined && (
+          <span className="faint" style={{ display: 'block', marginTop: 2 }} data-testid="active-usd">
+            ≈ {usd(activeChainId, active.wei)}
+          </span>
+        )}
         <span className="faint" style={{ display: 'block', marginTop: 2 }}>
           {activeCfg.name}
         </span>
       </div>
+
+      {/* BEP-20 tokens on the ACTIVE chain (1.6.5). Hidden entirely when there are none, so an
+          account holding only the native coin looks exactly as it did before. */}
+      {tokens.length > 0 && (
+        <ul className="balances" data-testid="token-list">
+          {tokens.map((t) => {
+            const priceId = tokenPriceIdFor(activeChainId, t.token.address);
+            const price = priceId === undefined ? undefined : prices[priceId];
+            const value =
+              price === undefined ? undefined : usdFromUnits(BigInt(t.raw), t.token.decimals, price);
+            return (
+              <li
+                key={t.token.address}
+                className="balances__row"
+                data-testid={`token-${t.token.address.toLowerCase()}`}
+              >
+                {/* 🔒 The symbol is UNTRUSTED (a user-added contract returns whatever it likes).
+                    React escapes it on render, and it is never used to look up a price — that keys
+                    off the contract address. See `tokenPriceIdFor`. */}
+                <span className="balances__chain">{t.token.symbol}</span>
+                <span className="mono">
+                  {/* 🔒 The TOKEN'S OWN decimals, never NATIVE_DECIMALS. */}
+                  {formatAmount(BigInt(t.raw), t.token.decimals)} {t.token.symbol}
+                  {value !== undefined && (
+                    <span className="faint" style={{ display: 'block' }} data-testid={`token-usd-${t.token.symbol}`}>
+                      ≈ {value}
+                    </span>
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
       {/* every other chain — read-only, because you can only send on the active one */}
       <ul className="balances" data-testid="balances-list">
@@ -94,6 +181,11 @@ export function BalancesPanel({
                 </span>
                 <span className="mono">
                   {short(b.wei)} {cfg.nativeSymbol}
+                  {usd(b.chainId, b.wei) !== undefined && (
+                    <span className="faint" style={{ display: 'block' }} data-testid={`usd-${String(b.chainId)}`}>
+                      ≈ {usd(b.chainId, b.wei)}
+                    </span>
+                  )}
                 </span>
               </li>
             );

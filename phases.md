@@ -268,6 +268,20 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
       (e2e-asserted): disable ⇒ zero requests; BYO key ⇒ `apikey` goes direct to Etherscan. Proxy is a
       closed relay (only `account`/`txlist`/`tokentx`), no logs, rate-limited + cached. DEPLOY is
       founder-run (`wrangler deploy` + `ETHERSCAN_KEY` secret; see `history-proxy/README.md`).
+- [x] 1.5.11 🔒 BUGFIX (founder-reported 2026-07-28): a freshly created wallet showed the PREVIOUS
+      account's sends as its own outgoing money. `qnovaa.tx.pending.v1` is ONE device-wide key and
+      neither `listPending` nor `reconcile` filtered by account; `deriveDirection` falls through to
+      'out' when neither party matches, so a stranger's tx rendered as this wallet's "−0.006 BNB".
+      Fix: `address` is now a REQUIRED parameter on both (an optional filter is one somebody forgets),
+      matched case-insensitively — `tx.from` is stored EIP-55 checksummed, and a strict `===` would
+      hide the user's own send. `nextNonce` got the same treatment: a case-mismatched miss there
+      returns a nonce already in flight, silently replacing a transaction. Second defect found in the
+      same pass: `onWipe` cleared history settings, network, and tokens but NOT the ledger, so a
+      wiped device kept the prior holder's hashes, counterparties, and amounts — a sharper footprint
+      than the token chips already cleared for that reason (SECURITY.md A7/A8). Added `clearLedger`.
+      ⚠ The two pre-existing `activity.spec.ts` tests were passing ONLY because of this bug — they
+      seeded a hardcoded stranger's address against a randomly-generated wallet. Both corrected to
+      seed the real address. 5 unit + 1 e2e regression test; filter mutation-verified.
 - **DONE when:** on BSC TESTNET e2e — send tBNB and a test BEP-20 end-to-end from a fresh
   wallet; simulation blocks a deliberately reverting tx with readable reason; unlimited
   approval triggers the warning path; nonce ledger survives popup close/reopen mid-pending;
@@ -284,8 +298,38 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
 - [x] 1.6.3 Dashboard UI: per-chain grouping, chain badges, fiat estimate OPTIONAL and
       off by default (privacy: price API calls leak interest — if enabled, route through
       a single aggregate endpoint)
+      <!-- Fiat DELIVERED 2026-07-28 (founder asked for USD display; asked for default-ON, chose
+           default-OFF once the three docs saying otherwise were surfaced — no ADR or accepted-risk
+           entry needed, FR-3.3 holds unchanged). `fiat-settings.ts` (OFF default, pure read — never
+           writes, so webauthn.spec's exact-key-set assertion still holds; only a literal `true`
+           enables). `prices.ts`: ONE aggregate CoinGecko call for every supported coin regardless of
+           holdings, so the request shape discloses nothing; no API key; `credentials: 'omit'`.
+           🔒 TESTNET HAS NO PRICE ENTRY — chain 97 is absent from PRICE_IDS by design, so no code
+           path can attach a dollar figure to worthless tBNB on the DEFAULT network. That absence is
+           the whole mechanism; there is deliberately no toggle for it.
+           🔒 wei→USD stays in bigint (rules.md §1 bans float in value math) — the price is converted
+           once to integer micro-dollars. Dust renders "<$0.01", never "$0.00" (predicate is wei>0,
+           not micros>0 — a test caught the weaker version). Wipe clears the setting AND the cache.
+           e2e pins BOTH halves: fiat OFF ⇒ ZERO price requests leave the machine; fiat ON ⇒ mainnet
+           priced, testnet hero carries no value. 19 unit + 2 e2e. -->
+
 - [x] 1.6.4 🔒 ETH/Polygon are READ-ONLY: send controls hidden + core refuses signing for
       chainId ∉ {BSC mainnet, BSC testnet} (defense in depth, tested)
+- [x] 1.6.5 BEP-20 token balances on the dashboard (founder-requested 2026-07-28 — the dashboard
+      listed native coins only, so a wallet holding USDT looked empty). Token set = `curatedTokens`
+      + the user's own additions; 🔒 NOTHING discovers tokens by scanning, because trusting an
+      indexer's view of "what you hold" is how airdropped scam tokens get a first-class row.
+      🔒 A user entry cannot SHADOW a curated contract — curated decimals win, and decimals decide
+      where the decimal point lands on a transfer (unit-tested with a 6-vs-18 spoof).
+      🔒 TOKEN PRICES KEY OFF CONTRACT ADDRESS, NEVER SYMBOL. `symbol()` is attacker-controlled:
+      anyone can deploy a "USDT" and have the user add it, and pricing by symbol would have the
+      wallet vouch for a counterfeit with a real dollar figure. Only three verified BSC contracts
+      are priced; everything else shows an amount and no value. QNC has no listing → no price.
+      Their ids join the SAME fixed aggregate request, so the 1.6.3 no-disclosure property holds.
+      🔒 `usdFromUnits` takes the token's decimals (assuming 18 overstates a 6-decimal balance a
+      trillionfold). Active chain only — a 4-chain × N-token `balanceOf` fan-out on every open is
+      what multicall3 is reserved for. One reverting contract is dropped, never fatal.
+      Zero-balance curated tokens are hidden; user-added ones always show. 9 + 6 unit tests.
 - **DONE when:** dashboard shows correct balances for a funded test address on all 3 chains;
   attempting a forged send message for ETH chainId is rejected by the worker with a typed error.
 
@@ -316,8 +360,23 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
 
 - [ ] 1.8.1 Chrome Web Store unlisted listing: assets, privacy policy page on qnovaa.com,
       permissions justification text
-- [ ] 1.8.2 Sentry: errors only; 🔒 scrub addresses, tx hashes, and any 0x-prefixed strings
+- [x] 1.8.2 Sentry: errors only; 🔒 scrub addresses, tx hashes, and any 0x-prefixed strings
       in beforeSend; no session replay
+      <!-- NO SDK (founder decision 2026-07-28). @sentry/browser installs breadcrumbs, global
+           handlers, and session tracking that capture BY DEFAULT — compliance would have meant
+           correctly switching features off on a vault-bearing surface (rules.md §1). Instead
+           src/telemetry/report.ts builds the envelope as a literal: "errors only, no session
+           replay" is a property of the code, and report.test.ts pins the event's closed key set.
+           🔒 THE CRYPTO WORKER HAS NO REPORTING PATH — it holds the seed/KEK/privkeys, so its
+           uncaught errors are the likeliest to embed them. boundary.test.ts enforces this
+           statically (mutation-verified: adding the import fails the suite).
+           🔒 scrub.ts strips 0x-runs AND bare 32+ char hex — a seed carries no 0x prefix, so a
+           0x-only scrubber would ship one verbatim. Non-Error throws are reduced to typeof,
+           never serialised. No manifest/CSP change (script-src does not gate fetch).
+           21 unit tests. OUTSTANDING (founder-owed): set VITE_SENTRY_DSN, then confirm the
+           Step 1.8 DONE-when — a thrown test error arriving in Sentry, PII-clean. Until the DSN
+           is set no handlers are installed at all, which is how CI and local builds run. -->
+
 - [x] 1.8.3 Feedback: in-popup link (form or Telegram/Discord invite) + version display
       <!-- Settings → About block. Version reads chrome.runtime.getManifest() — the SHIPPED value,
            not a build-time copy, so it cannot drift from what the store serves (ADR-003); e2e
@@ -329,8 +388,24 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
            time — until then the About block shows the version alone and renders NO link, by
            design (a dead support link is worse than a visibly absent one). -->
 
-- [ ] 1.8.4 Release pipeline: version bump script, CHANGELOG, tagged build artifact,
+- [x] 1.8.4 Release pipeline: version bump script, CHANGELOG, tagged build artifact,
       staged rollout to first 20 → 100 → 500 users
+      <!-- scripts/version-bump.mjs (manifest.json leads per ADR-003; package.jsons follow; rewrites
+           ONLY the version line so the hand-audited manifest stays diff-readable). 🔒 Refuses a
+           dirty tree (a tag must point at what was built) and refuses Chrome-invalid versions —
+           `0.1.0-beta.1` is NOT accepted by the Web Store, and finding that out at upload is the
+           failure this prevents. Both guards verified to fire BEFORE any write.
+           scripts/package-release.mjs verifies the SHIPPED BYTES, not the source: permissions ==
+           [storage], exact audited CSP, no host_permissions/content_scripts/web_accessible_resources,
+           no .env in dist/, dist-vs-source version match. Mutation-verified — all four fire and
+           exit 1. Then zips to release/qnovaa-<version>.zip. Warns (non-blocking) on the 1.8.1
+           gaps: no icons, no description, name still "(dev)".
+           CHANGELOG.md (Keep a Changelog) + RELEASE.md runbook. `release/` gitignored.
+           ⚠ FOUNDER DECISION OWED — staged rollout: 1.8.1 says UNLISTED, but unlisted does NOT
+           enforce cohort size (anyone with the link installs; links get forwarded). Real 20→100→500
+           gating needs PRIVATE visibility + a trusted-tester Google Group. RELEASE.md documents
+           both and recommends private for a build that can move real money. -->
+
 - [x] 1.8.5 Network selection & mainnet opt-in — ⚠️ BUILD THIS FIRST of the 1.8 tasks. Added
       2026-07-16: the DONE-when below has ALWAYS required "an explicit opt-in switch for mainnet",
       [[rules]] §1 and [[prd]] FR-5.3 both mandate it, and NO task ever delivered it — 1.8 was

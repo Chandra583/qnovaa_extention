@@ -47,10 +47,44 @@ async function write(storage: StorageAdapter, ledger: Ledger): Promise<void> {
   await storage.set(LEDGER_KEY, JSON.stringify(ledger));
 }
 
-/** All tracked transactions, newest first. */
-export async function listPending(storage: StorageAdapter): Promise<PendingTx[]> {
+/**
+ * 🔒 Does this row belong to `address`? Case-insensitive, ALWAYS.
+ *
+ * `tx.from` is stored EIP-55 checksummed while callers may hold either form, and an exact `===`
+ * would answer "no" for the same account. Getting this wrong in either direction is bad: strict
+ * comparison hides your own sends, and no comparison at all shows you somebody else's.
+ */
+function belongsTo(tx: PendingTx, address: string): boolean {
+  return tx.from.toLowerCase() === address.toLowerCase();
+}
+
+/**
+ * This account's tracked transactions, newest first.
+ *
+ * 🔒 `address` IS REQUIRED, and that is the fix for the bug this signature used to have. The ledger
+ * is ONE device-wide key holding every send this device ever broadcast — including sends from a
+ * wallet that has since been wiped and replaced. Returning all of them made a freshly created
+ * account display the previous account's history as its own: `deriveDirection` falls through to
+ * 'out' when neither party matches, so foreign sends rendered as this wallet's own outgoing money.
+ * Making the parameter required rather than optional is deliberate — an optional filter is a filter
+ * somebody eventually forgets to pass.
+ */
+export async function listPending(storage: StorageAdapter, address: string): Promise<PendingTx[]> {
   const ledger = await read(storage);
-  return Object.values(ledger).sort((a, b) => b.submittedAt - a.submittedAt);
+  return Object.values(ledger)
+    .filter((tx) => belongsTo(tx, address))
+    .sort((a, b) => b.submittedAt - a.submittedAt);
+}
+
+/**
+ * Drops the entire ledger — every account's rows.
+ *
+ * 🔒 Called on wipe. A wiped device must not keep the previous holder's transaction hashes,
+ * counterparties, and amounts: that is a far sharper picture of them than the token chips
+ * `clearTokens` already removes for exactly this reason (SECURITY.md A7/A8).
+ */
+export async function clearLedger(storage: StorageAdapter): Promise<void> {
+  await storage.remove(LEDGER_KEY);
 }
 
 /** Records a freshly broadcast transaction. */
@@ -75,7 +109,9 @@ export async function nextNonce(
   const ledger = await read(storage);
   let localMax = -1;
   for (const tx of Object.values(ledger)) {
-    if (tx.chainId === chainId && tx.from === from && tx.status === 'pending') {
+    // 🔒 `belongsTo`, not `===`: a checksum-case mismatch here would MISS our own pending row and
+    // hand back a nonce already in flight — the exact collision the ledger exists to prevent.
+    if (tx.chainId === chainId && belongsTo(tx, from) && tx.status === 'pending') {
       localMax = Math.max(localMax, tx.nonce);
     }
   }
@@ -89,11 +125,14 @@ export async function nextNonce(
 export async function reconcile(
   storage: StorageAdapter,
   providerFor: (chainId: ChainId) => RpcProvider,
+  address: string,
 ): Promise<PendingTx[]> {
   const ledger = await read(storage);
   let changed = false;
   for (const tx of Object.values(ledger)) {
-    if (tx.status !== 'pending') {
+    // 🔒 Only THIS account's rows — same reason as `listPending`, plus one of its own: polling an
+    // RPC forever for receipts belonging to a wallet the user no longer holds is pure waste.
+    if (tx.status !== 'pending' || !belongsTo(tx, address)) {
       continue;
     }
     let receipt: TxReceipt | null;
@@ -116,5 +155,9 @@ export async function reconcile(
   if (changed) {
     await write(storage, ledger);
   }
-  return Object.values(ledger).sort((a, b) => b.submittedAt - a.submittedAt);
+  // 🔒 Filtered on the way out too — the write above persists every account's rows, but only this
+  // account's may reach the UI.
+  return Object.values(ledger)
+    .filter((tx) => belongsTo(tx, address))
+    .sort((a, b) => b.submittedAt - a.submittedAt);
 }

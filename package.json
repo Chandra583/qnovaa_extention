@@ -9,7 +9,9 @@
     "lint": "eslint . --max-warnings 0",
     "test": "pnpm -r test",
     "gate": "node scripts/security-gate.mjs",
-    "e2e": "pnpm --filter extension e2e"
+    "e2e": "pnpm --filter extension e2e",
+    "version:bump": "node scripts/version-bump.mjs",
+    "release:package": "node scripts/package-release.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

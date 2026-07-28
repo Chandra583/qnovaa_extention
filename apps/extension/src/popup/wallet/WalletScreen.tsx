@@ -12,6 +12,9 @@ import type { StorageAdapter } from '@qnovaa/core';
 import type { VaultClient } from '../vault/client';
 import { BalancesPanel } from './BalancesPanel';
 import { clearHistorySettings } from '../settings/history-settings';
+import { clearLedger } from '../tx/ledger';
+import { clearPrices } from '../tx/prices';
+import { clearFiatSettings } from '../settings/fiat-settings';
 import { clearNetwork, type ActiveChainId } from '../settings/network';
 import { NetworkToggle } from '../settings/NetworkToggle';
 import { clearTokens } from '../settings/tokens';
@@ -65,6 +68,14 @@ export function WalletScreen({
       await clearNetwork(storage);
       // 🔒 …and it must not keep the previous holder's token chips — public data, but their footprint.
       await clearTokens(storage);
+      // 🔒 …and least of all their SEND HISTORY. The ledger holds hashes, counterparties, amounts,
+      // and timestamps — a sharper picture of the previous holder than the token chips above, and
+      // it survived a wipe until this line existed. It is also what made a freshly created wallet
+      // show the old account's transactions as its own.
+      await clearLedger(storage);
+      // 🔒 …and every phone-home switch comes back OFF, like a fresh install (1.6.3 / FR-3.3).
+      await clearFiatSettings(storage);
+      await clearPrices(storage);
       await client.lock();
       onWiped();
     } catch {

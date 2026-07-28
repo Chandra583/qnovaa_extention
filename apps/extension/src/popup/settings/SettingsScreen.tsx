@@ -11,6 +11,7 @@ import type { StorageAdapter } from '@qnovaa/core';
 import { appVersion, feedbackUrl } from '../../config/app';
 import { Button, Field, Notice, Screen } from '../ui';
 import { readHistorySettings, writeHistorySettings, type HistorySettings } from './history-settings';
+import { readFiatSettings, writeFiatSettings, type FiatSettings } from './fiat-settings';
 import { NetworkToggle } from './NetworkToggle';
 import { type ActiveChainId } from './network';
 
@@ -28,6 +29,7 @@ export function SettingsScreen({
   onBack,
 }: Props): ReactElement {
   const [settings, setSettings] = useState<HistorySettings>({ enabled: false, apiKey: '' });
+  const [fiat, setFiat] = useState<FiatSettings>({ enabled: false });
   const [note, setNote] = useState<string | null>(null);
   // Task 1.8.3. Both are build-time facts, not state — read them where they are rendered.
   const version = appVersion();
@@ -35,7 +37,14 @@ export function SettingsScreen({
 
   useEffect(() => {
     void readHistorySettings(storage).then(setSettings);
+    void readFiatSettings(storage).then(setFiat);
   }, [storage]);
+
+  const saveFiat = async (next: FiatSettings): Promise<void> => {
+    setFiat(next);
+    await writeFiatSettings(storage, next);
+    setNote(next.enabled ? 'USD values on.' : 'USD values off. No price requests are made.');
+  };
 
   const save = async (next: HistorySettings): Promise<void> => {
     setSettings(next);
@@ -72,6 +81,30 @@ export function SettingsScreen({
         Testnet is the default and uses worthless test coins — it is where you should try things.
         Balances on every chain are always visible on the wallet screen; the active chain is
         simply the one you can send from.
+      </p>
+
+      {/* ── Fiat display (1.6.3 / FR-3.3) ──────────────────────────────────────────────────
+          🔒 OFF by default. The disclosure below is the consent moment — say plainly what turning
+          it on costs, in the same voice as the incoming-transfers block. */}
+      <h2 className="label" style={{ marginBottom: 4, marginTop: 20 }}>
+        Show value in USD
+      </h2>
+
+      <label className="field" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <input
+          type="checkbox"
+          data-testid="fiat-toggle"
+          checked={fiat.enabled}
+          onChange={(e) => void saveFiat({ enabled: e.target.checked })}
+        />
+        <span>Show an approximate USD value under each balance</span>
+      </label>
+
+      <p className="faint" style={{ marginTop: 0 }}>
+        Off by default, because asking for a price tells someone else you are looking at a wallet
+        and which coins you hold. When on, QNovaa makes <strong>one</strong> request for the price
+        of every supported coin — the same request whatever you own, so it says nothing about your
+        balances. Testnet coins are never given a value: they are worthless by design.
       </p>
 
       <h2 className="label" style={{ marginBottom: 4, marginTop: 20 }}>

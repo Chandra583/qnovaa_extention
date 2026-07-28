@@ -55,3 +55,95 @@ test('dashboard: active balance + read-only ETH/Polygon rows', async () => {
     await context.close();
   }
 });
+
+/**
+ * 🔒 THE PRIVACY CONTRACT OF 1.6.3 / FR-3.3, asserted end-to-end.
+ *
+ * Fiat display is OFF by default because "a price API call leaks which assets a user holds"
+ * (phases.md 1.6.3). The regression this guards is the easy one to introduce: wire the price fetch
+ * above the settings gate and everything looks identical on screen while every user who never asked
+ * for it quietly phones a price API on each wallet open.
+ */
+test('🔒 fiat OFF by default ⇒ ZERO price requests leave the machine', async () => {
+  const { context, extensionId } = await launchExtension();
+  try {
+    let priceCalls = 0;
+    await context.route(/coingecko/, (route) => {
+      priceCalls += 1;
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    });
+
+    const page = await openOnboarding(context, extensionId);
+    await addAuthenticator(page, false);
+    await page.reload();
+    await createWallet(page);
+    await unlockPopup(page, extensionId);
+
+    // The wallet screen has mounted and the balances panel has run its full load cycle.
+    await expect(page.getByTestId('active-balance')).toBeVisible();
+    await page.waitForTimeout(1500);
+
+    expect(priceCalls, 'a price request was made with fiat display OFF').toBe(0);
+    await expect(page.getByTestId('active-usd')).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test('🔒 fiat ON prices mainnet — but NEVER testnet, whose coins are worthless', async () => {
+  const { context, extensionId } = await launchExtension();
+  try {
+    // One handler decides everything, so there is no route-precedence ambiguity: the price call is
+    // stubbed, and every other request (RPC) is aborted so the background balance refresh fails and
+    // the panel keeps the SEEDED cache — same technique as the test above, which otherwise races us
+    // and overwrites the seed with the fresh address's real zeros.
+    await context.route(/^https?:\/\//, (route) => {
+      if (route.request().url().includes('coingecko')) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ binancecoin: { usd: 600 }, ethereum: { usd: 3000 } }),
+        });
+      }
+      return route.abort();
+    });
+
+    const page = await openOnboarding(context, extensionId);
+    await addAuthenticator(page, false);
+    await page.reload();
+    const address = await createWallet(page);
+    await unlockPopup(page, extensionId);
+
+    await page.evaluate(
+      ({ key, addr }) => {
+        const cache = {
+          [addr.toLowerCase()]: {
+            '97': { chainId: 97, wei: '1500000000000000000', fetchedAt: 1 }, // 1.5 tBNB — WORTHLESS
+            '56': { chainId: 56, wei: '2000000000000000000', fetchedAt: 1 }, // 2 BNB @ $600
+            '1': { chainId: 1, wei: '1000000000000000000', fetchedAt: 1 }, // 1 ETH @ $3000
+            '137': { chainId: 137, wei: '0', fetchedAt: 1 },
+          },
+        };
+        return chrome.storage.local.set({ [key]: JSON.stringify(cache) });
+      },
+      { key: BAL_KEY, addr: address },
+    );
+
+    // Opt in, the way a user would.
+    await page.getByTestId('goto-settings').click();
+    await page.getByTestId('fiat-toggle').check();
+    await page.getByTestId('settings-back').click();
+
+    // Reopen so the panel re-reads the setting and the seeded cache.
+    await unlockPopup(page, extensionId);
+
+    await expect(page.getByTestId('usd-56')).toHaveText('≈ $1200.00');
+    await expect(page.getByTestId('usd-1')).toHaveText('≈ $3000.00');
+
+    // 🔒 The active chain is TESTNET. It holds 1.5 tBNB and must carry NO dollar figure — testnet
+    // is the default network, and attaching value to play money there is the failure mode.
+    await expect(page.getByTestId('active-usd')).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});

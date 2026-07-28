@@ -1,6 +1,11 @@
 node_modules/
 dist/
 coverage/
+
+# Built upload artefacts (task 1.8.4). Reproducible from a tag via `pnpm release:package` — and a
+# 1 MB zip per release does not belong in git history. Keep the last good one LOCALLY though: the
+# Web Store has no rollback, so recovering means re-uploading the previous build (see RELEASE.md).
+release/
 .env
 .env.*
 !.env.example

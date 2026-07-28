@@ -101,9 +101,9 @@ export function ActivityScreen({
   const refresh = useCallback(async (): Promise<boolean> => {
     let pending: PendingTx[];
     try {
-      pending = await reconcile(storage, providerFor); // pending → confirmed/failed
+      pending = await reconcile(storage, providerFor, address); // pending → confirmed/failed
     } catch {
-      pending = await listPending(storage); // offline: show what we have
+      pending = await listPending(storage, address); // offline: show what we have
     }
 
     const current = await readHistorySettings(storage);
