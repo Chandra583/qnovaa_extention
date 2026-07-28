@@ -8,6 +8,7 @@
  */
 import { useEffect, useState, type ReactElement } from 'react';
 import type { StorageAdapter } from '@qnovaa/core';
+import { appVersion, feedbackUrl } from '../../config/app';
 import { Button, Field, Notice, Screen } from '../ui';
 import { readHistorySettings, writeHistorySettings, type HistorySettings } from './history-settings';
 import { NetworkToggle } from './NetworkToggle';
@@ -28,6 +29,9 @@ export function SettingsScreen({
 }: Props): ReactElement {
   const [settings, setSettings] = useState<HistorySettings>({ enabled: false, apiKey: '' });
   const [note, setNote] = useState<string | null>(null);
+  // Task 1.8.3. Both are build-time facts, not state — read them where they are rendered.
+  const version = appVersion();
+  const feedback = feedbackUrl();
 
   useEffect(() => {
     void readHistorySettings(storage).then(setSettings);
@@ -127,6 +131,37 @@ export function SettingsScreen({
       )}
 
       <Notice text={note} tone="ok" />
+
+      {/* ── About + beta feedback (task 1.8.3) ──────────────────────────────────────────────
+          🔒 A plain outbound link, never an embedded widget: this screen sits one navigation from
+          an unlocked vault, and rules.md §1 bans third-party script on any such surface. The href
+          is `feedback` verbatim — nothing about the wallet is appended to it, ever. */}
+      <h2 className="label" style={{ marginBottom: 4, marginTop: 20 }}>
+        About
+      </h2>
+
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <span data-testid="app-version" className="faint mono">
+          QNovaa v{version}
+        </span>
+        {feedback !== undefined && (
+          <a
+            className="link"
+            data-testid="feedback-link"
+            href={feedback}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Send feedback ↗
+          </a>
+        )}
+      </div>
+
+      <p className="faint" style={{ marginTop: 0 }}>
+        Pre-beta build. Quote that version in anything you report — it tells us exactly which build
+        you were looking at. The link opens a normal web page and carries nothing with it: not your
+        address, not your balances, not your history.
+      </p>
     </Screen>
   );
 }

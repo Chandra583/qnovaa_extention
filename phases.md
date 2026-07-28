@@ -318,7 +318,17 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
       permissions justification text
 - [ ] 1.8.2 Sentry: errors only; 🔒 scrub addresses, tx hashes, and any 0x-prefixed strings
       in beforeSend; no session replay
-- [ ] 1.8.3 Feedback: in-popup link (form or Telegram/Discord invite) + version display
+- [x] 1.8.3 Feedback: in-popup link (form or Telegram/Discord invite) + version display
+      <!-- Settings → About block. Version reads chrome.runtime.getManifest() — the SHIPPED value,
+           not a build-time copy, so it cannot drift from what the store serves (ADR-003); e2e
+           asserts the rendered string against the live manifest. Feedback is a plain outbound <a>
+           (🔒 no widget/SDK — rules.md §1 bans third-party script on a vault-bearing surface),
+           https-only, rendered verbatim with nothing of the wallet attached (SECURITY.md A7).
+           config/app.ts + app.test.ts (10 unit) + e2e/about.spec.ts (3).
+           OUTSTANDING (founder-owed, deployment input not code): set VITE_FEEDBACK_URL at build
+           time — until then the About block shows the version alone and renders NO link, by
+           design (a dead support link is worse than a visibly absent one). -->
+
 - [ ] 1.8.4 Release pipeline: version bump script, CHANGELOG, tagged build artifact,
       staged rollout to first 20 → 100 → 500 users
 - [x] 1.8.5 Network selection & mainnet opt-in — ⚠️ BUILD THIS FIRST of the 1.8 tasks. Added
