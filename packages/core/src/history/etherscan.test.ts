@@ -303,6 +303,18 @@ describe('EtherscanHistoryProvider', () => {
     expect(url.searchParams.get('address')).toBe(ME);
   });
 
+  it('🔒 keyless WITHOUT a proxy baseUrl is refused at construction, not at request time', () => {
+    // `keyless` asserts "a proxy holds the key". With no proxy that is false, and believing it
+    // would suppress the empty-key guard — a keyless request would hit Etherscan raw and come back
+    // `bad-key`, telling the user to check a key they never entered. No object may exist that
+    // could send it, same posture as the unsupported-chain check.
+    const { impl, calls } = stubFetch(ok([]));
+    expect(() => new EtherscanHistoryProvider(97, { apiKey: '', keyless: true, fetchImpl: impl })).toThrow(
+      expect.objectContaining({ code: 'no-key' }) as Error,
+    );
+    expect(calls).toHaveLength(0);
+  });
+
   it('🔒 a user key IS sent as apikey when present (direct-to-Etherscan override)', async () => {
     const { impl, calls } = stubFetch(ok([row()]));
     const provider = new EtherscanHistoryProvider(97, { apiKey: KEY, fetchImpl: impl });

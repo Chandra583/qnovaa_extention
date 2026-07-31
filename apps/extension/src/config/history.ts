@@ -22,7 +22,10 @@ function proxyUrl(): string | undefined {
  * Builds a history provider for `chainId`.
  * - A non-empty `apiKey` (the user's own) → straight to Etherscan, no proxy (their key, their
  *   privacy trade — nothing of theirs touches our server).
- * - An empty `apiKey` → keyless mode against the QNovaa proxy, which injects the shared key.
+ * - An empty `apiKey` + a configured proxy → keyless mode against the QNovaa proxy, which injects
+ *   the shared key.
+ * - An empty `apiKey` + NO proxy (unset `VITE_HISTORY_PROXY_URL`) → neither key nor proxy exists, so
+ *   the provider fails closed with `no-key` and never touches the network.
  *
  * Throws `HistoryError('unsupported-chain')` for a chain we have no index for — deliberately at
  * construction, so an unsupported chain has no object that could send a request.
@@ -35,10 +38,12 @@ export function historyProviderFor(chainId: ChainId, apiKey: string): HistoryPro
     return new EtherscanHistoryProvider(chainId, { apiKey });
   }
   const base = proxyUrl();
-  // exactOptionalPropertyTypes: only include baseUrl when we actually have one.
-  return new EtherscanHistoryProvider(chainId, {
-    apiKey: '',
-    keyless: true,
-    ...(base !== undefined ? { baseUrl: base } : {}),
-  });
+  // 🔒 No proxy configured → do NOT claim keyless. `keyless` means "a proxy holds the key"; saying
+  // it with no proxy suppresses the core's empty-key guard, sends a keyless request straight to
+  // Etherscan, and surfaces "Etherscan rejected that API key" for a key the user never entered.
+  // Falling through without it fails closed: the `no-key` notice, and zero network requests.
+  if (base === undefined) {
+    return new EtherscanHistoryProvider(chainId, { apiKey: '' });
+  }
+  return new EtherscanHistoryProvider(chainId, { apiKey: '', keyless: true, baseUrl: base });
 }

@@ -304,6 +304,9 @@ export interface EtherscanOptions {
    * Keyless (proxy) mode: `baseUrl` is a QNovaa proxy that injects the shared key server-side, so
    * an empty `apiKey` is legitimate and no `apikey` param is sent. Direct-to-Etherscan use leaves
    * this false, where an empty key still fails closed (no keyless request ever hits Etherscan raw).
+   *
+   * 🔒 INVARIANT: `keyless: true` REQUIRES `baseUrl`. The constructor throws otherwise — keyless
+   * without a proxy is a false claim that would suppress the empty-key guard.
    */
   readonly keyless?: boolean;
   readonly fetchImpl?: FetchLike;
@@ -325,6 +328,13 @@ export class EtherscanHistoryProvider implements HistoryProvider {
     // network, so there is no object in existence that could send that request.
     if (!HISTORY_CHAINS.has(chainId)) {
       throw new HistoryError('unsupported-chain', 'no transfer history is available for this chain');
+    }
+    // 🔒 `keyless` asserts "a proxy holds the key". Without a proxy `baseUrl` that assertion is
+    // false, and it would SUPPRESS the empty-key guard below — sending a keyless request straight
+    // to Etherscan, which rejects it as `bad-key` and tells the user to check a key they never
+    // entered. Fail at construction, same reason as the chain check above.
+    if ((options.keyless ?? false) && options.baseUrl === undefined) {
+      throw new HistoryError('no-key', 'keyless mode requires a proxy baseUrl');
     }
     this.chainId = chainId;
     this.#apiKey = options.apiKey;
