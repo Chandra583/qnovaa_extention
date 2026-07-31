@@ -528,3 +528,47 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   invalidates the step if it fails. (2) SLH-DSA-128s signatures are ~7.8 KB; on-chain verification
   gas via poqeth on BSC testnet is UNMEASURED and may prove prohibitive — if gas kills it, revisit
   (Naysayer/optimistic mode, or defer on-chain entirely).
+
+- **ADR-022 (2026-07, accepted, FOUNDER-APPROVED):** **PQ Lab** — the ML-DSA-44 demonstration ships
+  in the **public Chrome Web Store build**, always present, with **no demo-build flag**.
+  **Correcting the record first:** [[phases]] 1.9.4's "demo flag excluded from beta/store builds"
+  was **never implemented** — no `VITE_DEMO_HYBRID` exists outside an unchecked checkbox — and
+  `signers/registry.ts:18` imports `MlDsaSigner` unconditionally, so ML-DSA has been compiled into
+  the shipped crypto worker since 1.9.1 (verified: modulus `8380417` present in
+  `dist/assets/crypto.worker-*.js`, absent from popup and onboarding bundles). [[SECURITY]] A6 was
+  therefore factually wrong and has been rewritten. **PQ Lab adds no new bytes to the shipped
+  worker — only a UI path to code that already shipped.**
+  **Why no flag:** it would guard nothing (the code ships either way); it would make the *shipped*
+  build the one with no e2e coverage, since CI runs Playwright against `dist/`; and two build states
+  are two products. The real guard was never the flag — it is the chainId gate at `mldsa.ts:52`,
+  the worker handler's assertion, and a response schema pinning the **literal** `97`.
+  **What PQ Lab is:** it signs one worker-composed, **EIP-191 personal-signed** message with BOTH
+  `EcdsaSigner` (0x00) and `MlDsaSigner` (0x01), returning a genuine **length-2 `SignatureBundle`**
+  — the first time ADR-005's array has ever carried more than one entry, and what makes the
+  sanctioned word *hybrid* true rather than decorative. Both halves are verified in-wallet. The
+  ML-DSA key is derived from the **BIP-39 master seed** via `hkdf` + `accountLabel(0x01, i)`
+  (`kdf/labels.ts:25`, until now zero callers) — so it survives restore-from-phrase, which is what
+  makes the manifest's own claim ("your recovery phrase already covers post-quantum accounts")
+  demonstrably true on screen.
+  **What PQ Lab is NOT, and why that is structural:** no transaction, no account, no descriptor, no
+  address, nothing persisted, and **no popup-supplied input** — the worker composes the message, so
+  the feature is not a blind-signing oracle. The EIP-191 prefix means its digest can never be a
+  transaction hash, so its output is structurally incapable of moving funds. 🔒 `deriveAccount()`
+  stays hardcoded to `SchemeByte.Ecdsa`; `MlDsaSigner.getAddress()` is never called; the response
+  schema has **no address field**, making a PQ deposit target unrepresentable on the wire. This
+  matters because `tx/sign.ts:33` collapses a bundle through `ethers.Signature.from` (64/65 bytes),
+  so a 2,420-byte ML-DSA signature cannot produce a spendable transaction — a PQ *account* would
+  take deposits it could never spend. That trap is the reason PQ Lab is a demonstration, not an
+  account, and it stands until a vetted ERC-4337 path exists.
+  **Consequence:** the sanctioned claim is **"ML-DSA-44 hybrid signing, verified in-wallet"**, pinned
+  as a constant and asserted by exact match in unit and e2e tests. Store positioning is
+  *quantum-ready* + *real PQ signing you can try on testnet*. 🔒 Never "quantum-proof", never
+  "ML-DSA verified on-chain".
+  **Accepted cost:** a public build now contains a user-reachable path into a non-FIPS-validated PQ
+  library, and displaying the ECDSA half makes that account's secp256k1 public key recoverable from
+  the signature. The latter is bounded — nothing is broadcast or persisted, and any sent transaction
+  already exposes the same key — and it is the price of demonstrating *hybrid* rather than ML-DSA
+  alone.
+  **Compatibility note:** the derivation `hkdf(bip39MasterSeed, accountLabel(0x01, i), 32)` is now a
+  compatibility contract. Changing it changes every previously-displayed PQ public key. Cheap to
+  change today (no funds, no address, no persistence); the `qnovaa/v1/` label prefix versions it.

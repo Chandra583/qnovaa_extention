@@ -218,7 +218,7 @@ QNCVesting 0x3Db2FCdF2480EBEADD48B018d361017D6622603f (330M across 6 buckets).
 
 | Phase | User-visible promise | Entry gate |
 |---|---|---|
-| 0 (now) | "Best classical wallet, engineered PQ-ready; your backup already covers future PQ accounts" | ships with MVP |
+| 0 (now) | "Best classical wallet, engineered PQ-ready; your backup already covers future PQ accounts" — **plus PQ Lab**: a real ML-DSA-44 signature you can produce and verify in-wallet on testnet (ADR-022). Funds are ECDSA-secured; PQ Lab holds nothing | ships with MVP |
 | 1 Hybrid | "Your transactions carry BOTH classical and post-quantum signatures" (ECDSA+ML-DSA via 4337; SLH-DSA backup auth) | third-party audit complete ($150K–400K); liboqs-wasm replaces demo lib |
 | 2 PQ-preferred | "Post-quantum by default" (classical kept for compatibility per chain) | Phase 1 stable + gas viable (precompile watch) |
 | 3 PQ-only | "Classical retired" | Q-Day pressure / regulatory mandate |
@@ -278,6 +278,9 @@ UX for PQ (passkeys, previews), (3) the India/UAE corridor wedge nobody security
     reduces that risk (backup quiz, guardians later); it cannot eliminate it.
 11. On-chain PQ verification in the demo is **SLH-DSA**, not ML-DSA. ML-DSA is signed and verified
     **locally only**. Never claim "ML-DSA verified on-chain." (ADR-021)
+12. **PQ Lab ships in the public build, but it is a demonstration, not protection.** It signs a
+    message on testnet; it holds no funds, has no address, and moves nothing. Every real coin in the
+    wallet is secured by ECDSA. "Quantum-ready", never "quantum-proof". (ADR-022)
 
 ---
 

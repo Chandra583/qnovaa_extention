@@ -460,17 +460,36 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
       round-3 SPHINCS+ (they are not byte-compatible). A KAT is cheap and kills the step if it fails.
       (2) **Gas** — SLH-DSA-128s signatures are ~7.8 KB and the on-chain verification cost is
       unresolved. Benchmark before committing to the 4337 flow.
-- [ ] 1.9.3 Demo build flag (`VITE_DEMO_HYBRID=1`): send flow shows BOTH
+- [ ] 1.9.3 Send flow shows BOTH (⚠️ the `VITE_DEMO_HYBRID` flag premise is struck — ADR-022; the
+      local ML-DSA half of this task is superseded by **1.9.5**, leaving 1.9.3 to cover only the
+      on-chain SLH-DSA half once 1.9.2 lands)
       — ML-DSA-44 signature (2,420 B) verified **locally, in-wallet**
       — SLH-DSA-128s signature (~7.8 KB) verified **on-chain on BSC testnet**, with the testnet
         BscScan link for the on-chain verify.
       UI must label which is which; the two are not interchangeable.
-- [ ] 1.9.4 🔒 Guardrails (UNCHANGED): demo signers refuse mainnet chainIds at the core level;
-      demo flag excluded from beta/store builds; claim language = "working hybrid PQ signing on
-      testnet"
-- **DONE when:** screen-recordable flow: create PQ-flagged account → send testnet tx → wallet shows
-  the local ML-DSA signature verified in-wallet AND an on-chain SLH-DSA verification link on
-  testnet BscScan.
+- [ ] 1.9.4 🔒 Guardrails (**AMENDED 2026-07-31, ADR-022**): demo signers refuse mainnet chainIds at
+      the core level; claim language = "working hybrid PQ signing on testnet".
+      ⚠️ The original "demo flag excluded from beta/store builds" clause is **struck** — it was
+      never implemented (no `VITE_DEMO_HYBRID` exists) and it was never true (`registry.ts:18`
+      imports `MlDsaSigner` unconditionally, so ML-DSA has shipped in the crypto worker since
+      1.9.1). The guard is the **chainId gate**, not a build gate. See ADR-022.
+- [ ] 1.9.5 **PQ Lab** — the shipped, user-reachable ML-DSA demonstration (ADR-022).
+      ⚠️ **Ordering exception (PD-5):** built ahead of 1.9.2, which is blocked on two unresolved
+      checks ([[memory]] §3: poqeth FIPS-205 wire compat, then gas). Recorded, not silent.
+      Signs ONE worker-composed **EIP-191** message with BOTH 0x00 and 0x01 → a genuine length-2
+      `SignatureBundle` (ADR-005's array, non-trivial for the first time). Both halves verified
+      in-wallet. ML-DSA key derived from the BIP-39 master seed via `hkdf` + `accountLabel(0x01, i)`,
+      so it survives restore-from-phrase.
+      🔒 NOT an account: no transaction, no descriptor, no address, nothing persisted, and zero
+      popup-supplied input. `deriveAccount()` stays ECDSA-hardcoded; the response schema has no
+      address field, so a PQ deposit target is unrepresentable.
+      🔒 Claim, pinned as a constant and asserted by exact match:
+      **"ML-DSA-44 hybrid signing, verified in-wallet."**
+- **DONE when:** 1.9.5 — a user opens PQ Lab on a store build, runs it, and sees a 2,420-byte
+  ML-DSA-44 signature and a 65-byte ECDSA signature over the same digest, both marked verified
+  in-wallet, with no PQ address anywhere. 1.9.2/1.9.3 — screen-recordable flow: create PQ-flagged
+  account → send testnet tx → wallet shows the local ML-DSA signature verified in-wallet AND an
+  on-chain SLH-DSA verification link on testnet BscScan.
 
 ---
 ---

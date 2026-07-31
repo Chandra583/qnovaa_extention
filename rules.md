@@ -51,7 +51,8 @@ tags: [qnovaa, rules, security, guardrails]
 ### Crypto
 - ❌ Hand-rolled cryptographic primitives. Allowed crypto sources ONLY:
   WebCrypto (AES-GCM, HKDF-SHA, ECDH), `hash-wasm` (Argon2id), ethers v6 (secp256k1, BIP-39/32/44),
-  `@noble/post-quantum` (DEMO builds only, schemes 0x01 ML-DSA-44 + 0x02 SLH-DSA-128s, testnet only).
+  `@noble/post-quantum` (schemes 0x01 ML-DSA-44 + 0x02 SLH-DSA-128s, TESTNET only — chainId 97
+  refused at the core level. It ships in the store build; there is no demo-build flag, ADR-022).
 - ❌ `Math.random()` anywhere near crypto, tokens, IDs used in security contexts.
   `crypto.getRandomValues()` only.
 - ❌ Reusing an AES-GCM IV. Every encryption generates a fresh 96-bit random IV.
@@ -152,7 +153,7 @@ tags: [qnovaa, rules, security, guardrails]
 | RPC | Public endpoints behind RpcProvider | add API keys to client code |
 | dApp provider | OUT of MVP | inject window.ethereum |
 | PQ in production MVP | None. ECDSA only | wire @noble/liboqs into beta builds |
-| PQ demo | Testnet only, demo flag builds only. 0x01 ML-DSA = local-verify; 0x02 SLH-DSA = on-chain (ADR-021) | let a demo signer near mainnet; claim "ML-DSA verified on-chain" |
+| PQ demo | Testnet only, ALWAYS present (no demo flag — ADR-022), confined to PQ Lab: no tx path, no account, no address. 0x01 ML-DSA = local-verify; 0x02 SLH-DSA = on-chain (ADR-021) | let a PQ signer near mainnet, a transaction, an account, or popup-supplied input; claim "ML-DSA verified on-chain" |
 | Mnemonic backup | Mandatory 3-word verification before receive unlocks | add a "skip" button |
 | Hybrid signatures | SignatureBundle array from day one | collapse to single-signature returns |
 | Stateful signing | Banned permanently | anything XMSS/LMS-shaped — incl. poqeth's W-OTS+/XMSS verifiers, which sit in the same repo as the sanctioned SPHINCS+ one |
