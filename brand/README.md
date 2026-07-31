@@ -15,6 +15,12 @@ pnpm brand:check    # CI gate: regenerate in memory, fail if the committed files
 | | Use | Why |
 |---|---|---|
 | **Purple — PRIMARY** | Everywhere by default: app UI, store listing, site, social, decks | It's the brand colour, and it works on both light and dark grounds |
+
+> **Scope note (2026-07-31):** "everywhere" means the **mark**, not the interface around it.
+> qnovaa.com runs a teal accent system (`#0E9F8E`) for links, buttons and focus rings; the mark
+> there is purple and everything interactive stays teal — the same separation the extension makes
+> between `--brand` and `--accent`, for the same reason. Recorded in `qnovaa-site/site-rules.md` §2
+> so it reads as a decision rather than a violation.
 | **Black — secondary** | Light-background print, press/legal one-pagers, single-colour reproduction, embossing | Mono only |
 | **White — secondary** | Dark or coloured grounds, including the purple store tiles | Generated, not delivered |
 
