@@ -276,6 +276,8 @@ UX for PQ (passkeys, previews), (3) the India/UAE corridor wedge nobody security
    language is mitigation, not immunity.
 10. We are self-custody: lose the seed AND all recovery paths → funds are gone. The product
     reduces that risk (backup quiz, guardians later); it cannot eliminate it.
+11. On-chain PQ verification in the demo is **SLH-DSA**, not ML-DSA. ML-DSA is signed and verified
+    **locally only**. Never claim "ML-DSA verified on-chain." (ADR-021)
 
 ---
 

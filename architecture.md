@@ -504,3 +504,27 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   never privacy.
 
 *(New ADRs append below. An architecture change without an ADR is an undocumented change — revert it.)*
+
+- **ADR-021 (2026-07, accepted, FOUNDER-APPROVED):** The on-chain PQ demo verifies **SLH-DSA-128s**
+  (scheme `0x02`) via the **poqeth SPHINCS+ verifier (MIT)** — **not ML-DSA**. ML-DSA-44 (`0x01`)
+  remains **local-signing + local-verify only**.
+  **Why:** no public Solidity ML-DSA verifier exists. poqeth (https://github.com/ruslan-ilesik/poqeth,
+  the MIT reference library for on-chain PQ verification) implements W-OTS+, XMSS, SPHINCS+ and
+  MAYO, and EIP-8051's ML-DSA precompile is a **Draft** with no network and no timeline. Writing our
+  own would need a **SHAKE-256 implementation in Solidity** (the EVM exposes Keccak-256, which is a
+  *different* function), plus NTT over Z_q (q = 8380417) and hint decoding — months of
+  security-critical, audit-gated work. A verifier bug that accepted invalid signatures would make
+  the demo *dishonest*, which is worse than not shipping it.
+  **Why SLH-DSA specifically:** FIPS-205 **final**; **stateless**, so it clears Prime Directive 4's
+  XMSS-class ban (poqeth's W-OTS+ and XMSS do NOT — never use those); already reserved as scheme
+  `0x02` in `descriptor.ts`, so this costs no new registry surface.
+  **Consequence:** the on-chain testnet claim becomes **"SLH-DSA post-quantum signature verified
+  on-chain"**. ML-DSA stays **local-verify only** until a vetted on-chain ML-DSA path exists
+  (EIP-8051 shipping on BSC, or an audited verifier). 🔒 Never claim "ML-DSA verified on-chain."
+  **Open (both gate 1.9.2, in this order):** (1) poqeth implements **SPHINCS+**, whose round-3
+  parameter sets are **not byte-compatible** with final FIPS-205 SLH-DSA — if its verifier is the
+  pre-final variant, our signatures will not verify against it and this ADR's "FIPS-205 final"
+  justification does not survive contact. Confirm against a KAT first; it is cheap and it
+  invalidates the step if it fails. (2) SLH-DSA-128s signatures are ~7.8 KB; on-chain verification
+  gas via poqeth on BSC testnet is UNMEASURED and may prove prohibitive — if gas kills it, revisit
+  (Naysayer/optimistic mode, or defer on-chain entirely).

@@ -88,7 +88,7 @@ Restate (≤1 paragraph) which task you're building and its 🔒 constraints fir
 ### Crypto
 - ❌ Hand-rolled cryptographic primitives. Allowed crypto sources ONLY:
   WebCrypto (AES-GCM, HKDF-SHA, ECDH), `hash-wasm` (Argon2id), ethers v6 (secp256k1, BIP-39/32/44),
-  `@noble/post-quantum` (DEMO builds only, scheme 0x01, testnet only).
+  `@noble/post-quantum` (DEMO builds only, schemes 0x01 ML-DSA-44 + 0x02 SLH-DSA-128s, testnet only).
 - ❌ `Math.random()` anywhere near crypto, tokens, IDs used in security contexts.
   `crypto.getRandomValues()` only.
 - ❌ Reusing an AES-GCM IV. Every encryption generates a fresh 96-bit random IV.
@@ -189,10 +189,10 @@ Restate (≤1 paragraph) which task you're building and its 🔒 constraints fir
 | RPC | Public endpoints behind RpcProvider | add API keys to client code |
 | dApp provider | OUT of MVP | inject window.ethereum |
 | PQ in production MVP | None. ECDSA only | wire @noble/liboqs into beta builds |
-| PQ demo | Testnet only, scheme 0x01, demo flag builds only | let demo signer near mainnet |
+| PQ demo | Testnet only, demo flag builds only. 0x01 ML-DSA = local-verify; 0x02 SLH-DSA = on-chain (ADR-021) | let a demo signer near mainnet; claim "ML-DSA verified on-chain" |
 | Mnemonic backup | Mandatory 3-word verification before receive unlocks | add a "skip" button |
 | Hybrid signatures | SignatureBundle array from day one | collapse to single-signature returns |
-| Stateful signing | Banned permanently | anything XMSS/LMS-shaped |
+| Stateful signing | Banned permanently | anything XMSS/LMS-shaped — incl. poqeth's W-OTS+/XMSS verifiers, which sit in the same repo as the sanctioned SPHINCS+ one |
 | Naming | QNovaa product, QNC token | reintroduce QWallet/NovaWallet in code or docs |
 | liboqs status | Not FIPS-validated; production disclaimer applies | describe it as "audited/FIPS-validated" in any doc |
 | FIPS 206 | Still DRAFT | write "FALCON is a finalized NIST standard" anywhere |

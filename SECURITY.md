@@ -145,22 +145,35 @@ the contract returns. Any FUTURE curated entry needs the same treatment: verify 
 an independent source, and never let a matching symbol stand in for that.
 
 ### `@noble/post-quantum` — pinned **0.6.1** (🔒 testnet demo only)
-- **Used for:** ML-DSA-44 signing (scheme `0x01`) — the `MlDsaSigner` behind the investor
-  hybrid-PQ demo on BSC testnet ([[phases]] 1.9.1, ADR-007). Its whole job is to *prove the
-  `Signer` seam*: a PQ scheme radically unlike ECDSA slots in behind the same interface.
-- **Why:** a pure-TypeScript FIPS-204 implementation. It proves crypto-agility WITHOUT pulling
-  liboqs-wasm (the production PQ path) forward, so the audit surface stays demo-only. Being
+- **Used for:** the two demo signers behind the investor hybrid-PQ demo on BSC testnet. Their whole
+  job is to *prove the `Signer` seam*: PQ schemes radically unlike ECDSA — and unlike each other —
+  slot in behind the same interface.
+  - **ML-DSA-44, scheme `0x01`** (`MlDsaSigner`, [[phases]] 1.9.1, ADR-007) — signed **and verified
+    locally, in the worker**. 🔒 Never described as "verified on-chain."
+  - **SLH-DSA-128s, scheme `0x02`** (`SlhDsaSigner`, [[phases]] 1.9.2, **ADR-021**) — signed locally,
+    **verified on-chain** by the poqeth SPHINCS+ verifier (MIT) on BSC testnet. Chosen because it is
+    stateless (clears PD-4) and a vetted on-chain ML-DSA verifier does not exist.
+- **Why:** a pure-TypeScript FIPS-204 / FIPS-205 implementation. It proves crypto-agility WITHOUT
+  pulling liboqs-wasm (the production PQ path) forward, so the audit surface stays demo-only. Being
   pure-JS it adds **no WASM and needs no CSP relaxation** — the popup `boundary.spec.ts`
-  "no WebAssembly" assertion is unaffected.
-- **Params:** ML-DSA-44 (128-bit security). Signature **2,420 B**, public key **1,312 B**,
-  secret key 2,560 B; keygen is deterministic in a **32-byte seed**. The demo signs
+  "no WebAssembly" assertion is unaffected. Adding `0x02` pulls in **no new dependency**: SLH-DSA
+  ships in this same pinned package.
+- **Params:** ML-DSA-44 (128-bit security) — signature **2,420 B**, public key **1,312 B**, secret
+  key 2,560 B; keygen deterministic in a **32-byte seed**. SLH-DSA-128s (128-bit security) —
+  signature **7,856 B**, public key **32 B**, secret key 64 B; small-signature variant traded for
+  slow signing (seconds, not milliseconds — the demo UI must not appear hung). Both sign
   deterministically (`extraEntropy: false`) so the flow is reproducible on screen.
-- **Audit status:** not independently audited; **not FIPS-validated**. FIPS-204 (ML-DSA) is a
-  final NIST standard, but this library is **not** a validated implementation of it. 🔒 It is
-  testnet/demo only: `MlDsaSigner.sign()` refuses any chainId but `97` at the core level
-  (1.9.1); the demo-build-flag exclusion from beta/store builds lands in 1.9.3/1.9.4. It must
-  **never** reach a mainnet chain ID. Production PQ replaces it with liboqs-wasm **after** the
+- **Audit status:** not independently audited; **not FIPS-validated**. FIPS-204 (ML-DSA) and
+  FIPS-205 (SLH-DSA) are final NIST standards, but this library is **not** a validated
+  implementation of either. 🔒 Testnet/demo only: both signers refuse any chainId but `97` at the
+  core level; the demo-build-flag exclusion from beta/store builds lands in 1.9.3/1.9.4. Neither
+  may **ever** reach a mainnet chain ID. Production PQ replaces them with liboqs-wasm **after** the
   third-party audit.
+- **⚠️ UNRESOLVED, gates 1.9.2:** poqeth implements **SPHINCS+**, and the round-3 SPHINCS+
+  parameter sets are **not byte-compatible** with final FIPS-205 SLH-DSA. If poqeth's verifier is
+  the pre-final variant, signatures from this library will **not verify against it** and the
+  on-chain half of the demo does not exist as planned. Confirm wire compatibility against a known
+  KAT *before* writing the account contract — ahead of even the gas benchmark ([[memory]] §3).
 
 ### Banned, permanently
 - **Hand-rolled primitives.** Any of them. [[rules]] §1.
@@ -176,7 +189,10 @@ an independent source, and never let a matching symbol stand in for that.
 - **FIPS 203 (ML-KEM), 204 (ML-DSA), 205 (SLH-DSA)** — final since Aug 2024. We may cite them.
 - **FIPS 206 (FALCON/FN-DSA)** — **DRAFT.** Never written as "finalized", anywhere.
 - **liboqs** — **not FIPS-validated**, carries a production-use disclaimer. Never "audited".
-- **The PQ demo is testnet.** The only sanctioned claim is *"working hybrid PQ signing on testnet."*
+- **The PQ demo is testnet.** The umbrella claim is *"working hybrid PQ signing on testnet."* Per
+  ADR-021 the two halves prove different things and their claims do not transfer:
+  *"ML-DSA-44 hybrid signing, verified in-wallet"* (local) vs *"SLH-DSA post-quantum signature
+  verified on-chain"* (BSC testnet). 🔒 **"ML-DSA verified on-chain" is false — never write it.**
 - **EIP-7702 does not replace ECDSA.** Account abstraction alone does not solve quantum.
 - **HNDL on-chain** = *exposed public keys* (reused addresses, spent outputs) — **not** "mempool
   archives". We correct that framing rather than repeat it.
@@ -230,7 +246,7 @@ enforced-as-stated or bounded by an ADR; none is a licence to relax a 🔒 rule.
 | A3 | **A compromised UI can still ask the user to approve a bad transaction.** | Simulation + plain-language previews are mitigation, not immunity (§2 limit 3). | Level-2 simulation is explicitly out of MVP; revisit post-beta. |
 | A4 | **No defence against a future quantum computer for already-exposed public keys.** | ECDSA-only MVP by decision. The defence is the *migration path* (new `Signer` + descriptor byte), not this signature (§2 row 6). | The entire product thesis; revisit is the PQ rollout itself. |
 | A5 | **Public RPC endpoints learn our IP and which addresses we query.** | Self-custody without running a node means trusting *some* endpoint; we minimise (one header, no cookies/API-key/client-id, ADR-015). | Revisit if a privacy-preserving RPC path (e.g. user-supplied node) is added. |
-| A6 | **liboqs / `@noble/post-quantum` is not FIPS-validated and is NOT shipped.** | PQ is demo-only, testnet-only, scheme `0x01`, behind a demo-build flag. Never near mainnet. | The production disclaimer stands until a validated implementation exists. |
+| A6 | **liboqs / `@noble/post-quantum` is not FIPS-validated and is NOT shipped.** | PQ is demo-only, testnet-only, schemes `0x01` (ML-DSA-44, local-verify) and `0x02` (SLH-DSA-128s, on-chain via poqeth — ADR-021), behind a demo-build flag. Never near mainnet. | The production disclaimer stands until a validated implementation exists. Widening from one scheme to two widens no *shipped* surface — both remain excluded from beta/store builds (1.9.4), which is the assumption this row rests on; if 1.9.4 is relaxed, this row must be re-argued, not silently inherited. |
 | A7 | **Incoming history is ON by default (ADR-020) and, by default, discloses your address to the QNovaa proxy.** | Reverses the ADR-018 off-by-default posture for a shipping-to-normal-users goal — recorded, not blurred. By default the wallet asks a QNovaa-hosted proxy (a stateless Cloudflare Worker) for transfers to your address; the proxy holds one shared Etherscan key server-side. What the proxy sees: your address + chain + IP. What it does NOT do: keep logs, set cookies, learn a wallet version, or accept anything but `module=account` + `action∈{txlist,tokentx}` for known chains (a **closed relay** — it cannot be turned into a general Etherscan key). Two privacy escape hatches are first-class and e2e-asserted: **disable** the feature (zero requests reach the network) or paste **your own** Etherscan key (routes direct to Etherscan, never through QNovaa). The client still ships **no** key (only a proxy URL — a URL is not a secret), so decision D's letter holds; ADR-020 documents the change to its spirit. | Tighten proxy CORS to the published extension id at store launch. Revisit with a privacy-preserving indexer. A dApp provider (v1.1) must NOT enable this implicitly. |
 | A8 | **The user's Etherscan API key is stored in plaintext `chrome.storage`.** | It is not key material — PD1 enumerates that set (seed, mnemonic, entropy, private key, KEK, PRF output) and a rate-limit token is not in it, so PD2 ("everything persisted is ciphertext") does not reach it. Sealing it into the `VaultEnvelope` would force an ask-before format change + migration (a cross-product compatibility contract) for ~zero gain: an attacker holding a storage dump already holds your envelope, and the key is the least of your problems. Worst case is stolen rate-limit budget on a **free, user-revocable** key. Cleared on wipe. | Revisit if a general encrypted-preferences store lands (then move it there, no envelope change). |
 | A9 | **Mainnet (56) is reachable, so a user can put REAL funds in a build whose red-team hour (1.7.5) is still outstanding.** | Stated rather than blurred: this is the one accepted risk where the downside is a user's money, not their privacy. It is accepted because (a) [[rules]] §1 and [[prd]] FR-5.3 always required mainnet to be *reachable by opt-in* — the alternative was not "safer", it was an unshippable Step 1.8; (b) testnet remains the default and the selection key is ABSENT until a deliberate choice is made, so no one arrives on mainnet by drift or by a parse bug (fail-closed read, ADR-019); (c) the confirm states plainly, at the moment of choice, that the build is pre-beta; (d) the curated mainnet token list — the fund-loss surface [[SECURITY]] §3 warned about — was verified on-chain first. 🔒 Before ADR-019 the ONLY guard was a UI const while the worker would sign for 56 on request; the opt-in is strictly *more* honest than what it replaced, not less. | Revisit gate: 1.7.5 red-team hour + 1.3 Touch ID matrix + 1.5.3 real-send record should ALL be discharged before mainnet is offered to anyone but the founder. Staged rollout ([[prd]] FR-5.3) must not widen while any remain open. |

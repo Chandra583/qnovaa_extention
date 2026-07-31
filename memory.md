@@ -74,12 +74,20 @@ discharged.
 
 ## 1. Current state
 
-- **Current step:** 1.8.5 DONE → next is 1.8.1–1.8.4 (closed beta: store listing, Sentry, feedback,
-  release pipeline)
-- **Last completed:** 1.8.5 network selection & mainnet opt-in. Before it: 1.5.7 incoming history.
-  (⚠️ founder-owed: 1.7.5 red-team hour, 1.3 Touch ID matrix, 1.5.3 real send, 1.5.7.5 real-key check)
-- **Date:** 2026-07-16
-- **Suite:** 224 unit (178 core + 46 ext) · 39 e2e
+- **Current step:** Phase 1 code-complete. Remaining: **1.7.5** (founder red-team hour — reported
+  done 2026-07-31, result/SHA not yet recorded) and **1.8.1** (store listing: privacy policy page
+  on qnovaa.com, screenshots, data-usage certification). Step 1.9 (PQ demo) in progress — docs
+  updated per ADR-021, no demo code yet.
+- **Last completed:** brand assets + store metadata (1.8.1 partial) — hexagon-Q logo wired as inline
+  SVG + generated icon/tile set, manifest `icons`/`name`/`description`. Before it: 1.8.5 network
+  selection, 1.8.4 release pipeline, 1.8.3 feedback, 1.8.2 Sentry, 1.5.10 keyless history proxy.
+  (⚠️ founder-owed: 1.3 Touch ID matrix, 1.5.3 real send, 1.5.7.5 real-key check)
+- **Date:** 2026-07-31
+- **Suite:** 335 unit (197 core + 138 ext) · 51 e2e · lint 0 · gate ✓ · release packager 0 warnings
+- **⚠️ Deployment-owed (not code):** history proxy NOT deployed and no `.env` exists — incoming
+  history is ON by default, so with `VITE_HISTORY_PROXY_URL` unset every user gets a broken
+  Activity tab (keyless requests hit Etherscan with no key). Also owed: `VITE_SENTRY_DSN`,
+  `VITE_FEEDBACK_URL`.
 
 ## 2. Key decisions in effect (beyond [[rules]] §3)
 
@@ -111,6 +119,23 @@ discharged.
 
 ## 3. Open questions
 
+- **⚠️ poqeth may implement round-3 SPHINCS+, NOT final FIPS-205 SLH-DSA (gates 1.9.2, ADR-021).**
+  The two are **not byte-compatible**. If poqeth's verifier is the pre-final variant, signatures from
+  `@noble/post-quantum`'s `slh_dsa_*` will not verify against it and the on-chain half of the demo
+  does not exist as planned. **Check this FIRST — before the gas benchmark**, by running a known
+  FIPS-205 KAT through the deployed verifier. Cheap to test, and it invalidates the whole step if it
+  fails. Fallbacks: a FIPS-205-conformant fork of the verifier (re-audits it, expensive), or matching
+  poqeth's variant in the wallet (costs the "FIPS-205 final" honesty ADR-021 leans on — would need
+  its own ADR).
+- **⚠️ SLH-DSA on-chain gas is UNMEASURED (gates 1.9.2, ADR-021).** SLH-DSA-128s signatures are
+  ~7.8 KB. The gas cost of verifying one via the poqeth SPHINCS+ verifier on BSC testnet is
+  unknown, and published PQ on-chain figures are wildly inconsistent (~200k / 1.72M / [[product]]'s
+  own 4.9–8.1M per verification). **Measure empirically before building the 4337 flow** and record
+  the number here. If prohibitive: consider poqeth's Naysayer/optimistic mode, or defer on-chain.
+- **1.9.4 conflict:** 1.9.4 says the demo flag is "excluded from beta/store builds", but the
+  founder chose "ship to beta users, testnet-only" (2026-07-31). Shipping it also undercuts
+  [[SECURITY]] §`@noble/post-quantum`, which justifies that dep on the grounds that it "keeps the
+  audit surface demo-only". Needs a decision + its own ADR before 1.9.3/1.9.4 are built.
 - `.claude/skills/grill-me/SKILL.md` referenced by step-1.0 prompt does not exist yet.
 
 ## 4. Known issues
@@ -350,3 +375,28 @@ discharged.
   which lands and overwrites the seed with the fresh wallet's real zeros. Block RPC first.
 - Verified: build ✓ typecheck ✓ lint 0 ✓ **224 unit** (178 core + 46 ext) ✓ **39 e2e** ✓ gate ✓.
   No new dependency, no manifest/CSP change, no core change.
+
+### 2026-07-31 — 1.8.1 partial + Step 1.9 rescope · brand assets shipped, PQ demo re-planned (ADR-021)
+- Brand: delivered logo was PNG-only (source PDF gone). `scripts/brand-assets.mjs` (zero-dep Node)
+  generates 19 assets from `brand/source/`; `pnpm brand:check` asserts byte-identical re-run.
+  Popup `Mark` replaced — it was rendering a DIFFERENT logo (purple→cyan nova star). Now the real
+  hexagon-Q as authored inline SVG (96.96% pixel agreement vs the raster, IoU 0.914, exact wall
+  weight at mid-height). `ui.tsx` is now the VECTOR MASTER; `--brand` token added, kept separate
+  from `--accent` (repointing `--accent` would drag links/focus rings to 3.11:1).
+- Caught by the asset verifier: `over()` omitted the divide-by-`a_out`, producing premultiplied RGB
+  with straight alpha — a dark fringe on every antialiased edge. Only bit transparent-canvas
+  outputs, which is exactly where such a bug hides. Fixed.
+- Manifest: `icons` + `action.default_icon` + `description` (126/132 chars) + name `(dev)` dropped.
+  Release packager now emits ZERO store-listing warnings. Copy respects the 🔒 "quantum-READY,
+  never quantum-proof" guardrail (App.tsx:215) — we ship ECDSA only.
+- Fixed a PRE-EXISTING typecheck failure (`token-balances.test.ts:85`, TS2339) that had been
+  breaking [[RELEASE]]'s own `pnpm typecheck` gate. Full gate now green for the first time.
+- RELEASE.md: added paste-ready Chrome Web Store "Privacy practices" text (single purpose,
+  `storage` justification, host-permissions pre-empt, remote-code=No). Surfaced [[SECURITY]] A7's
+  carried-over "tighten proxy CORS to the published extension id at store launch" — which has an
+  ordering constraint: it can't be done until Google assigns the id, i.e. AFTER first upload.
+- **Step 1.9 rescoped (ADR-021):** 1.9.2's "prebuilt Dilithium verifier" premise is FALSE. poqeth
+  covers W-OTS+/XMSS/SPHINCS+/MAYO, not ML-DSA; EIP-8051 is Draft with no network. On-chain demo
+  swaps to SLH-DSA-128s (0x02) via poqeth's MIT SPHINCS+ verifier; ML-DSA-44 stays local-verify
+  only. Docs updated; NO demo code written pending the gas benchmark (§3).
+- Verified: build ✓ typecheck ✓ lint 0 ✓ **335 unit** ✓ **51 e2e** ✓ gate ✓ packager 0 warnings.

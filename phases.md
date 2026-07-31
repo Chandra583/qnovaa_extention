@@ -441,16 +441,36 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
 ## Step 1.9 — PARALLEL TRACK: investor testnet hybrid demo
 **Blocked by:** 1.2 (needs Signer interface only). Runs alongside 1.5–1.8. NOT part of beta build.
 
+> ⚠️ **Scope corrected 2026-07-31 (ADR-021).** This step originally assumed a "prebuilt Dilithium
+> verifier contract" for on-chain ML-DSA. **No such contract exists publicly** — poqeth (the MIT
+> reference library) covers W-OTS+/XMSS/SPHINCS+/MAYO, and EIP-8051's ML-DSA precompile is a Draft
+> with no network. So the two halves are now split by what each can honestly prove:
+> **ML-DSA-44 (0x01) is signed and verified LOCALLY; SLH-DSA-128s (0x02) is verified ON-CHAIN.**
+
 - [x] 1.9.1 `MlDsaSigner` (ML-DSA-44 via `@noble/post-quantum`) registered as scheme `0x01`
-      behind the SAME Signer interface — proves the seam
-- [ ] 1.9.2 Minimal ERC-4337 path on BSC TESTNET: prebuilt Dilithium verifier contract +
-      simple account contract; public bundler (Pimlico/testnet) acceptable
-- [ ] 1.9.3 Demo build flag (`VITE_DEMO_HYBRID=1`): send flow produces SignatureBundle of
-      [ECDSA, ML-DSA]; UserOp verified on testnet; UI shows both signatures + sizes (64 B vs 2,420 B)
-- [ ] 1.9.4 🔒 Guardrails: demo signer refuses mainnet chainIds at the core level; demo flag
-      excluded from beta/store builds; claim language = "working hybrid PQ signing on testnet"
-- **DONE when:** screen-recordable flow: create PQ-flagged account → send testnet tx with
-  both signatures → on-chain verification link on testnet BscScan.
+      behind the SAME Signer interface — proves the seam.
+      🔒 Claim language: **"ML-DSA-44 hybrid signing, verified in-wallet."** Local signing + local
+      verification in the worker. NEVER "ML-DSA verified on-chain."
+- [ ] 1.9.2 `SlhDsaSigner` (SLH-DSA-128s, scheme `0x02`) + minimal ERC-4337 path on BSC TESTNET
+      using the **poqeth SPHINCS+ verifier (MIT)** — https://github.com/ruslan-ilesik/poqeth.
+      🔒 This is the **SPHINCS+/SLH-DSA** verifier, **NOT** ML-DSA. Simple account contract whose
+      `validateUserOp` calls it; public bundler (Pimlico/testnet) acceptable.
+      ⚠️ **Two checks BEFORE any contract work, in this order (see [[memory]] §3):**
+      (1) **Wire compat** — prove poqeth's verifier accepts a final **FIPS-205** signature, not just
+      round-3 SPHINCS+ (they are not byte-compatible). A KAT is cheap and kills the step if it fails.
+      (2) **Gas** — SLH-DSA-128s signatures are ~7.8 KB and the on-chain verification cost is
+      unresolved. Benchmark before committing to the 4337 flow.
+- [ ] 1.9.3 Demo build flag (`VITE_DEMO_HYBRID=1`): send flow shows BOTH
+      — ML-DSA-44 signature (2,420 B) verified **locally, in-wallet**
+      — SLH-DSA-128s signature (~7.8 KB) verified **on-chain on BSC testnet**, with the testnet
+        BscScan link for the on-chain verify.
+      UI must label which is which; the two are not interchangeable.
+- [ ] 1.9.4 🔒 Guardrails (UNCHANGED): demo signers refuse mainnet chainIds at the core level;
+      demo flag excluded from beta/store builds; claim language = "working hybrid PQ signing on
+      testnet"
+- **DONE when:** screen-recordable flow: create PQ-flagged account → send testnet tx → wallet shows
+  the local ML-DSA signature verified in-wallet AND an on-chain SLH-DSA verification link on
+  testnet BscScan.
 
 ---
 ---
