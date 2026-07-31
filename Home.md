@@ -2,8 +2,8 @@
 title: Home
 type: index
 status: living
-phase: "1.5"
-updated: 2026-07-14
+phase: "1.9"
+updated: 2026-07-31
 tags: [qnovaa, moc, index]
 ---
 
@@ -12,10 +12,14 @@ tags: [qnovaa, moc, index]
 **Product = QNovaa · Token = QNC.** A self-custody, multi-chain wallet engineered to survive the
 post-quantum transition — *the wallet you won't have to abandon when quantum computers arrive.*
 
-> 🔒 **This vault IS the repo.** The docs live inside the git repository, so they are versioned with
-> the code and travel with it. There is exactly one copy of each. Until 2026-07-14 there were two,
-> and the outer set had drifted badly — `phases.md` showed **0 tasks done** when 20 were, and
-> `architecture.md` was missing **half its ADRs**. That is why there is only one copy now.
+> 🔒 **The docs live inside the git repository**, so they are versioned with the code and travel
+> with it. There is exactly one copy of each. Until 2026-07-14 there were two, and the outer set had
+> drifted badly — `phases.md` showed **0 tasks done** when 20 were, and `architecture.md` was missing
+> **half its ADRs**. That is why there is only one copy now.
+>
+> ⚠️ **The vault root moved to `qnc/` on 2026-07-31** so this repo and `qnovaa-site/` form one
+> connected graph. The *docs* are still versioned here; only `.obsidian/` config now sits outside a
+> git repo. See [[memory]] §2.
 
 ---
 
@@ -23,17 +27,20 @@ post-quantum transition — *the wallet you won't have to abandon when quantum c
 
 | | |
 |---|---|
-| **Current step** | **1.5** — Send/receive BNB + BEP-20 on BSC ([[phases]] §1.5) |
-| **Done** | 1.0 scaffold · 1.1 vault protocol · 1.2 crypto core · 1.3 passkey auth · 1.4 onboarding · **1.5.1 RPC layer** |
-| **Green** | 124 unit · 18 e2e · lint 0 warnings |
-| **Shipping crypto** | **ECDSA secp256k1 only. Zero PQ signing.** ([[SECURITY]] §1) |
+| **Current step** | **v0.1.0 is code-ready for the Chrome Web Store.** What remains is founder + deployment work, not code ([[memory]] §1) |
+| **Done** | Phase 1 complete: 1.0 scaffold → 1.7 hardening · 1.8 beta distribution · **1.9.5 PQ Lab** |
+| **Green** | 358 unit (217 core + 141 ext) · 53 e2e · lint 0 · gate ✓ · `release/qnovaa-0.1.0.zip` |
+| **Shipping crypto** | **ECDSA secp256k1 for all funds.** Plus **ML-DSA-44 in PQ Lab** — testnet demonstration, no address, holds nothing (ADR-022) |
 
 ### ⚠️ Outstanding — do not lose these
-- **The 1.3 manual Touch ID matrix has never been run.** Everything is proven against a *virtual*
-  authenticator, which cannot prove the real macOS biometric UX. [[phases]] 1.3 DONE requires it.
-- **Foundry is not installed** — needed before the send-flow e2e (1.5.3+):
-  `curl -L https://foundry.paradigm.xyz | bash && foundryup`
-- **[[SECURITY]] §6 has no disclosure contact** — ship-blocking for the closed beta ([[phases]] 1.8).
+- **1.7.5 red-team hour has never been recorded.** A public listing was chosen while mainnet is
+  opt-in reachable, so [[SECURITY]] A9's revisit-gate is being crossed deliberately. One hour
+  against the [[SECURITY]] §5b checklist. **Do it before uploading.**
+- **`https://qnovaa.com/privacy` is written but NOT deployed** — the store rejects a wallet without
+  a reachable policy URL. See [[site-phases]] S3.
+- **The history proxy is not deployed.** Incoming history fails closed (honest notice, zero
+  requests) until `VITE_HISTORY_PROXY_URL` is set to `https://history.qnovaa.com`.
+- **1.3 Touch ID matrix and 1.5.3 real send** still owed against real hardware.
 
 ---
 
@@ -50,14 +57,36 @@ Precedence when they disagree: **[[rules]] 🔒 > [[phases]] order > [[prd]] det
 | [[architecture]] | HOW it's structured + **16 ADRs** | structural decisions |
 | [[SECURITY]] | threat model + crypto-dependency justifications | touching crypto or deps |
 | [[memory]] | session-to-session state | **read first, every session** |
-| [[CLAUDE]] | session-loaded guardrails (mirrors [[rules]]) | auto-loaded every session |
+| [[qnovaa/CLAUDE|CLAUDE]] | session-loaded guardrails (mirrors [[rules]]) | auto-loaded every session |
+| [[RELEASE]] | how to cut, package and upload a build | shipping |
 | `.claude/skills/code-review/SKILL.md` | the `code-review` skill | reviewing changes |
-| [[claude-code-prompt-step-1.0]] | the original scaffold prompt | archive |
 
 > The code-review skill is **not** a wiki-link: it lives under `.claude/`, and Obsidian ignores
 > dot-folders. Open it from the file tree, not the graph.
 
 **Maps:** [[Crypto core map]] — a canvas of the crypto core and how the vault fits together.
+
+---
+
+## 🌐 The other half of the vault — qnovaa.com
+
+The marketing site lives beside this repo in `qnovaa-site/`, in the **same vault**, so the links
+below resolve both ways. It describes this product but does not build it — which is exactly why its
+claims have to be governed from here.
+
+| Site doc | What it is |
+|---|---|
+| [[site-home]] | Index for the site half |
+| [[site-rules]] | 🔒 Canonical claim + design guardrails for the site |
+| [[site-architecture]] | Stack, routes, live-data flow, `/api`, SITE-ADRs |
+| [[site-phases]] | Site build order — **S3 blocks the store submission** |
+| [[site-product]] | Who the site is for and what it may claim today |
+| [[site-security]] | The site's own threat surface |
+| [[site-memory]] | Site session state |
+
+> 🔒 **[[rules]] §3 and [[product]] §9 outrank everything on that site.** On 2026-07-31 it
+> advertised four live NIST algorithms and a deployed on-chain Dilithium verifier — neither exists.
+> If the site and these docs ever disagree about what the product does, **these win**.
 
 ---
 

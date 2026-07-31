@@ -91,7 +91,8 @@ discharged.
   `VITE_HISTORY_PROXY_URL` is set. Also owed: `VITE_SENTRY_DSN`, `VITE_FEEDBACK_URL`.
   Proxy hostname decided: **`history.qnovaa.com`**, bound as a Worker custom domain in
   `history-proxy/wrangler.toml`. Needs a proxied DNS record on the qnovaa.com zone.
-- **🌐 qnovaa.com repo:** `../qnovaa-site` — moved in beside this repo 2026-07-31 (was
+- **🌐 qnovaa.com repo:** `../qnovaa-site` ([[site-memory]] · [[site-home]] · [[site-phases]]) —
+  moved in beside this repo 2026-07-31 (was
   `~/Downloads/qwallet-website`; renamed to drop the retired QWallet name). Vite SPA + React Router
   on Vercel, NOT Next.js. Remote `Chandra583/Qnovaa`; Vercel deploys from GitHub, so the local move
   changed nothing. Privacy policy at `src/pages/Privacy.jsx` → `/privacy`, linked from the footer.
@@ -113,10 +114,21 @@ discharged.
   identity ONLY (`Chandrashekhar gowda KS <chandrashekhargawda2000@gmail.com>`). Do **NOT** add
   `Co-Authored-By:` or any AI-assistant trailer to commit messages or PR bodies. History was
   rewritten once (backup branch `backup/pre-coauthor-strip`) to strip prior Claude trailers.
-- Monorepo lives at `qnovaa/` (own git repo). 🔒 **The repo IS the Obsidian vault** — `.obsidian/`
-  is inside it and versioned, and every governing doc has exactly ONE copy, here. Docs used to be
-  duplicated at the parent folder and the outer set drifted badly (`phases.md` showed 0 tasks done
-  when 20 were; `architecture.md` was missing 8 of 16 ADRs). Never re-create that second copy.
+- Monorepo lives at `qnovaa/` (own git repo). 🔒 **Every governing doc has exactly ONE copy, here.**
+  Docs used to be duplicated at the parent folder and the outer set drifted badly (`phases.md`
+  showed 0 tasks done when 20 were; `architecture.md` was missing 8 of 16 ADRs). Never re-create
+  that second copy. **This rule stands unchanged.**
+- ⚠️ **REVERSED 2026-07-31 — the Obsidian VAULT ROOT is now `qnc/`, not this repo.** The old wording
+  was "the repo IS the vault — `.obsidian/` is inside it and versioned". That held while there was
+  one repo; there are now two (`qnovaa/` + `qnovaa-site/`), and Obsidian cannot follow a wikilink
+  outside its vault root, so a vault scoped to this repo could never link to the site docs.
+  **What changed:** `.obsidian/` config now lives at `qnc/` and is therefore NOT versioned — a real
+  loss, accepted so the two halves form one graph ([[site-home]] ↔ [[Home]]).
+  **What did NOT change:** the docs themselves are still versioned inside their own repos, still one
+  copy each. Recorded here rather than left to contradict itself, same as ADR-020 reversing ADR-018.
+  Consequence handled at the time: `Crypto core map.canvas` node paths are resolved from the vault
+  root, so all 64 were re-prefixed with `qnovaa/`. Site docs are prefixed `site-` so no wikilink is
+  ambiguous; `[[qnovaa/CLAUDE|CLAUDE]]` is path-qualified because that one filename must exist twice.
 - `qnovaa/` is the MONOREPO, not the extension. The extension is only `apps/extension/`;
   `apps/web/` 🔮 and `apps/mobile/` 🔮 drop in beside it with no restructuring.
 - TypeScript pinned 5.9.3 (typescript-eslint 8.x requires <6.1.0 — TS 7 not yet supported).

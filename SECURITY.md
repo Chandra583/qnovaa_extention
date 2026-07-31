@@ -10,7 +10,7 @@ tags: [qnovaa, security, threat-model, dependencies]
 # `SECURITY.md` — threat model & cryptographic dependencies
 
 > **Why this file exists.** [[rules]] §1 forbids *"adding a new cryptographic dependency without a
-> written justification block in `SECURITY.md`"* — and [[CLAUDE]]'s doc table points here. The file
+> written justification block in `SECURITY.md`"* — and [[qnovaa/CLAUDE|CLAUDE]]'s doc table points here. The file
 > had never been written while three crypto dependencies were already shipping. This closes that
 > gap. It is also the first file [[product|product.md]] §4.2's "diligence engineer" opens.
 >

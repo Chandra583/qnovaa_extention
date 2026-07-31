@@ -1,69 +1,581 @@
 {
-	"nodes":[
-		{"id":"09f50ba8b352800c","x":-81,"y":-25,"width":400,"height":400,"type":"file","file":"packages/core/src/crypto/aes.ts"},
-		{"id":"b3b843ea12bef32f","x":1254,"y":-25,"width":400,"height":400,"type":"file","file":"packages/core/src/crypto/aes.test.ts"},
-		{"id":"2d60f21ca38e6665","x":1699,"y":-25,"width":400,"height":400,"type":"file","file":"apps/extension/src/popup/App.tsx"},
-		{"id":"3594db73239813a2","x":2144,"y":-25,"width":400,"height":400,"type":"file","file":"architecture.md"},
-		{"id":"8426ffd7ecb59f07","x":2589,"y":-25,"width":400,"height":400,"type":"file","file":"packages/core/src/kdf/argon2.ts"},
-		{"id":"fb70e5f59fd896c3","x":3924,"y":-25,"width":400,"height":400,"type":"file","file":"packages/core/src/kdf/argon2.test.ts"},
-		{"id":"1d2fbdc1dc74dd50","x":-81,"y":420,"width":400,"height":400,"type":"file","file":"packages/core/src/crypto/bytes.ts"},
-		{"id":"494e42a2c7a2d64d","x":1254,"y":420,"width":400,"height":400,"type":"file","file":"CLAUDE.md"},
-		{"id":"670eea3154a76b33","x":1699,"y":420,"width":400,"height":400,"type":"file","file":"apps/extension/src/popup/vault/client.ts"},
-		{"id":"e72d0f0e3c49f686","x":2144,"y":420,"width":400,"height":400,"type":"file","file":"apps/extension/src/worker/crypto.worker.ts"},
-		{"id":"0d2fd129e8a1a02c","x":3034,"y":420,"width":400,"height":400,"type":"file","file":"packages/core/src/descriptor/descriptor.ts"},
-		{"id":"625dce0a01a8ff37","x":-81,"y":865,"width":400,"height":400,"type":"file","file":"packages/core/src/descriptor/descriptor.test.ts"},
-		{"id":"a4a46d8b4ab8005f","x":364,"y":865,"width":400,"height":400,"type":"file","file":"packages/core/src/vault/dispatch.ts"},
-		{"id":"975340d120661993","x":1699,"y":865,"width":400,"height":400,"type":"file","file":"packages/core/src/vault/dispatch.test.ts"},
-		{"id":"037d3ee00b96a7c9","x":2144,"y":865,"width":400,"height":400,"type":"file","file":"packages/core/src/signers/ecdsa.ts"},
-		{"id":"65e8d3e41f545562","x":3479,"y":865,"width":400,"height":400,"type":"file","file":"packages/core/src/vault/envelope.ts"},
-		{"id":"c2db1d495e6b22e6","x":364,"y":1310,"width":400,"height":400,"type":"file","file":"packages/core/src/vault/envelope.test.ts"},
-		{"id":"c184b4712df7286a","x":809,"y":1310,"width":400,"height":400,"type":"file","file":"eslint.config.mjs"},
-		{"id":"fb9a5f0b9566f25c","x":1254,"y":1310,"width":400,"height":400,"type":"file","file":"packages/core/src/kdf/hkdf.ts"},
-		{"id":"de6c9b474a2c05d3","x":2589,"y":1310,"width":400,"height":400,"type":"file","file":"packages/core/src/index.ts"},
-		{"id":"1271120fffa914ec","x":3034,"y":1310,"width":400,"height":400,"type":"file","file":"packages/core/src/crypto/index.ts"},
-		{"id":"bf2891c726566954","x":809,"y":1755,"width":400,"height":400,"type":"file","file":"packages/core/src/keyring/keyring.ts"},
-		{"id":"71d7e3bef4b2f1bc","x":2144,"y":1755,"width":400,"height":400,"type":"file","file":"packages/core/src/keyring/keyring.test.ts"},
-		{"id":"0517271c6721d95c","x":2589,"y":1755,"width":400,"height":400,"type":"file","file":"packages/core/src/kdf/labels.ts"},
-		{"id":"11b2fbe9d438bf6a","x":3924,"y":1755,"width":400,"height":400,"type":"file","file":"apps/extension/src/popup/main.tsx"},
-		{"id":"5787fb0cdf060701","x":-81,"y":2200,"width":400,"height":400,"type":"file","file":"packages/core/src/vault/manager.ts"},
-		{"id":"0220e32dec5b3930","x":1254,"y":2200,"width":400,"height":400,"type":"file","file":"apps/extension/manifest.json"},
-		{"id":"5b8c96338b7ccd7c","x":2144,"y":2200,"width":400,"height":400,"type":"file","file":"memory.md"},
-		{"id":"7fc149d63489a448","x":2589,"y":2200,"width":400,"height":400,"type":"file","file":"packages/core/package.json"},
-		{"id":"e94599f11bec66ad","x":3034,"y":2200,"width":400,"height":400,"type":"file","file":"package.json"},
-		{"id":"0abde5347ab09b70","x":3479,"y":2200,"width":400,"height":400,"type":"file","file":"apps/extension/package.json"},
-		{"id":"d069e28ea92862fa","x":3924,"y":2200,"width":400,"height":400,"type":"file","file":"phases.md"},
-		{"id":"e8a362be9bc914e0","x":-81,"y":2645,"width":400,"height":400,"type":"file","file":"apps/extension/playwright.config.ts"},
-		{"id":"d2d0f7f163ba5ced","x":364,"y":2645,"width":400,"height":400,"type":"file","file":"pnpm-lock.yaml"},
-		{"id":"b9a5e95b18e8fbc5","x":809,"y":2645,"width":400,"height":400,"type":"file","file":"pnpm-workspace.yaml"},
-		{"id":"c62555b5faec6622","x":1254,"y":2645,"width":400,"height":400,"type":"file","file":"apps/extension/popup.html"},
-		{"id":"74e2cf17e51ccdd1","x":2589,"y":2645,"width":400,"height":400,"type":"file","file":"prd.md"},
-		{"id":"d5b095c581b2b930","x":3034,"y":2645,"width":400,"height":400,"type":"file","file":"packages/core/src/vault/protocol.ts"},
-		{"id":"5a53da1650e37272","x":-81,"y":3090,"width":400,"height":400,"type":"file","file":"packages/core/src/vault/protocol.test.ts"},
-		{"id":"89f7b855846f1490","x":364,"y":3090,"width":400,"height":400,"type":"file","file":"packages/core/src/rpc/provider.ts"},
-		{"id":"c9cb2a0fa408f22a","x":1699,"y":3090,"width":400,"height":400,"type":"file","file":"packages/core/src/crypto/random.ts"},
-		{"id":"dc775c00924a0f91","x":3034,"y":3090,"width":400,"height":400,"type":"file","file":"packages/core/src/signers/registry.ts"},
-		{"id":"2d5622bd1b40c008","x":3479,"y":3090,"width":400,"height":400,"type":"file","file":"packages/core/src/chains/registry.ts"},
-		{"id":"590c77aa4b495871","x":1254,"y":3535,"width":400,"height":400,"type":"file","file":"rules.md"},
-		{"id":"1d777067e2b8c00f","x":1699,"y":3535,"width":400,"height":400,"type":"file","file":"packages/core/src/adapters/scheduler.ts"},
-		{"id":"46ec2d02c4513522","x":3034,"y":3535,"width":400,"height":400,"type":"file","file":"apps/extension/src/background/service-worker.ts"},
-		{"id":"958da44477c46a6d","x":-81,"y":3980,"width":400,"height":400,"type":"file","file":"packages/core/src/vault/session.ts"},
-		{"id":"58d133f7357b93b0","x":1254,"y":3980,"width":400,"height":400,"type":"file","file":"packages/core/src/vault/session.test.ts"},
-		{"id":"1893d458af814854","x":1699,"y":3980,"width":400,"height":400,"type":"file","file":"packages/core/src/signers/signer.ts"},
-		{"id":"538f4e7ed3c5c4be","x":3034,"y":3980,"width":400,"height":400,"type":"file","file":"apps/extension/e2e/smoke.spec.ts"},
-		{"id":"824cc25431a4d742","x":3479,"y":3980,"width":400,"height":400,"type":"file","file":"packages/core/src/adapters/storage.ts"},
-		{"id":"ee3e8da2a4d9ae3d","x":-81,"y":4425,"width":400,"height":400,"type":"file","file":"apps/extension/src/popup/vault/storage.ts"},
-		{"id":"68f153a92fe439e3","x":809,"y":4425,"width":400,"height":400,"type":"file","file":"apps/extension/src/popup/state/store.ts"},
-		{"id":"18d53ee2d8567327","x":1254,"y":4425,"width":400,"height":400,"type":"file","file":"packages/core/tsconfig.json"},
-		{"id":"ff1b53e4a4b527fb","x":1699,"y":4425,"width":400,"height":400,"type":"file","file":"apps/extension/tsconfig.json"},
-		{"id":"6e2548233d4121c6","x":2144,"y":4425,"width":400,"height":400,"type":"file","file":"tsconfig.base.json"},
-		{"id":"6ed4f066804bc140","x":2589,"y":4425,"width":400,"height":400,"type":"file","file":"apps/extension/tsconfig.worker.json"},
-		{"id":"46dc3e567aa0c852","x":3034,"y":4425,"width":400,"height":400,"type":"file","file":"packages/core/src/tx/types.ts"},
-		{"id":"6503ceb128555084","x":-81,"y":4870,"width":400,"height":400,"type":"file","file":"apps/extension/vite.config.ts"},
-		{"id":"bc618569a2e46eac","x":364,"y":4870,"width":400,"height":400,"type":"file","file":"packages/core/vitest.config.ts"},
-		{"id":"166752571aab8531","x":809,"y":4870,"width":400,"height":400,"type":"file","file":"apps/extension/src/popup/auth/webauthn.ts"},
-		{"id":"01527b120dc48a94","x":1254,"y":4870,"width":400,"height":400,"type":"file","file":"apps/extension/e2e/webauthn.spec.ts"},
-		{"id":"ecb837248731fc74","x":1699,"y":4870,"width":400,"height":400,"type":"file","file":"packages/core/src/vault/zeroize.ts"},
-		{"id":"754d4cc31234a52a","x":3034,"y":4870,"width":400,"height":400,"type":"file","file":"packages/core/src/vault/zeroize.test.ts"}
-	],
-	"edges":[]
+  "nodes": [
+    {
+      "id": "09f50ba8b352800c",
+      "x": -81,
+      "y": -25,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/crypto/aes.ts"
+    },
+    {
+      "id": "b3b843ea12bef32f",
+      "x": 1254,
+      "y": -25,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/crypto/aes.test.ts"
+    },
+    {
+      "id": "2d60f21ca38e6665",
+      "x": 1699,
+      "y": -25,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/apps/extension/src/popup/App.tsx"
+    },
+    {
+      "id": "3594db73239813a2",
+      "x": 2144,
+      "y": -25,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/architecture.md"
+    },
+    {
+      "id": "8426ffd7ecb59f07",
+      "x": 2589,
+      "y": -25,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/kdf/argon2.ts"
+    },
+    {
+      "id": "fb70e5f59fd896c3",
+      "x": 3924,
+      "y": -25,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/kdf/argon2.test.ts"
+    },
+    {
+      "id": "1d2fbdc1dc74dd50",
+      "x": -81,
+      "y": 420,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/crypto/bytes.ts"
+    },
+    {
+      "id": "494e42a2c7a2d64d",
+      "x": 1254,
+      "y": 420,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/CLAUDE.md"
+    },
+    {
+      "id": "670eea3154a76b33",
+      "x": 1699,
+      "y": 420,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/apps/extension/src/popup/vault/client.ts"
+    },
+    {
+      "id": "e72d0f0e3c49f686",
+      "x": 2144,
+      "y": 420,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/apps/extension/src/worker/crypto.worker.ts"
+    },
+    {
+      "id": "0d2fd129e8a1a02c",
+      "x": 3034,
+      "y": 420,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/descriptor/descriptor.ts"
+    },
+    {
+      "id": "625dce0a01a8ff37",
+      "x": -81,
+      "y": 865,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/descriptor/descriptor.test.ts"
+    },
+    {
+      "id": "a4a46d8b4ab8005f",
+      "x": 364,
+      "y": 865,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/vault/dispatch.ts"
+    },
+    {
+      "id": "975340d120661993",
+      "x": 1699,
+      "y": 865,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/vault/dispatch.test.ts"
+    },
+    {
+      "id": "037d3ee00b96a7c9",
+      "x": 2144,
+      "y": 865,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/signers/ecdsa.ts"
+    },
+    {
+      "id": "65e8d3e41f545562",
+      "x": 3479,
+      "y": 865,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/vault/envelope.ts"
+    },
+    {
+      "id": "c2db1d495e6b22e6",
+      "x": 364,
+      "y": 1310,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/vault/envelope.test.ts"
+    },
+    {
+      "id": "c184b4712df7286a",
+      "x": 809,
+      "y": 1310,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/eslint.config.mjs"
+    },
+    {
+      "id": "fb9a5f0b9566f25c",
+      "x": 1254,
+      "y": 1310,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/kdf/hkdf.ts"
+    },
+    {
+      "id": "de6c9b474a2c05d3",
+      "x": 2589,
+      "y": 1310,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/index.ts"
+    },
+    {
+      "id": "1271120fffa914ec",
+      "x": 3034,
+      "y": 1310,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/crypto/index.ts"
+    },
+    {
+      "id": "bf2891c726566954",
+      "x": 809,
+      "y": 1755,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/keyring/keyring.ts"
+    },
+    {
+      "id": "71d7e3bef4b2f1bc",
+      "x": 2144,
+      "y": 1755,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/keyring/keyring.test.ts"
+    },
+    {
+      "id": "0517271c6721d95c",
+      "x": 2589,
+      "y": 1755,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/kdf/labels.ts"
+    },
+    {
+      "id": "11b2fbe9d438bf6a",
+      "x": 3924,
+      "y": 1755,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/apps/extension/src/popup/main.tsx"
+    },
+    {
+      "id": "5787fb0cdf060701",
+      "x": -81,
+      "y": 2200,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/vault/manager.ts"
+    },
+    {
+      "id": "0220e32dec5b3930",
+      "x": 1254,
+      "y": 2200,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/apps/extension/manifest.json"
+    },
+    {
+      "id": "5b8c96338b7ccd7c",
+      "x": 2144,
+      "y": 2200,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/memory.md"
+    },
+    {
+      "id": "7fc149d63489a448",
+      "x": 2589,
+      "y": 2200,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/package.json"
+    },
+    {
+      "id": "e94599f11bec66ad",
+      "x": 3034,
+      "y": 2200,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/package.json"
+    },
+    {
+      "id": "0abde5347ab09b70",
+      "x": 3479,
+      "y": 2200,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/apps/extension/package.json"
+    },
+    {
+      "id": "d069e28ea92862fa",
+      "x": 3924,
+      "y": 2200,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/phases.md"
+    },
+    {
+      "id": "e8a362be9bc914e0",
+      "x": -81,
+      "y": 2645,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/apps/extension/playwright.config.ts"
+    },
+    {
+      "id": "d2d0f7f163ba5ced",
+      "x": 364,
+      "y": 2645,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/pnpm-lock.yaml"
+    },
+    {
+      "id": "b9a5e95b18e8fbc5",
+      "x": 809,
+      "y": 2645,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/pnpm-workspace.yaml"
+    },
+    {
+      "id": "c62555b5faec6622",
+      "x": 1254,
+      "y": 2645,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/apps/extension/popup.html"
+    },
+    {
+      "id": "74e2cf17e51ccdd1",
+      "x": 2589,
+      "y": 2645,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/prd.md"
+    },
+    {
+      "id": "d5b095c581b2b930",
+      "x": 3034,
+      "y": 2645,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/vault/protocol.ts"
+    },
+    {
+      "id": "5a53da1650e37272",
+      "x": -81,
+      "y": 3090,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/vault/protocol.test.ts"
+    },
+    {
+      "id": "89f7b855846f1490",
+      "x": 364,
+      "y": 3090,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/rpc/provider.ts"
+    },
+    {
+      "id": "c9cb2a0fa408f22a",
+      "x": 1699,
+      "y": 3090,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/crypto/random.ts"
+    },
+    {
+      "id": "dc775c00924a0f91",
+      "x": 3034,
+      "y": 3090,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/signers/registry.ts"
+    },
+    {
+      "id": "2d5622bd1b40c008",
+      "x": 3479,
+      "y": 3090,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/chains/registry.ts"
+    },
+    {
+      "id": "590c77aa4b495871",
+      "x": 1254,
+      "y": 3535,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/rules.md"
+    },
+    {
+      "id": "1d777067e2b8c00f",
+      "x": 1699,
+      "y": 3535,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/adapters/scheduler.ts"
+    },
+    {
+      "id": "46ec2d02c4513522",
+      "x": 3034,
+      "y": 3535,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/apps/extension/src/background/service-worker.ts"
+    },
+    {
+      "id": "958da44477c46a6d",
+      "x": -81,
+      "y": 3980,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/vault/session.ts"
+    },
+    {
+      "id": "58d133f7357b93b0",
+      "x": 1254,
+      "y": 3980,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/vault/session.test.ts"
+    },
+    {
+      "id": "1893d458af814854",
+      "x": 1699,
+      "y": 3980,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/signers/signer.ts"
+    },
+    {
+      "id": "538f4e7ed3c5c4be",
+      "x": 3034,
+      "y": 3980,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/apps/extension/e2e/smoke.spec.ts"
+    },
+    {
+      "id": "824cc25431a4d742",
+      "x": 3479,
+      "y": 3980,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/adapters/storage.ts"
+    },
+    {
+      "id": "ee3e8da2a4d9ae3d",
+      "x": -81,
+      "y": 4425,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/apps/extension/src/popup/vault/storage.ts"
+    },
+    {
+      "id": "68f153a92fe439e3",
+      "x": 809,
+      "y": 4425,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/apps/extension/src/popup/state/store.ts"
+    },
+    {
+      "id": "18d53ee2d8567327",
+      "x": 1254,
+      "y": 4425,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/tsconfig.json"
+    },
+    {
+      "id": "ff1b53e4a4b527fb",
+      "x": 1699,
+      "y": 4425,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/apps/extension/tsconfig.json"
+    },
+    {
+      "id": "6e2548233d4121c6",
+      "x": 2144,
+      "y": 4425,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/tsconfig.base.json"
+    },
+    {
+      "id": "6ed4f066804bc140",
+      "x": 2589,
+      "y": 4425,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/apps/extension/tsconfig.worker.json"
+    },
+    {
+      "id": "46dc3e567aa0c852",
+      "x": 3034,
+      "y": 4425,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/tx/types.ts"
+    },
+    {
+      "id": "6503ceb128555084",
+      "x": -81,
+      "y": 4870,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/apps/extension/vite.config.ts"
+    },
+    {
+      "id": "bc618569a2e46eac",
+      "x": 364,
+      "y": 4870,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/vitest.config.ts"
+    },
+    {
+      "id": "166752571aab8531",
+      "x": 809,
+      "y": 4870,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/apps/extension/src/popup/auth/webauthn.ts"
+    },
+    {
+      "id": "01527b120dc48a94",
+      "x": 1254,
+      "y": 4870,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/apps/extension/e2e/webauthn.spec.ts"
+    },
+    {
+      "id": "ecb837248731fc74",
+      "x": 1699,
+      "y": 4870,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/vault/zeroize.ts"
+    },
+    {
+      "id": "754d4cc31234a52a",
+      "x": 3034,
+      "y": 4870,
+      "width": 400,
+      "height": 400,
+      "type": "file",
+      "file": "qnovaa/packages/core/src/vault/zeroize.test.ts"
+    }
+  ],
+  "edges": []
 }
