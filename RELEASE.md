@@ -31,8 +31,12 @@ satisfied as of the brand-asset work** — if any warning reappears, the manifes
    **Package** → upload `release/qnovaa-<version>.zip`.
 2. Fill the listing (task 1.8.1): icons and promo tiles from `brand/store/` (see `brand/README.md`
    — upload the `-white-bg` or `-purple-bg` tiles, never `-transparent`), screenshots (≥1 at
-   1280×800), and the **privacy policy URL on qnovaa.com**. `name` and `description` ship in the
-   manifest and need no re-entry.
+   1280×800), and the **privacy policy URL: `https://qnovaa.com/privacy`**. `name` and
+   `description` ship in the manifest and need no re-entry.
+   ⚠️ Confirm the policy URL returns 200 in a logged-out browser AFTER the site deploys. It is a
+   Vite SPA on Vercel, so `/privacy` resolves via `vercel.json`'s SPA rewrite (already configured)
+   rather than a real file — worth one curl, because a reviewer hitting a 404 there is an
+   automatic rejection.
 3. Fill the **Privacy practices** tab — copy verbatim from the next section.
 4. Submit. Review typically takes hours to a few days; a wallet may draw extra scrutiny.
 
@@ -159,6 +163,9 @@ build immediately. This is why the artefacts are versioned and kept.
 Owed by the founder, not by code:
 
 - **1.7.5** manual red-team hour — SECURITY.md §5b checklist, record the SHA and result
+- ✅ **Privacy policy WRITTEN** — `src/pages/Privacy.jsx` + the `/privacy` route in the qnovaa.com
+  repo, linked from the footer. Still owed: **deploy the site** so `https://qnovaa.com/privacy`
+  is live, and make `privacy@qnovaa.com` a real mailbox (the page publishes it).
 - **1.8.1** store listing — remaining: the **privacy policy page on qnovaa.com** (the store rejects
   a wallet without a reachable policy URL), screenshots, and the data-usage certification decision
   flagged in *Privacy practices* above. Assets, name, description and the justification text are done.

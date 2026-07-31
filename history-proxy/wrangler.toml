@@ -5,6 +5,17 @@ name = "qnovaa-history"
 main = "src/worker.ts"
 compatibility_date = "2024-11-01"
 
+# Custom hostname. qnovaa.com's DNS is on Cloudflare, so the Worker binds to a subdomain rather
+# than shipping a *.workers.dev URL in the extension. Requires a PROXIED (orange-cloud) DNS record
+# for `history` on the qnovaa.com zone — a CNAME to anything will do; the route intercepts before
+# origin. Deliberately a SUBDOMAIN, not a path on qnovaa.com: the wallet's Activity tab must not
+# break when the marketing site redeploys.
+# 🔒 This hostname is baked into the extension at build time as VITE_HISTORY_PROXY_URL. Changing it
+# strands every already-installed wallet until they update — treat it as a published contract.
+routes = [
+  { pattern = "history.qnovaa.com", custom_domain = true }
+]
+
 # Per-IP rate limiting + response cache. Create the namespace once with:
 #   wrangler kv namespace create RATE
 # then paste the returned id below. The Worker fails OPEN if this is absent, so it is optional.

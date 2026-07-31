@@ -89,6 +89,12 @@ discharged.
   This no longer breaks the Activity tab — it now fails closed with an honest "add your key"
   notice and zero requests — but incoming history simply does not work until
   `VITE_HISTORY_PROXY_URL` is set. Also owed: `VITE_SENTRY_DSN`, `VITE_FEEDBACK_URL`.
+  Proxy hostname decided: **`history.qnovaa.com`**, bound as a Worker custom domain in
+  `history-proxy/wrangler.toml`. Needs a proxied DNS record on the qnovaa.com zone.
+- **🌐 qnovaa.com repo:** `~/Downloads/qwallet-website` (Vite SPA + React Router on Vercel — NOT
+  Next.js, despite the folder name it is the QNovaa site, repo `Chandra583/qnovaa`). The privacy
+  policy is written at `src/pages/Privacy.jsx` → `/privacy`, linked from the footer, build + lint
+  green. **Owed: deploy it, and create the `privacy@qnovaa.com` mailbox the page publishes.**
 - **⚠️ Public listing was chosen** over the unlisted beta Step 1.8 specifies. Mainnet is reachable
   by opt-in and 1.7.5 is still open, so [[SECURITY]] A9's revisit-gate is being crossed
   deliberately. Do the red-team hour before uploading.
