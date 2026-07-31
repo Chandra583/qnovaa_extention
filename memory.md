@@ -91,10 +91,18 @@ discharged.
   `VITE_HISTORY_PROXY_URL` is set. Also owed: `VITE_SENTRY_DSN`, `VITE_FEEDBACK_URL`.
   Proxy hostname decided: **`history.qnovaa.com`**, bound as a Worker custom domain in
   `history-proxy/wrangler.toml`. Needs a proxied DNS record on the qnovaa.com zone.
-- **🌐 qnovaa.com repo:** `~/Downloads/qwallet-website` (Vite SPA + React Router on Vercel — NOT
-  Next.js, despite the folder name it is the QNovaa site, repo `Chandra583/qnovaa`). The privacy
-  policy is written at `src/pages/Privacy.jsx` → `/privacy`, linked from the footer, build + lint
-  green. **Owed: deploy it, and create the `privacy@qnovaa.com` mailbox the page publishes.**
+- **🌐 qnovaa.com repo:** `../qnovaa-site` — moved in beside this repo 2026-07-31 (was
+  `~/Downloads/qwallet-website`; renamed to drop the retired QWallet name). Vite SPA + React Router
+  on Vercel, NOT Next.js. Remote `Chandra583/Qnovaa`; Vercel deploys from GitHub, so the local move
+  changed nothing. Privacy policy at `src/pages/Privacy.jsx` → `/privacy`, linked from the footer.
+  **Owed: deploy it, and create the `privacy@qnovaa.com` mailbox the page publishes.**
+- **⚠️ The website was overclaiming badly** and was rewritten 2026-07-31 on founder instruction: it
+  advertised four live NIST algorithms, a deployed on-chain Dilithium verifier (which ADR-021
+  established cannot exist), a Go/CometBFT L1 and a liboqs engine — none of it real, while the
+  extension's own onboarding says "there is zero post-quantum signing in this build". Copy now
+  carries an explicit `status` badge per algorithm and per architecture layer. **`src/content/
+  whitepaper.md` still carries the old claims and was NOT rewritten** — it also generates a
+  published PDF, so it needs its own pass.
 - **⚠️ Public listing was chosen** over the unlisted beta Step 1.8 specifies. Mainnet is reachable
   by opt-in and 1.7.5 is still open, so [[SECURITY]] A9's revisit-gate is being crossed
   deliberately. Do the red-team hour before uploading.
