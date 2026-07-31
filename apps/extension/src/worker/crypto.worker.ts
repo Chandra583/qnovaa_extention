@@ -25,6 +25,8 @@ import {
   importVault,
   openVaultKeyring,
   signIntent,
+  runPqLab,
+  PQ_LAB_CHAIN_ID,
 } from '@qnovaa/core/crypto';
 
 const session = new VaultSession();
@@ -256,6 +258,47 @@ async function handleSignTx(req: Extract<VaultRequest, { kind: 'SIGN_TX' }>): Pr
   post({ id: req.id, kind: 'SIGNED', rawTx: signed.rawTx, hash: signed.hash });
 }
 
+/**
+ * 🔒 PQ Lab — the testnet post-quantum signing DEMONSTRATION (ADR-022, phases.md 1.9.5).
+ *
+ * Nothing here is broadcast, nothing is a transaction, no account is created. The chain gate is
+ * enforced in THREE independent places and all three must agree: this handler's assertion, the
+ * core signer's own refusal (`mldsa.ts` — any chain but 97 throws), and the response schema, which
+ * pins `chainId` to the literal 97 so a mainnet PQ frame cannot even be encoded.
+ *
+ * 🔒 The request carries no message and no digest — `runPqLab` composes its own EIP-191 message,
+ * so this is not a blind-signing oracle. Errors are deliberately undifferentiated.
+ */
+async function handlePqDemo(req: Extract<VaultRequest, { kind: 'PQ_DEMO' }>): Promise<void> {
+  if (!keyring) {
+    post(errorResponse(req.id, VaultErrorCode.SignFailed, 'vault locked'));
+    return;
+  }
+  // 🔒 Belt and braces: PQ_LAB_CHAIN_ID is a constant, but assert it before touching a key.
+  if (PQ_LAB_CHAIN_ID !== 97 || !isSignCapable(PQ_LAB_CHAIN_ID)) {
+    post(errorResponse(req.id, VaultErrorCode.ChainNotAllowed, 'PQ Lab is testnet-only'));
+    return;
+  }
+  let result;
+  try {
+    result = await runPqLab(keyring, req.accountIndex, Date.now());
+  } catch {
+    post(errorResponse(req.id, VaultErrorCode.SignFailed, 'could not run the PQ demonstration'));
+    return;
+  }
+  session.touch(Date.now()); // user-initiated op — a legitimate idle reset
+  rearmIdleTimer();
+  post({
+    id: req.id,
+    kind: 'PQ_DEMO',
+    chainId: result.chainId,
+    message: result.message,
+    digest: result.digest,
+    // Copied because the response type is mutable; the schema re-validates it on arrival anyway.
+    bundle: [...result.bundle],
+  });
+}
+
 /** Best-effort id extraction for error responses when the frame is malformed. */
 function extractId(raw: unknown): string {
   if (raw !== null && typeof raw === 'object' && 'id' in raw) {
@@ -295,6 +338,9 @@ self.onmessage = (event: MessageEvent): void => {
       return;
     case 'SIGN_TX':
       void handleSignTx(req);
+      return;
+    case 'PQ_DEMO':
+      void handlePqDemo(req);
       return;
     // Onboarding ops — synchronous, but keyring-aware, so they stay in the worker too.
     case 'REVEAL':

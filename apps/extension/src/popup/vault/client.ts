@@ -18,6 +18,15 @@ import {
 } from '@qnovaa/core';
 import type { PasskeyMeta } from '../auth/webauthn';
 
+/**
+ * The PQ Lab result as it arrives on the wire (ADR-022). Derived from the response union rather
+ * than imported from `@qnovaa/core/crypto` — that entry is worker-only and ESLint-banned here, and
+ * the wire shape is the only shape the popup is entitled to see anyway.
+ */
+export type PqLabDemo = Omit<Extract<VaultResponse, { kind: 'PQ_DEMO' }>, 'id' | 'kind'>;
+/** One signature in the PQ Lab bundle. */
+export type PqLabDemoEntry = PqLabDemo['bundle'][number];
+
 interface Pending {
   readonly resolve: (res: VaultResponse) => void;
   readonly reject: (err: Error) => void;
@@ -197,6 +206,21 @@ export class VaultClient {
       'SIGNED',
     );
     return { rawTx: res.rawTx, hash: res.hash };
+  }
+
+  /**
+   * Runs the PQ Lab demonstration in the worker (ADR-022, phases.md 1.9.5).
+   *
+   * 🔒 Note what this method does NOT take: no message, no digest, no chainId. The worker composes
+   * the signed message itself, so the popup cannot use this as a signing oracle. Everything that
+   * comes back is public — signatures, a public key, and a hash of a string in the same frame.
+   */
+  async runPqLab(accountIndex: number): Promise<PqLabDemo> {
+    const res = this.expect(
+      await this.send({ id: newId(), kind: 'PQ_DEMO', accountIndex }, CRYPTO_TIMEOUT_MS),
+      'PQ_DEMO',
+    );
+    return { chainId: res.chainId, message: res.message, digest: res.digest, bundle: res.bundle };
   }
 
   /**

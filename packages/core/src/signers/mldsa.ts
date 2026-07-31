@@ -59,6 +59,16 @@ export class MlDsaSigner implements Signer {
     const signature = ml_dsa44.sign(req.digest, this.#secretKey, { extraEntropy: false });
     return Promise.resolve([{ scheme: this.scheme, bytes: signature }]);
   }
+
+  /**
+   * 🔒 Best-effort wipe of the 2,560-byte secret key (rules.md §2: zeroize transient secrets).
+   * Deliberately NOT on the `Signer` interface — Prime Directive 3 keeps that shape locked, and
+   * only code holding the concrete type constructs one, so only it needs to dispose one.
+   * Call it in a `finally`. Signing after disposal produces a signature that will not verify.
+   */
+  dispose(): void {
+    this.#secretKey.fill(0);
+  }
 }
 
 /**

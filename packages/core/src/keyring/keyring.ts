@@ -10,8 +10,11 @@ import {
   SchemeByte,
   encodeDescriptor,
 } from '../descriptor/descriptor';
+import { hkdf } from '../kdf/hkdf';
+import { accountLabel } from '../kdf/labels';
 import { signerRegistry } from '../signers/registry';
 import type { Signer } from '../signers/signer';
+import { zeroize } from '../vault/zeroize';
 
 /** BIP-44 base path for EVM chains (coin type 60; BSC shares it). */
 const EVM_BASE_PATH = "m/44'/60'/0'/0";
@@ -121,12 +124,62 @@ export class Keyring {
     return { index, address: wallet.address, descriptor };
   }
 
-  /** Builds the Signer for account `index` via the scheme registry (worker-only). */
+  /**
+   * Builds the ECDSA Signer for account `index` via the scheme registry (worker-only).
+   *
+   * 🔒 The hardcoded `SchemeByte.Ecdsa` is deliberate, and generalising it naively is a FUND-LOSS
+   * bug. It passes a secp256k1 PRIVATE KEY to the factory. `MlDsaSigner`'s constructor expects a
+   * keygen SEED. Both are 32 bytes, so `@noble` would not throw — it would silently produce a
+   * valid-but-wrong keypair. Non-ECDSA schemes go through `signerForScheme()` below, which
+   * DERIVES a seed instead of reusing a key. See the negative test in keyring.test.ts.
+   */
   signerFor(index: number): Signer {
     const factory = signerRegistry.get(SchemeByte.Ecdsa);
     if (!factory) {
       throw new Error('no signer registered for ECDSA (0x00)');
     }
     return factory(getBytes(this.#walletAt(index).privateKey));
+  }
+
+  /**
+   * 🔒 Derives the 32-byte keygen seed for a non-ECDSA scheme, domain-separated by the central
+   * label registry (architecture.md §4.1) — the first real caller of `accountLabel()`.
+   *
+   * The ikm is the BIP-39 MASTER SEED, not the vault secret. The vault secret is random, so a key
+   * derived from it would not survive restore-from-phrase — and the manifest's own claim ("your
+   * recovery phrase already covers post-quantum accounts") would be false. Async because HKDF is
+   * WebCrypto.
+   */
+  async #schemeSeed(scheme: SchemeByte, index: number): Promise<Uint8Array> {
+    const master = getBytes(this.#mnemonic.computeSeed()); // 64 B, 🔒 secret
+    try {
+      return await hkdf(master, accountLabel(scheme, index), 32);
+    } finally {
+      zeroize(master);
+    }
+  }
+
+  /**
+   * Builds the Signer for an arbitrary `scheme` (worker-only). Additive: `signerFor()` above is
+   * the transaction path and stays synchronous and ECDSA-only — this does not refactor a signing
+   * path that works.
+   *
+   * 🔒 Non-ECDSA schemes are TESTNET-ONLY demonstration signers (ADR-022). This method mints no
+   * descriptor and no address; it does not make the scheme spendable.
+   */
+  async signerForScheme(scheme: SchemeByte, index: number): Promise<Signer> {
+    if (scheme === SchemeByte.Ecdsa) {
+      return this.signerFor(index);
+    }
+    const factory = signerRegistry.get(scheme);
+    if (!factory) {
+      throw new Error(`no signer registered for scheme 0x${scheme.toString(16).padStart(2, '0')}`);
+    }
+    const seed = await this.#schemeSeed(scheme, index);
+    try {
+      return factory(seed);
+    } finally {
+      zeroize(seed);
+    }
   }
 }

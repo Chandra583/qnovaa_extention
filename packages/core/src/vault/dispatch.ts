@@ -50,7 +50,8 @@ export function handleVaultRequest(
     case 'REVEAL':
     case 'VERIFY_BACKUP':
     case 'CHECK_PHRASE':
-    case 'SIGN_TX': {
+    case 'SIGN_TX':
+    case 'PQ_DEMO': {
       // Keyring-touching ops are handled directly in the worker (they see key material);
       // this pure sync dispatcher never sees them in practice. Reaching here means the
       // worker's switch missed a kind — fail loudly rather than silently doing nothing.

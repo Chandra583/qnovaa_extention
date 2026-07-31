@@ -18,6 +18,31 @@ import {
 
 // ── 1.7.2.1 — extraction sweep ──────────────────────────────────────────────
 
+/** `n` bytes of hex, 0x-prefixed — the shape every PQ Lab hex slot pins to an exact length. */
+function hex(n: number): string {
+  return `0x${'ab'.repeat(n)}`;
+}
+
+/** A valid PQ Lab response body (ADR-022), sizes per FIPS-204. */
+function pqDemoBody(): Record<string, unknown> {
+  return {
+    chainId: 97,
+    message: 'QNovaa PQ Lab · BNB Smart Chain Testnet (97) · 2026-07-31T12:00:00Z · 0102030405060708',
+    digest: hex(32),
+    bundle: [
+      { scheme: 0x00, signature: hex(65), signatureBytes: 65, verified: true },
+      {
+        scheme: 0x01,
+        signature: hex(2420),
+        signatureBytes: 2420,
+        publicKey: hex(1312),
+        publicKeyBytes: 1312,
+        verified: true,
+      },
+    ],
+  };
+}
+
 /** A valid base of every response kind, minus the injected secret. */
 const RESPONSES: { kind: string; frame: Record<string, unknown>; allowed: string[] }[] = [
   { kind: 'READY', frame: { id: 'x', kind: 'READY', idleLockMs: 1000 }, allowed: ['id', 'idleLockMs', 'kind'] },
@@ -29,6 +54,7 @@ const RESPONSES: { kind: string; frame: Record<string, unknown>; allowed: string
   { kind: 'PHRASE_CHECK', frame: { id: 'x', kind: 'PHRASE_CHECK', wordValid: [true], checksumOk: true }, allowed: ['checksumOk', 'id', 'kind', 'wordValid'] },
   { kind: 'SIGNED', frame: { id: 'x', kind: 'SIGNED', rawTx: '0x02', hash: '0xabc' }, allowed: ['hash', 'id', 'kind', 'rawTx'] },
   { kind: 'ERROR', frame: { id: 'x', kind: 'ERROR', code: 'INTERNAL', message: 'nope' }, allowed: ['code', 'id', 'kind', 'message'] },
+  { kind: 'PQ_DEMO', frame: { id: 'x', kind: 'PQ_DEMO', ...pqDemoBody() }, allowed: ['bundle', 'chainId', 'digest', 'id', 'kind', 'message'] },
 ];
 
 /** Secret-shaped fields an evil worker might try to append to any response. */
@@ -61,6 +87,93 @@ describe('🔒 1.7.2.1 — no response carries a secret out (extraction sweep)',
       ...SMUGGLED,
     });
     expect(Object.keys(parsed).sort()).toEqual(['id', 'kind', 'words']);
+  });
+});
+
+// ── PQ Lab (ADR-022) — the frame cannot carry key material, or reach mainnet ─
+
+describe('🔒 PQ_DEMO response is structurally incapable of carrying key material', () => {
+  const ok = (over: Record<string, unknown> = {}): unknown => ({
+    id: 'x',
+    kind: 'PQ_DEMO',
+    ...pqDemoBody(),
+    ...over,
+  });
+
+  it('accepts a well-formed frame (so the negatives below mean something)', () => {
+    expect(() => parseVaultResponse(ok())).not.toThrow();
+  });
+
+  it('🔒 rejects mainnet — chainId is a LITERAL 97, so a mainnet PQ frame is unrepresentable', () => {
+    for (const chainId of [56, 1, 137, 0]) {
+      expect(() => parseVaultResponse(ok({ chainId }))).toThrow(VaultProtocolError);
+    }
+  });
+
+  it('🔒 no signature or public-key slot can hold a secret: 2,560 B key, 32 B seed, 64 B BIP-39 seed', () => {
+    // Every hex slot is pinned to an exact byte count, and none of those counts is a size any
+    // secret in this system has. Not policy — arithmetic.
+    for (const secretBytes of [2560, 32, 64]) {
+      const bundle = pqDemoBody().bundle as Record<string, unknown>[];
+      expect(() =>
+        parseVaultResponse(ok({ bundle: [{ ...bundle[0], signature: hex(secretBytes) }, bundle[1]] })),
+      ).toThrow(VaultProtocolError);
+      expect(() =>
+        parseVaultResponse(ok({ bundle: [bundle[0], { ...bundle[1], signature: hex(secretBytes) }] })),
+      ).toThrow(VaultProtocolError);
+      expect(() =>
+        parseVaultResponse(ok({ bundle: [bundle[0], { ...bundle[1], publicKey: hex(secretBytes) }] })),
+      ).toThrow(VaultProtocolError);
+    }
+  });
+
+  it('⚠️ documents the ONE slot length does not cover: digest is 32 B, so is an ML-DSA seed', () => {
+    // Recorded rather than hidden. A 32-byte value IS accepted in the digest slot, so the length
+    // argument does not exclude a keygen-seed substitution there. Accepted because the digest is
+    // recomputable as keccak256 of the EIP-191-prefixed `message` in this same frame (a wrong
+    // value is detectable, not plausible), and because only the worker could substitute it — and
+    // a malicious worker already holds the seed and needs no side channel.
+    expect(() => parseVaultResponse(ok({ digest: hex(32) }))).not.toThrow();
+    // Every OTHER length is still refused, so the slot cannot carry the 2,560 B secret key.
+    for (const wrong of [2560, 64, 31, 33]) {
+      expect(() => parseVaultResponse(ok({ digest: hex(wrong) }))).toThrow(VaultProtocolError);
+    }
+  });
+
+  it('🔒 an injected address is stripped — a PQ deposit target cannot reach the popup', () => {
+    const parsed = parseVaultResponse(ok({ address: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266' }));
+    expect(parsed).not.toHaveProperty('address');
+    expect(JSON.stringify(parsed)).not.toContain('f39Fd6e51aad88F6F4ce6aB8827279cffFb92266');
+  });
+
+  it('🔒 the bundle must be exactly 2 — a collapsed bundle is not hybrid (ADR-005)', () => {
+    const bundle = pqDemoBody().bundle as unknown[];
+    expect(() => parseVaultResponse(ok({ bundle: [bundle[0]] }))).toThrow(VaultProtocolError);
+    expect(() => parseVaultResponse(ok({ bundle: [] }))).toThrow(VaultProtocolError);
+    expect(() => parseVaultResponse(ok({ bundle: [...bundle, bundle[0]] }))).toThrow(
+      VaultProtocolError,
+    );
+  });
+
+  it('🔒 sizes are pinned: a 64-byte "ML-DSA signature" is refused', () => {
+    const bundle = pqDemoBody().bundle as Record<string, unknown>[];
+    expect(() =>
+      parseVaultResponse(
+        ok({ bundle: [bundle[0], { ...bundle[1], signature: hex(64), signatureBytes: 64 }] }),
+      ),
+    ).toThrow(VaultProtocolError);
+  });
+
+  it('🔒 the REQUEST carries no message or digest — it cannot be a signing oracle', () => {
+    const parsed = parseVaultRequest({
+      id: 'x',
+      kind: 'PQ_DEMO',
+      accountIndex: 0,
+      message: 'sign this instead',
+      digest: hex(32),
+      chainId: 56,
+    });
+    expect(Object.keys(parsed).sort()).toEqual(['accountIndex', 'id', 'kind']);
   });
 });
 

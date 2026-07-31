@@ -184,8 +184,53 @@ export const VaultRequestSchema = z.discriminatedUnion('kind', [
     accountIndex: z.number().int().min(0),
     intent: TxIntentSchema,
   }),
+  /**
+   * 🔒 PQ Lab — the testnet-only post-quantum signing DEMONSTRATION (ADR-022, phases.md 1.9.5).
+   *
+   * The popup contributes ZERO bytes to what gets signed: no message, no digest, no chainId. The
+   * worker composes the message itself. This is deliberate — a request field the popup controls,
+   * next to an unlocked vault, is a blind-signing oracle, and a demo is not worth one.
+   */
+  z.object({
+    id,
+    kind: z.literal('PQ_DEMO'),
+    accountIndex: z.number().int().min(0),
+  }),
 ]);
 export type VaultRequest = z.infer<typeof VaultRequestSchema>;
+
+/**
+ * A hex string of EXACTLY `n` bytes. The pinned length is a security control, not a formality:
+ * it is what makes the PQ Lab response structurally unable to carry key material (see below).
+ */
+const hexOfBytes = (n: number): z.ZodString =>
+  z.string().regex(new RegExp(`^0x[0-9a-f]{${String(n * 2)}}$`));
+
+/** ML-DSA-44 / ECDSA fixed sizes (FIPS-204). Pinned in the SCHEMA so the UI cannot misreport them. */
+const ECDSA_SIG_BYTES = 65;
+const MLDSA44_SIG_BYTES = 2420;
+const MLDSA44_PUBKEY_BYTES = 1312;
+
+/**
+ * One entry of the PQ Lab bundle. 🔒 Note there is NO address field on either member — a PQ
+ * deposit target is unrepresentable on the wire, not merely unrendered.
+ */
+export const PqLabEntrySchema = z.discriminatedUnion('scheme', [
+  z.object({
+    scheme: z.literal(0x00),
+    signature: hexOfBytes(ECDSA_SIG_BYTES),
+    signatureBytes: z.literal(ECDSA_SIG_BYTES),
+    verified: z.boolean(),
+  }),
+  z.object({
+    scheme: z.literal(0x01),
+    signature: hexOfBytes(MLDSA44_SIG_BYTES),
+    signatureBytes: z.literal(MLDSA44_SIG_BYTES),
+    publicKey: hexOfBytes(MLDSA44_PUBKEY_BYTES),
+    publicKeyBytes: z.literal(MLDSA44_PUBKEY_BYTES),
+    verified: z.boolean(),
+  }),
+]);
 
 /** Responses: worker → popup. Secret-free by construction (see file header). */
 export const VaultResponseSchema = z.discriminatedUnion('kind', [
@@ -224,6 +269,39 @@ export const VaultResponseSchema = z.discriminatedUnion('kind', [
    * and load-bearing for a product requirement. The next one will not be.
    */
   z.object({ id, kind: z.literal('MNEMONIC'), words: z.array(z.string()).min(12).max(24) }),
+  /**
+   * 🔒 PQ Lab result (ADR-022). This is the `signatureBundle` / `publicKey` the file header
+   * anticipated — it adds NO new category, and it is emphatically NOT a second `MNEMONIC`.
+   *
+   * Why it cannot carry secret material, in increasing strength:
+   *  1. SEMANTIC — every field is published by definition. A signature is the thing you
+   *     broadcast; a public key is the thing you publish; `digest` is a hash of `message`, which
+   *     is in this same frame; sizes and a verdict are metadata.
+   *  2. TYPE — string/number/literal/boolean only. No `Uint8Array`, no `unknown`, no
+   *     `.passthrough()`, no "raw"/"debug"/"misc" slot (the shapes rules.md §1 bans).
+   *  3. STRIP — zod drops unknown keys and the client resolves the PARSED frame, so an evil
+   *     worker appending `{secretKey}` yields a parsed object without it.
+   *  4. LENGTH — each hex slot is pinned to an exact byte count, so the big slots cannot be
+   *     repurposed: ML-DSA-44's secret key (2,560 B) and the BIP-39 master seed (64 B) fit
+   *     NOTHING here. ⚠️ Honest limit: `digest` is 32 B, which is also the size of an ML-DSA
+   *     keygen seed, so length alone does not exclude that one substitution. It is accepted
+   *     because (a) `digest` is independently recomputable as keccak256 of the EIP-191-prefixed
+   *     `message` carried in this same frame, so a wrong value is detectable rather than
+   *     plausible, and (b) the only party that could make the substitution is the worker, which
+   *     already holds the seed — a malicious worker needs no side channel. Arguments 1-3 are the
+   *     ones that carry this slot; argument 4 carries the other three.
+   */
+  z.object({
+    id,
+    kind: z.literal('PQ_DEMO'),
+    /** 🔒 A LITERAL, not the chainId union — a mainnet PQ frame is unrepresentable. */
+    chainId: z.literal(97),
+    /** The exact UTF-8 message the WORKER composed. Public by construction. */
+    message: z.string().min(1).max(200),
+    digest: hexOfBytes(32),
+    /** 🔒 ADR-005's bundle, finally length 2. */
+    bundle: z.array(PqLabEntrySchema).length(2),
+  }),
   /** Quiz verdict. 🔒 Pass/fail ONLY — never the expected words. */
   z.object({ id, kind: z.literal('BACKUP'), ok: z.boolean() }),
   /** Draft-phrase verdict for the import UI. Booleans only. */

@@ -26,6 +26,9 @@ export {
   type PhraseCheck,
 } from '../keyring/keyring';
 export { EcdsaSigner } from '../signers/ecdsa';
+export { MlDsaSigner, verifyMlDsa } from '../signers/mldsa';
 export { signerRegistry, type SignerFactory } from '../signers/registry';
+// PQ Lab — the testnet-only demonstration (ADR-022). Worker-only: it touches signers.
+export { runPqLab, PQ_LAB_CHAIN_ID, type PqLabEntry, type PqLabResult } from '../demo/pqlab';
 // Signing a transaction — worker-only (touches the private key via the Signer). Task 1.5.3.
 export { signIntent } from '../tx/sign';
