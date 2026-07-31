@@ -108,14 +108,18 @@ function updateChangelog(next) {
     console.warn('  ! no CHANGELOG.md — skipping (create one, then re-run to start tracking)');
     return;
   }
-  if (!source.includes('## [Unreleased]')) {
+  // 🔒 Anchor to a line-start HEADING, not the first substring. This file *documents* its own
+  // conventions, so the literal "## [Unreleased]" also appears inside prose — an unanchored
+  // replace rewrites the sentence explaining the format and leaves the real section unpromoted.
+  const heading = /^## \[Unreleased\][ \t]*$/m;
+  if (!heading.test(source)) {
     console.warn('  ! CHANGELOG.md has no "## [Unreleased]" heading — left untouched');
     return;
   }
   const today = new Date().toISOString().slice(0, 10);
   writeFileSync(
     CHANGELOG,
-    source.replace('## [Unreleased]', `## [Unreleased]\n\n## [${next}] — ${today}`),
+    source.replace(heading, `## [Unreleased]\n\n## [${next}] — ${today}`),
   );
 }
 

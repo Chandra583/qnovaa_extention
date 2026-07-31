@@ -11,6 +11,10 @@ suffixes. `0.1.0-beta.1` is not a thing the Web Store will accept; use `0.1.0.1`
 
 ## [Unreleased]
 
+## [0.1.0] — 2026-07-31
+
+First Chrome Web Store release.
+
 ### Added
 
 - **Settings → About** (1.8.3): the running build's version, read from the shipped manifest so it
@@ -23,16 +27,24 @@ suffixes. `0.1.0-beta.1` is not a thing the Web Store will accept; use `0.1.0.1`
 - **Release pipeline** (1.8.4): `pnpm version:bump` moves the repo to one version with the manifest
   as source of truth; `pnpm release:package` verifies the built artefact against the audited
   permission/CSP surface and produces the upload zip.
+- **Brand assets** (1.8.1): the real hexagon-Q mark replaces a placeholder nova star, with a
+  reproducible generator (`pnpm brand:assets`, verified byte-identical by `pnpm brand:check`) and
+  the 16/32/48/128 icon set the Web Store requires.
+
+### Fixed
+
+- **Activity tab no longer shows a false API-key error** (1.5.10). With no history proxy configured,
+  the wallet claimed keyless mode anyway, which suppressed the empty-key guard and sent a keyless
+  request to Etherscan — surfacing "Etherscan rejected that API key" for a key the user never
+  entered. It now fails closed with an accurate prompt and sends no request at all.
+- **`pnpm version:bump` no longer corrupts CHANGELOG.md.** It replaced the first *substring* match
+  of `## [Unreleased]`, which lands in this file's own prose describing the convention, rewriting
+  that sentence and leaving the real section unpromoted. Now anchored to a line-start heading.
 
 ### Security
 
 - Feedback and Sentry destinations are both https-only; any other scheme is rejected at runtime and
   the feature silently disables rather than rendering an attacker-controllable `href` or shipping
   crash reports in the clear.
-
----
-
-<!--
-No released versions yet. The first will be v0.1.0 — the closed-beta build described by
-phases.md Step 1.8, gated on the 1.7.5 red-team hour and the 1.8.1 store listing.
--->
+- The provider now refuses `keyless` without a proxy `baseUrl` at construction, so no object exists
+  that could send a keyless request straight to Etherscan.
