@@ -473,7 +473,7 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
       never implemented (no `VITE_DEMO_HYBRID` exists) and it was never true (`registry.ts:18`
       imports `MlDsaSigner` unconditionally, so ML-DSA has shipped in the crypto worker since
       1.9.1). The guard is the **chainId gate**, not a build gate. See ADR-022.
-- [ ] 1.9.5 **PQ Lab** — the shipped, user-reachable ML-DSA demonstration (ADR-022).
+- [x] 1.9.5 **PQ Lab** — the shipped, user-reachable ML-DSA demonstration (ADR-022).
       ⚠️ **Ordering exception (PD-5):** built ahead of 1.9.2, which is blocked on two unresolved
       checks ([[memory]] §3: poqeth FIPS-205 wire compat, then gas). Recorded, not silent.
       Signs ONE worker-composed **EIP-191** message with BOTH 0x00 and 0x01 → a genuine length-2

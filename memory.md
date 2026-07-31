@@ -74,20 +74,24 @@ discharged.
 
 ## 1. Current state
 
-- **Current step:** Phase 1 code-complete. Remaining: **1.7.5** (founder red-team hour — reported
-  done 2026-07-31, result/SHA not yet recorded) and **1.8.1** (store listing: privacy policy page
-  on qnovaa.com, screenshots, data-usage certification). Step 1.9 (PQ demo) in progress — docs
-  updated per ADR-021, no demo code yet.
-- **Last completed:** brand assets + store metadata (1.8.1 partial) — hexagon-Q logo wired as inline
-  SVG + generated icon/tile set, manifest `icons`/`name`/`description`. Before it: 1.8.5 network
-  selection, 1.8.4 release pipeline, 1.8.3 feedback, 1.8.2 Sentry, 1.5.10 keyless history proxy.
+- **Current step:** **v0.1.0 is code-ready for the Chrome Web Store.** Remaining is all
+  founder/deployment work, no code: **1.7.5** red-team hour (result/SHA unrecorded), **1.8.1**
+  store listing (privacy policy page on qnovaa.com, screenshots, data-usage certification),
+  deploy the history proxy, and set the three `VITE_*` release env vars.
+- **Last completed:** **1.9.5 PQ Lab** (ADR-022) — the ML-DSA-44 signer is now user-reachable, on a
+  top-level wallet destination, in the public store build. Before it: v0.1.0 version bump, the
+  1.5.10 keyless fail-closed fix, 1.8.1 brand assets.
   (⚠️ founder-owed: 1.3 Touch ID matrix, 1.5.3 real send, 1.5.7.5 real-key check)
 - **Date:** 2026-07-31
-- **Suite:** 335 unit (197 core + 138 ext) · 51 e2e · lint 0 · gate ✓ · release packager 0 warnings
-- **⚠️ Deployment-owed (not code):** history proxy NOT deployed and no `.env` exists — incoming
-  history is ON by default, so with `VITE_HISTORY_PROXY_URL` unset every user gets a broken
-  Activity tab (keyless requests hit Etherscan with no key). Also owed: `VITE_SENTRY_DSN`,
-  `VITE_FEEDBACK_URL`.
+- **Suite:** 358 unit (217 core + 141 ext) · 53 e2e · lint 0 · gate ✓ · release packager 0 warnings
+  · `release/qnovaa-0.1.0.zip` built
+- **⚠️ Deployment-owed (not code):** the history proxy is still NOT deployed and no `.env` exists.
+  This no longer breaks the Activity tab — it now fails closed with an honest "add your key"
+  notice and zero requests — but incoming history simply does not work until
+  `VITE_HISTORY_PROXY_URL` is set. Also owed: `VITE_SENTRY_DSN`, `VITE_FEEDBACK_URL`.
+- **⚠️ Public listing was chosen** over the unlisted beta Step 1.8 specifies. Mainnet is reachable
+  by opt-in and 1.7.5 is still open, so [[SECURITY]] A9's revisit-gate is being crossed
+  deliberately. Do the red-team hour before uploading.
 
 ## 2. Key decisions in effect (beyond [[rules]] §3)
 
@@ -400,3 +404,45 @@ discharged.
   swaps to SLH-DSA-128s (0x02) via poqeth's MIT SPHINCS+ verifier; ML-DSA-44 stays local-verify
   only. Docs updated; NO demo code written pending the gas benchmark (§3).
 - Verified: build ✓ typecheck ✓ lint 0 ✓ **335 unit** ✓ **51 e2e** ✓ gate ✓ packager 0 warnings.
+
+### 2026-07-31 — 1.9.5 PQ Lab + v0.1.0 · the PQ narrative made real, and two bugs it exposed
+- **Founder framing corrected.** The ask was "we have no algorithm, how can we launch" with a
+  "PQ proof" narrative. Both premises were wrong. ML-DSA-44 (FIPS-204) has been implemented and
+  passing 10 tests since 1.9.1 — the gap was REACHABILITY, not cryptography: `keyring.ts` hardcoded
+  ECDSA, the protocol had no frame, and `MlDsaSigner` was not even exported. And "PQ proof" cannot
+  ship — every coin is ECDSA-secured, and the copy guardrails at `App.tsx:215` /
+  `Onboarding.tsx:157` forbid it. Shipped positioning: **quantum-ready + real PQ you can try**.
+- **A6 was factually wrong, and I made it worse this morning.** It claimed the PQ signers were
+  excluded from store builds behind a demo flag. No `VITE_DEMO_HYBRID` ever existed, and
+  `registry.ts:18` imports `MlDsaSigner` unconditionally — so ML-DSA has shipped in the crypto
+  worker since 1.9.1. Verified against the artefact: modulus `8380417` present in
+  `dist/assets/crypto.worker-*.js`, absent from popup/onboarding. **PQ Lab therefore adds zero new
+  bytes to the shipped worker** — only a UI path to code already there. A6 rewritten to rest on PQ
+  Lab's SHAPE, not a flag; `boundary.spec.ts` now pins both directions.
+- **"Hybrid" needed the ECDSA half.** One ML-DSA signature demonstrates ML-DSA, not hybrid. PQ Lab
+  signs ONE digest with both schemes, so `SignatureBundle` is finally length 2 — ADR-005 locked
+  that array on day one and it had never carried more than one entry.
+- **The fund-loss trap that shaped the design.** `tx/sign.ts:33` collapses a bundle through
+  `ethers.Signature.from` (64/65 B), so a 2,420 B ML-DSA signature can never be spent. A PQ
+  *account* would take deposits it could never spend. Hence: demonstration, not account — EIP-191
+  digest (structurally not a tx hash), no descriptor, `getAddress()` never called, and a response
+  schema with **no address field**, so the trap is unrepresentable rather than merely avoided.
+  Also: `signerFor()` would have fed a secp256k1 PRIVATE KEY to `MlDsaSigner`'s constructor, which
+  wants a keygen SEED — both 32 B, so `@noble` would not throw, it would silently make a wrong
+  keypair. `signerForScheme()` DERIVES via `hkdf` + `accountLabel` instead (first-ever caller of
+  `kdf/labels.ts:25`), from the BIP-39 master seed so the key survives restore-from-phrase.
+- **My own schema comment was over-claimed, and the test caught it.** I wrote that no secret fits
+  ANY hex slot; `digest` is 32 B and so is an ML-DSA keygen seed. Scoped the claim to the
+  signature/public-key slots and documented the digest slot explicitly with why it is acceptable.
+- **P0 shipped bug fixed (1.5.10):** with no proxy configured the shell claimed `keyless: true`,
+  which SUPPRESSED the core's empty-key guard, sent a keyless request to Etherscan, and showed
+  "Etherscan rejected that API key" in danger tone for a key the user never entered — on all four
+  chains, then latched. Fixed in both layers: the core now refuses keyless-without-baseUrl at
+  construction, and the shell no longer claims it. **Two e2e tests had been encoding the bug** —
+  they intercepted `api.etherscan.io` and relied on that broken request succeeding, which is what
+  hid it. Replaced with the honest inverse (zero requests, calm notice).
+- **`pnpm version:bump` corrupted CHANGELOG.md** — it replaced the first *substring* match of
+  `## [Unreleased]`, which lands in the prose documenting the convention. Now line-anchored.
+- Verified: build ✓ typecheck ✓ lint 0 ✓ **358 unit** (217 core + 141 ext) ✓ **53 e2e** ✓ gate ✓
+  packager 0 warnings · `release/qnovaa-0.1.0.zip`. No new dependency, no manifest permission or
+  CSP change.

@@ -30,6 +30,10 @@ First Chrome Web Store release.
 - **Brand assets** (1.8.1): the real hexagon-Q mark replaces a placeholder nova star, with a
   reproducible generator (`pnpm brand:assets`, verified byte-identical by `pnpm brand:check`) and
   the 16/32/48/128 icon set the Web Store requires.
+- **PQ Lab** (1.9.5, ADR-022): a real NIST ML-DSA-44 (FIPS-204) signature you can produce and watch
+  the wallet verify, offline, on your own device — alongside an ECDSA signature over the same
+  digest. It is a **demonstration, not an account**: it signs a message, has no address, holds no
+  funds, and moves nothing. Your balances are secured by ECDSA. Testnet only.
 
 ### Fixed
 

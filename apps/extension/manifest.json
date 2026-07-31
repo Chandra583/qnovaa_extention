@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "QNovaa Wallet",
-  "description": "Self-custody multi-chain wallet with passkey unlock. Quantum-ready: your recovery phrase already covers post-quantum accounts.",
+  "description": "Self-custody multi-chain wallet with passkey unlock. Quantum-ready: sign with real ML-DSA-44 post-quantum crypto on testnet.",
   "version": "0.1.0",
   "action": {
     "default_popup": "popup.html",
