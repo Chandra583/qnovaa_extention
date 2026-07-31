@@ -9,17 +9,10 @@
  * PQ account (ML-DSA, scheme 0x01) exists, this screen labels it correctly with zero UI changes.
  */
 import { useCallback, useMemo, useState, type ReactElement } from 'react';
-import { SchemeByte, decodeDescriptor, hexToBytes } from '@qnovaa/core';
+import { decodeDescriptor, hexToBytes } from '@qnovaa/core';
 import { AddressQr } from '../qr/AddressQr';
+import { schemeLabel as labelFor } from '../schemes';
 import { Alert, Badge, Button, Card, Screen } from '../ui';
-
-/** Human label for a descriptor scheme byte. New schemes render correctly with no other change. */
-const SCHEME_LABEL: Record<number, string> = {
-  [SchemeByte.Ecdsa]: 'ECDSA',
-  [SchemeByte.MlDsa44]: 'ML-DSA-44',
-  [SchemeByte.SlhDsa128s]: 'SLH-DSA-128s',
-  [SchemeByte.MlKem768]: 'ML-KEM-768',
-};
 
 interface Props {
   readonly address: string;
@@ -35,7 +28,7 @@ export function ReceiveScreen({ address, descriptor, networkName, onBack }: Prop
   const schemeLabel = useMemo(() => {
     try {
       const { scheme } = decodeDescriptor(hexToBytes(descriptor));
-      return SCHEME_LABEL[scheme] ?? `scheme 0x${scheme.toString(16).padStart(2, '0')}`;
+      return labelFor(scheme);
     } catch {
       return 'ECDSA';
     }

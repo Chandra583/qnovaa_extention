@@ -33,6 +33,8 @@ interface Props {
   readonly onSend: () => void;
   readonly onActivity: () => void;
   readonly onSettings: () => void;
+  /** Opens the PQ Lab demonstration (ADR-022). */
+  readonly onPqLab: () => void;
   readonly onLock: () => void;
   readonly onWiped: () => void;
 }
@@ -48,6 +50,7 @@ export function WalletScreen({
   onSend,
   onActivity,
   onSettings,
+  onPqLab,
   onLock,
   onWiped,
 }: Props): ReactElement {
@@ -141,6 +144,14 @@ export function WalletScreen({
         {backupVerified && (
           <Button variant="secondary" data-testid="goto-activity" onClick={onActivity}>
             Activity
+          </Button>
+        )}
+        {/* 🔒 PQ Lab (ADR-022) — a DEMONSTRATION, deliberately not grouped with Send/Receive.
+            Backup-gated like Activity: it derives from the seed, so it waits for the same
+            contract. The screen itself carries the "not an account" alert. */}
+        {backupVerified && (
+          <Button variant="secondary" data-testid="goto-pqlab" onClick={onPqLab}>
+            PQ Lab
           </Button>
         )}
         <Button variant="secondary" data-testid="goto-settings" onClick={onSettings}>

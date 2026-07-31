@@ -23,11 +23,21 @@ import { ReceiveScreen } from './wallet/ReceiveScreen';
 import { SendFlow } from './wallet/SendFlow';
 import { ActivityScreen } from './wallet/ActivityScreen';
 import { SettingsScreen } from './settings/SettingsScreen';
+import { PqLabScreen } from './labs/PqLabScreen';
 import { readNetwork, type ActiveChainId } from './settings/network';
 import { chainConfig, providerFor } from '../config/chains';
 import { Button, Notice, Screen } from './ui';
 
-type Route = 'loading' | 'welcome' | 'locked' | 'wallet' | 'receive' | 'send' | 'activity' | 'settings';
+type Route =
+  | 'loading'
+  | 'welcome'
+  | 'locked'
+  | 'wallet'
+  | 'receive'
+  | 'send'
+  | 'activity'
+  | 'settings'
+  | 'pqlab';
 
 /** Opens the full-tab onboarding page. 🔒 `chrome.tabs.create` needs no permission. */
 function openOnboarding(): void {
@@ -147,6 +157,7 @@ export function App(): ReactElement {
         onSend={() => setRoute('send')}
         onActivity={() => setRoute('activity')}
         onSettings={() => setRoute('settings')}
+        onPqLab={() => setRoute('pqlab')}
         onLock={onLock}
         onWiped={onWiped}
       />
@@ -163,6 +174,14 @@ export function App(): ReactElement {
         onBack={() => setRoute('wallet')}
         onSettings={() => setRoute('settings')}
       />
+    );
+  }
+
+  // 🔒 PQ Lab (ADR-022). Guarded on `address !== null` like receive/send — not because it needs an
+  // address (it deliberately has none) but so it is unreachable before a vault exists.
+  if (route === 'pqlab' && address !== null) {
+    return (
+      <PqLabScreen onRun={() => client.runPqLab(0)} onBack={() => setRoute('wallet')} />
     );
   }
 

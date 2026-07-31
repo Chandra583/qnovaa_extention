@@ -171,20 +171,35 @@ async function freshWallet(
   return { page, address };
 }
 
-test('ON BY DEFAULT: a received transfer shows as a + row with NO key or setup (1.5.10)', async () => {
+test('🔒 NO proxy configured: fails CLOSED with an honest notice and ZERO requests (1.5.10)', async () => {
+  // ⚠️ This test replaced an "ON BY DEFAULT works out of the box" assertion that was passing for
+  // the WRONG reason. `VITE_HISTORY_PROXY_URL` is unset in a dev/CI build, and the shell used to
+  // claim `keyless: true` anyway — which suppressed the core's empty-key guard, sent a keyless
+  // request to Etherscan, and rendered "Etherscan rejected that API key" for a key the user never
+  // entered. The old test's intercept made that broken request succeed, hiding the bug.
+  //
+  // The out-of-the-box happy path needs a DEPLOYED proxy baked in at build time; it is covered as
+  // a unit test in src/config/history.test.ts, and gets e2e coverage once the proxy ships.
   const { context, extensionId } = await launchExtension();
   try {
     const { page, address } = await freshWallet(context, extensionId);
-    await interceptEtherscan(page, inboundTxList(address));
-    // NOTE: no setUserKey / no enable step — this is a fresh wallet, out of the box.
+    const probe = await interceptEtherscan(page, inboundTxList(address));
+    await seedLocalSend(page, address);
 
     await page.getByTestId('goto-activity').click();
 
-    const row = page.getByTestId('activity-row');
-    await expect(row).toHaveCount(1);
-    await expect(page.getByTestId('activity-amt')).toHaveText('+0.005 tBNB');
-    await expect(page.getByTestId('activity-link')).toHaveAttribute('href', /testnet\.bscscan\.com\/tx\/0xdef/);
-    await expect(page.getByTestId('history-hint')).toHaveCount(0);
+    // The honest notice — actionable, and about a key the user actually could add.
+    const notice = page.getByTestId('notice');
+    await expect(notice).toContainText('Add your Etherscan API key');
+    // 🔒 NOT the false accusation, and NOT in danger tone — nothing is wrong with the user's setup.
+    await expect(notice).not.toContainText('rejected');
+    await expect(notice).not.toHaveClass(/notice--danger/);
+
+    // 🔒 The point: nothing reached the network at all.
+    expect(probe.hits()).toBe(0);
+
+    // 🔒 And the local ledger is untouched — a missing proxy degrades, it never erases.
+    await expect(page.getByTestId('activity-row')).toHaveCount(1);
   } finally {
     await context.close();
   }
@@ -227,12 +242,16 @@ test('🔒 BYO key: supplying your own key routes DIRECT to Etherscan, with the 
   }
 });
 
-test('default: an inbound BEP-20 transfer appears as a + row with the token symbol (1.5.8)', async () => {
+test('an inbound BEP-20 transfer appears as a + row with the token symbol (1.5.8)', async () => {
   const { context, extensionId } = await launchExtension();
   try {
     const { page, address } = await freshWallet(context, extensionId);
     // Native index is empty; the token index carries the USDT deposit — the row must still appear.
     await interceptByAction(page, { txlist: EMPTY_OK, tokentx: inboundTokenTx(address) });
+    // A user key routes direct to Etherscan, which is what this intercept models. (Without one, a
+    // dev build has no proxy either, so it correctly makes no request at all — see the
+    // fail-closed test above.)
+    await setUserKey(page);
 
     await page.getByTestId('goto-activity').click();
 

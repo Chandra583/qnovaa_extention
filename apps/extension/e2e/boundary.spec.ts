@@ -48,9 +48,15 @@ const SECP256K1_PRIME = 'fffffffffffffffffffffffffffffffffffffffffffffffffffffff
 const SECP256K1_ORDER = 'fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141';
 /** A fragment of ethers' compressed BIP-39 English wordlist. */
 const BIP39_PAYLOAD = '0erleonalorenseince';
+/**
+ * ML-DSA-44's modulus q (FIPS-204). A numeric literal, so it survives minification — the anchoring
+ * discipline this file's header insists on. Added with PQ Lab (ADR-022): the popup now has a
+ * post-quantum SCREEN, and this proves it did not gain post-quantum CRYPTO.
+ */
+const MLDSA_Q = '8380417';
 
 /** Everything that means "key material is handled here". */
-const KEY_MACHINERY = [SECP256K1_PRIME, SECP256K1_ORDER, BIP39_PAYLOAD, 'WebAssembly'];
+const KEY_MACHINERY = [SECP256K1_PRIME, SECP256K1_ORDER, BIP39_PAYLOAD, MLDSA_Q, 'WebAssembly'];
 
 for (const page of ['popup.html', 'onboarding.html']) {
   test(`🔒 ${page} carries NO key machinery — no curve, no wordlist, no WASM`, () => {
