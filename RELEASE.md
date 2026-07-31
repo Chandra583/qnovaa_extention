@@ -22,15 +22,115 @@ permissions beyond `storage`, a relaxed CSP, `host_permissions`, `content_script
 is the only place a build-time injection would show up.
 
 It also warns (without blocking) about store-listing gaps: missing `icons`, missing `description`,
-and a name still carrying `(dev)`. Those block the Web Store upload, not the build.
+and a name still carrying `(dev)`. Those block the Web Store upload, not the build. **All three are
+satisfied as of the brand-asset work** — if any warning reappears, the manifest has regressed.
 
 ## Upload
 
 1. [Chrome Web Store dev console](https://chrome.google.com/webstore/devconsole) → your item →
    **Package** → upload `release/qnovaa-<version>.zip`.
-2. Fill the listing (task 1.8.1): icons, screenshots (≥1 at 1280×800), description, **privacy
-   policy URL on qnovaa.com**, and the per-permission justification for `storage`.
-3. Submit. Review typically takes hours to a few days; a wallet may draw extra scrutiny.
+2. Fill the listing (task 1.8.1): icons and promo tiles from `brand/store/` (see `brand/README.md`
+   — upload the `-white-bg` or `-purple-bg` tiles, never `-transparent`), screenshots (≥1 at
+   1280×800), and the **privacy policy URL on qnovaa.com**. `name` and `description` ship in the
+   manifest and need no re-entry.
+3. Fill the **Privacy practices** tab — copy verbatim from the next section.
+4. Submit. Review typically takes hours to a few days; a wallet may draw extra scrutiny.
+
+## Privacy practices — paste-ready text
+
+Every field below is a claim the build must actually satisfy. If you change the manifest, the CSP,
+or the network surface, **re-check this section before the next upload** — a stale justification
+here is a policy violation, not a typo.
+
+### Single purpose
+
+> QNovaa Wallet is a self-custody cryptocurrency wallet. It generates and stores an encrypted key
+> vault on the user's own device, displays balances and transaction history for the addresses that
+> vault controls, and signs transactions the user explicitly approves. It does nothing else.
+
+### Permission: `storage` — the only permission requested
+
+> The wallet needs local persistence for one reason: the user's key vault must survive the popup
+> closing and the browser restarting, or the wallet would be unusable — every session would require
+> re-importing a recovery phrase.
+>
+> What is stored is an AES-256-GCM encrypted vault envelope (`qnovaa.vault.envelope.v1`), plus
+> non-secret material: the WebAuthn credential ID, the selected network, the user's token list,
+> currency and history preferences, a pending-transaction ledger used for nonce management, and
+> cached balances and prices for display.
+>
+> No seed phrase, private key, or key-encryption key is ever written in plaintext. The decrypted
+> vault exists only inside a dedicated Web Worker and is destroyed when the popup closes; there is
+> no background session key. `chrome.storage` is local only — no `storage.sync`, so nothing is
+> uploaded to a Google account.
+
+### Host permissions: none requested
+
+Pre-empt the reviewer question — a wallet with no `host_permissions` looks unusual until explained:
+
+> The extension declares no host permissions and injects no content scripts. It never reads or
+> modifies any web page, and it exposes no provider object to websites. Its network calls are
+> ordinary CORS-permitted `fetch()` requests from extension pages to public blockchain RPC
+> endpoints, which is why no host permission is required.
+
+### Remote code: **No**
+
+> No. All code is contained in the uploaded package. The CSP includes `wasm-unsafe-eval` solely to
+> instantiate a WebAssembly module that ships inside the package — `hash-wasm` 4.12.0, used for
+> Argon2id passphrase key derivation, because WebCrypto provides no Argon2 and PBKDF2 is materially
+> weaker against GPU attack on a permanent recovery path. Nothing is fetched and evaluated at
+> runtime: no remote scripts, no `eval`, no dynamic `import()` of a remote URL, and no `.wasm` file
+> is even emitted separately (it is inlined into the bundle).
+
+Verify before each upload — this must print nothing:
+
+```bash
+find apps/extension/dist -name '*.wasm'   # empty: wasm is inlined in the bundle, not fetched
+
+# Quote-anchored on purpose: 'wasm-unsafe-eval' CONTAINS the substring "unsafe-eval", so an
+# unanchored grep flags the legitimate directive and cries wolf on every release.
+grep -o "'unsafe-inline'\|'unsafe-eval'" apps/extension/dist/manifest.json   # empty: no bare eval
+```
+
+### Data usage — read this before certifying
+
+⚠ **Founder decision, and the one place a careless "we collect nothing" would be false.**
+
+The wallet itself has no accounts, no analytics, and no telemetry on by default. But two outbound
+paths send data to servers, and the disclosure has to account for both:
+
+| Path | What leaves the device | On by default? |
+|---|---|---|
+| Public RPC endpoints (BSC/ETH/Polygon) | Wallet address, in ordinary chain queries | Yes — unavoidable for any wallet |
+| QNovaa history proxy (Cloudflare Worker) | Wallet address + IP, so the proxy can inject the shared Etherscan key server-side | **Yes** (ADR-020) |
+| Etherscan directly | Address + the user's own API key | Only if the user supplies a key |
+| Sentry | Scrubbed error reports, no addresses or tx hashes, no session replay | Only if `VITE_SENTRY_DSN` is set |
+
+The honest reading: because the QNovaa proxy is **our** server and it receives wallet addresses
+correlated with IP addresses, we do transmit user data to a first-party server by default. Disclose
+it. Do **not** tick "does not collect or use user data" without first deciding either to (a) declare
+the proxy flow and cover it in the qnovaa.com privacy policy, or (b) ship with incoming history
+default-off so the proxy is opt-in. Option (a) is the current build's behaviour.
+
+Mitigations worth stating in the policy, all asserted in `SECURITY.md` A7: the proxy keeps **no
+logs**, sets **no cookies**, and is a **closed relay** — it accepts only `module=account` with
+`action ∈ {txlist, tokentx}` for known chains, so it cannot be turned into a general Etherscan
+key. Two escape hatches are first-class and e2e-asserted: disabling the feature sends **zero**
+requests, and supplying your own Etherscan key bypasses QNovaa entirely.
+
+**`SECURITY.md` A7 is canonical for this flow.** If the two ever disagree, A7 wins and this section
+must be re-synced.
+
+The certification checkboxes at the bottom of the tab (no selling data, no unrelated use, no
+creditworthiness use) are all satisfiable as-is.
+
+### ⚠ Pre-launch action carried over from SECURITY.md A7
+
+The proxy's CORS policy is currently open enough for local builds. A7's stated follow-up is
+**"tighten proxy CORS to the published extension id at store launch"** — which cannot be done until
+Google assigns the public extension id, i.e. after the first upload. Sequence it deliberately:
+upload → read the assigned id → tighten the Cloudflare Worker's CORS allowlist to
+`chrome-extension://<published-id>` → verify Activity still loads → only then widen the cohort.
 
 ## Staged rollout — 20 → 100 → 500
 
@@ -59,6 +159,8 @@ build immediately. This is why the artefacts are versioned and kept.
 Owed by the founder, not by code:
 
 - **1.7.5** manual red-team hour — SECURITY.md §5b checklist, record the SHA and result
-- **1.8.1** store listing: assets, privacy policy page, permissions justification
+- **1.8.1** store listing — remaining: the **privacy policy page on qnovaa.com** (the store rejects
+  a wallet without a reachable policy URL), screenshots, and the data-usage certification decision
+  flagged in *Privacy practices* above. Assets, name, description and the justification text are done.
 - Set `VITE_SENTRY_DSN` and `VITE_FEEDBACK_URL` in the release build environment
 - Confirm the Step 1.8 DONE-when: a thrown test error reaches Sentry with no PII

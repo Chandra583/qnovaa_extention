@@ -1,9 +1,22 @@
 {
   "manifest_version": 3,
-  "name": "QNovaa Wallet (dev)",
+  "name": "QNovaa Wallet",
+  "description": "Self-custody multi-chain wallet with passkey unlock. Quantum-ready: your recovery phrase already covers post-quantum accounts.",
   "version": "0.0.1",
   "action": {
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon-16.png",
+      "32": "icon-32.png",
+      "48": "icon-48.png",
+      "128": "icon-128.png"
+    }
+  },
+  "icons": {
+    "16": "icon-16.png",
+    "32": "icon-32.png",
+    "48": "icon-48.png",
+    "128": "icon-128.png"
   },
   "background": {
     "service_worker": "src/background/service-worker.ts",

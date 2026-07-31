@@ -39,6 +39,16 @@
   --on-accent: #ffffff;
   --cyan: #22d3ee;
 
+  /* The logo purple. Deliberately NOT --accent, and the two must not be merged: --accent is the
+     INTERACTIVE tint, sitting at 4.46:1 on --bg because it paints link text, focus rings and the
+     primary-button gradient. --brand is only ever ink for the mark.
+     Canonical brand value is #7030f0 (see the light block) — the alpha-weighted mean of the
+     delivered art, which is actually a per-glyph gradient #7e34f3 → #5921ed, not a flat fill.
+     On #0a0d18 that measures 3.11:1: it clears WCAG 1.4.11's 3:1 graphics bar, but a ~2.3px stem
+     at 3.11:1 on near-black reads thin regardless of what the spec allows, so dark mode lifts it.
+     Hue 258 vs 260 — same purple. */
+  --brand: #8b5cf6;
+
   --success: #2bd99a;
   --success-bg: rgba(43, 217, 154, 0.09);
   --success-bd: rgba(43, 217, 154, 0.3);
@@ -80,6 +90,9 @@
     --accent-ring: rgba(107, 78, 255, 0.16);
     --on-accent: #ffffff;
     --cyan: #0891b2;
+
+    /* the exact delivered brand value; 5.87:1 on this --bg, so no lift needed here */
+    --brand: #7030f0;
 
     --success: #0f9d6e;
     --success-bg: rgba(15, 157, 110, 0.08);
@@ -367,6 +380,9 @@ textarea {
 .mark {
   flex: none;
   display: block;
+  /* REQUIRED, not cosmetic: the mark's <path> is fill="currentColor", so without this it inherits
+     --text and renders near-white. */
+  color: var(--brand);
 }
 
 .brand__name {

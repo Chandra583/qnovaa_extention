@@ -82,7 +82,7 @@ describe('tokensFor', () => {
     const usdt = list.filter((t) => t.token.address.toLowerCase() === USDT.toLowerCase());
 
     expect(usdt).toHaveLength(1); // not duplicated
-    expect(usdt[0]?.decimals ?? usdt[0]?.token.decimals).toBe(18); // curated value
+    expect(usdt[0]?.token.decimals).toBe(18); // curated value
     expect(usdt[0]?.userAdded).toBe(false);
   });
 });
