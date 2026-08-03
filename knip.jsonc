@@ -1,0 +1,61 @@
+{
+  // 🔒 knip — unreferenced files, exports and dependencies (phases.md 1.7.1.2, SECURITY.md §3).
+  //
+  // WHY THIS EXISTS: dead code recurred three times in this repo, and ESLint cannot catch it.
+  // `no-unused-vars` sees unused LOCALS, never unused EXPORTS — which is why five dead items
+  // survived `lint --max-warnings 0` for months. `eslint-plugin-unused-imports` does not solve
+  // this either (imports, not exports); ts-prune is unmaintained. Runs in `pnpm gate`.
+  //
+  // ⚠️ SCOPE LIMIT, stated honestly: with the default settings below, knip does NOT flag dead
+  // re-export lines in a barrel (`packages/core/src/index.ts`), because a barrel is the package's
+  // public entry point. `pnpm knip:barrels` turns that check on and currently reports ~40 such
+  // lines — real findings, deliberately OUT of scope for the 2026-08 cleanup batch rather than
+  // hidden. A green `pnpm gate` does not mean the barrels are clean.
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/*.mjs"],
+      "project": ["scripts/**/*.mjs"]
+    },
+    "packages/core": {
+      // Tests are entry points: they are the only consumer of some legitimately-internal code.
+      "entry": ["src/**/*.test.ts"],
+      "project": ["src/**/*.ts"]
+    },
+    "apps/extension": {
+      // 🔒 These must be listed explicitly. CRXJS discovers entries from manifest.json, and
+      // popup.html points at "/src/popup/main.tsx" — a Vite-root-absolute path knip cannot
+      // resolve. Without these, knip calls every screen and even react/react-dom "unused".
+      "entry": [
+        "src/popup/main.tsx",
+        "src/onboarding/main.tsx",
+        "src/background/service-worker.ts",
+        "src/worker/crypto.worker.ts",
+        "src/**/*.test.ts",
+        "e2e/**/*.spec.ts"
+      ],
+      "project": ["src/**/*.{ts,tsx}", "e2e/**/*.ts"]
+    }
+  },
+  // NOTE: history-proxy/ needs no ignore entry — pnpm-workspace.yaml globs only packages/* and
+  // apps/*, so knip never reaches it. It is a standalone Cloudflare Worker with its own toolchain
+  // (the same carve-out eslint.config.mjs makes explicitly).
+  "ignore": [
+    // 🔒 INTENTIONALLY UNREFERENCED — a reserved slot, not an oversight. Built ahead of its
+    // consumer; phases.md 2.4.1.2 wires it. Re-scoped and documented in the 2026-08-03 audit
+    // follow-up. Delete this line the moment 2.4.1.2 lands.
+    "apps/extension/src/popup/tx/TypedData.tsx",
+
+    // ⏳ TRANSIENT — genuinely dead (orphan sub-barrel; package.json exports no "./history" and
+    // the main barrel imports ./history/* directly). Listed only so THIS commit lands green;
+    // the very next commit deletes the file and this line together. If you are reading this and
+    // the file still exists, that follow-up did not happen.
+    "packages/core/src/history/index.ts"
+  ],
+  // prettier is a CLI formatter — invoked by name, never imported, so knip cannot see the usage.
+  "ignoreDependencies": ["prettier"],
+  "ignoreExportsUsedInFile": true,
+  // Honour `@public` on an export that is deliberately kept despite having no caller. Every use
+  // of it must carry a comment saying WHY, next to the tag.
+  "tags": ["-public"]
+}

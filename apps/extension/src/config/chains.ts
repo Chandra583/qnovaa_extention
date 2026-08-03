@@ -21,6 +21,14 @@ export const chains: ReadonlyMap<ChainId, ChainConfig> = createChainRegistry(rpc
 /**
  * Default chain. 🔒 rules.md §1: TESTNET by default — mainnet is an explicit user opt-in. Typed as
  * the sign-capable subset (56 | 97) because the active account must always be one you can send on.
+ *
+ * ⚠️ knip reports this as an unused export, and literally that is true — the runtime default now
+ * lives in `popup/settings/network.ts` (`DEFAULT_NETWORK`). It is KEPT deliberately: it is the
+ * named statement of a 🔒 guardrail, and two comments cite it by name
+ * (`BalancesPanel.tsx:38`, `core/history/etherscan.ts:40`). Deleting it would leave the rule
+ * true but nameless, and silently break those references. If the testnet-default rule is ever
+ * re-homed, move this constant — do not just delete it.
+ * @public
  */
 export const DEFAULT_CHAIN_ID: 56 | 97 = 97;
 

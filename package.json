@@ -8,7 +8,8 @@
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint . --max-warnings 0",
     "test": "pnpm -r test",
-    "gate": "node scripts/security-gate.mjs",
+    "gate": "node scripts/security-gate.mjs && knip",
+    "knip:barrels": "knip --include-entry-exports",
     "e2e": "pnpm --filter extension e2e",
     "version:bump": "node scripts/version-bump.mjs",
     "release:package": "node scripts/package-release.mjs",
@@ -19,6 +20,7 @@
     "@eslint/js": "10.0.1",
     "eslint": "10.7.0",
     "globals": "17.7.0",
+    "knip": "6.29.0",
     "prettier": "3.9.5",
     "typescript": "5.9.3",
     "typescript-eslint": "8.64.0"

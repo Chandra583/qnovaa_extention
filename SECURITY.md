@@ -208,6 +208,24 @@ an independent source, and never let a matching symbol stand in for that.
   on-chain half of the demo does not exist as planned. Confirm wire compatibility against a known
   KAT *before* writing the account contract — ahead of even the gas benchmark ([[memory]] §3).
 
+### `knip` 6.29.0 — dev-only, never shipped
+- **Why:** ESLint cannot see dead **exports**. `no-unused-vars` reports unused *locals*, so five
+  dead items passed `lint --max-warnings 0` for months and were only caught by a manual audit.
+  Dead code has now recurred three times in this repo; the class needs a tool, not vigilance.
+  `eslint-plugin-unused-imports` does not solve it (imports, not exports) and `ts-prune` is
+  unmaintained. Runs in `pnpm gate`; config + allowlist rationale in `knip.jsonc`.
+- **Version pin:** `6.29.0`, exact, root **devDependency**. Chosen over 6.31.0 (released 3 days
+  before this commit) to stay clear of `pnpm-workspace.yaml`'s minimum-release-age policy without
+  needing an exclude entry. +24 packages, all dev-only.
+- **Supply-chain exposure:** none at runtime. It is not imported by any source file, is absent from
+  `apps/extension/dist`, and `package-release.mjs` zips `cwd: dist` — so it cannot reach the
+  artifact even by mistake. It is a build-time analyser, not a dependency of the wallet.
+- **⚠️ Known scope limit, recorded rather than hidden:** in its default configuration knip does
+  **not** flag dead re-export lines inside a barrel (`packages/core/src/index.ts`), because a
+  barrel is a package's public entry. `pnpm knip:barrels` enables that check and currently reports
+  ~40 such lines. Those are real findings, deliberately deferred. **A green `pnpm gate` is not
+  evidence the barrels are clean.**
+
 ### Banned, permanently
 - **Hand-rolled primitives.** Any of them. [[rules]] §1.
 - **`Math.random()`** anywhere near crypto, tokens, or security-context IDs.

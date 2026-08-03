@@ -25,7 +25,11 @@
  *
  * This is a belt to ESLint's braces: `lint --max-warnings 0` catches these in the normal case, but
  * the gate runs even if someone disables a rule file-wide, and it is trivially auditable on its own.
- * Deliberately no dependencies and no config — it must run in a bare CI step before install races.
+ *
+ * THIS SCRIPT has no dependencies and no config, so `node scripts/security-gate.mjs` runs in a bare
+ * step with nothing installed. ⚠️ `pnpm gate` is no longer equivalent: it also runs `knip` (dead
+ * files/exports/deps), which DOES need an install. If you want the dependency-free check alone,
+ * call the script directly rather than the pnpm script.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
