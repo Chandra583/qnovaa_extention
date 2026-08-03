@@ -328,9 +328,14 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
 - **ADR-006 (2026-07, accepted):** 4-byte descriptor `[version|scheme|params|flags]` with
   entitlement bit in flags. Why: crypto-agility + tier gating without account migration
   (QRL's 3-byte descriptor, extended). Consequence: descriptor is a public, versioned format.
-- **ADR-007 (2026-07, accepted):** Testnet-only PQ demo via @noble/post-quantum, scheme 0x01,
-  demo-flag builds only. Why: investor proof without audit gate or liboqs-wasm toolchain.
-  Consequence: claim language restricted to "working hybrid PQ signing on testnet".
+- **ADR-007 (2026-07, ~~accepted~~ **SUPERSEDED by ADR-022 + ADR-024**):** Testnet-only PQ demo via
+  @noble/post-quantum, scheme 0x01, ~~demo-flag builds only~~. Why: investor proof without audit
+  gate or liboqs-wasm toolchain. Consequence: claim language restricted to "working hybrid PQ
+  signing on testnet".
+  🔒 **What changed:** the "demo-flag builds only" clause was never implemented and is now
+  explicitly rejected (ADR-022 — the demo ships in every build; the real guard is the chainId gate,
+  not a build flag). The demo's *shape* — message-signing only, never an account — is ratified in
+  ADR-024. The claim-language restriction survives both and still stands.
 - **ADR-008 (proposed, phases 3.0):** Mobile custody = Secure Enclave/Keystore-wrapped vault
   key + transient JSI decrypt. Status: to be ratified when Phase 3 starts.
 - **ADR-009 (2026-07, accepted):** WebAuthn PRF crosses the popup→worker boundary as a
@@ -609,3 +614,34 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   itself. Deleting a true statement about the outside world while removing our own dropped claim
   would trade one integrity defect for another. The sweep that accompanies this ADR classified
   every hit before touching it.
+
+- **ADR-024 (2026-08, accepted):** `signIntent` **deliberately collapses a `SignatureBundle` to
+  `bundle[0]`**, and therefore **a post-quantum ACCOUNT must never exist**. PQ signing is confined
+  to *messages* (PQ Lab, ADR-022). Together with ADR-022 this supersedes ADR-007.
+  **Why the collapse exists:** `tx/sign.ts:34` assigns `tx.signature = Signature.from(hexlify(
+  first.bytes))`. `ethers.Signature` is a secp256k1 r‖s‖v value — 64/65 bytes, structurally. A
+  legacy/EIP-1559 EOA transaction has exactly one signature field and no room for a second. So the
+  collapse is not a shortcut to be generalised later; it is what an EOA transaction *is*. Extra
+  bundle entries have no EOA carrier and attach to an ERC-4337 UserOp instead — a different path,
+  in crypto Phase 1 (§9).
+  **The consequence that matters, and why it is a FUND-LOSS trap:** if `deriveAccount()` ever
+  minted an account with scheme `0x01`, that account would have a real address, could receive
+  deposits, and could **never spend them** — a 2,420-byte ML-DSA signature cannot pass through
+  `Signature.from`. The wallet would take custody of funds it is structurally incapable of moving.
+  This is worse than a crash: it fails silently, on the receive path, and is unrecoverable.
+  **How it is prevented — structurally, not by validation:** `deriveAccount(index)` takes **no
+  scheme parameter**; the byte is a hardcoded `SchemeByte.Ecdsa` literal. There is no API through
+  which a caller can attempt a PQ account, so there is no rejection branch, no error message, and
+  nothing to bypass. `signerForScheme()` — the only scheme-taking method — returns a signer and
+  mints **no descriptor and no address**. The PQ Lab response schema has **no address field**,
+  making a PQ deposit target unrepresentable on the wire.
+  🔒 **This is why the guard test is an INVARIANT, not a rejection test.** `keyring.pq-account-ban.
+  test.ts` asserts that the ECDSA-only property *holds*, and that `signerForScheme` mints no
+  account — because asserting "the wallet rejects a PQ account" would test a branch that does not
+  exist, and would silently stop testing anything the moment the surface widened. Do not "improve"
+  it into a `expect(...).toThrow()`. If a future task genuinely needs multi-scheme accounts, the
+  4337 path must land FIRST — the ban is downstream of the collapse, and lifting it before then
+  reintroduces the trap.
+  **Consequence:** PQ Lab signs an EIP-191 personal-signed message, whose digest can never be a
+  transaction hash (ADR-022). That is not a limitation of the demo — it is the demo's safety
+  property. 🔒 `MlDsaSigner.getAddress()` is never called anywhere in the codebase.
