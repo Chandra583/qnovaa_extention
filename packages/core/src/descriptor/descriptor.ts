@@ -45,6 +45,25 @@ function assertByte(name: string, value: number): void {
   }
 }
 
+/**
+ * Reads one byte, narrowing away the `undefined` that `noUncheckedIndexedAccess` adds to every
+ * indexed read.
+ *
+ * 🔒 This exists so `decodeDescriptor` needs no cast. It previously used
+ * `bytes as unknown as [number, number, number, number]`, which asserted a shape the compiler
+ * could not check — on the ONE function that parses a public, versioned wire format. The throw is
+ * unreachable after the length check above it; that is the point. Never replace this with
+ * destructuring defaults (`const [v = 0] = bytes`) — that would turn a malformed descriptor into a
+ * plausible-looking valid one, which is strictly worse than the cast it replaced.
+ */
+function byteAt(bytes: Uint8Array, index: number): number {
+  const value = bytes[index];
+  if (value === undefined) {
+    throw new RangeError(`descriptor byte ${String(index)} is missing`);
+  }
+  return value;
+}
+
 /** Encodes a descriptor to its 4-byte wire form. */
 export function encodeDescriptor(descriptor: AccountDescriptor): Uint8Array {
   assertByte('version', descriptor.version);
@@ -59,6 +78,10 @@ export function decodeDescriptor(bytes: Uint8Array): AccountDescriptor {
   if (bytes.length !== DESCRIPTOR_LENGTH) {
     throw new RangeError(`descriptor must be ${DESCRIPTOR_LENGTH} bytes, got ${bytes.length}`);
   }
-  const [version, scheme, params, flags] = bytes as unknown as [number, number, number, number];
-  return { version, scheme: scheme as SchemeByte, params, flags };
+  return {
+    version: byteAt(bytes, 0),
+    scheme: byteAt(bytes, 1),
+    params: byteAt(bytes, 2),
+    flags: byteAt(bytes, 3),
+  };
 }

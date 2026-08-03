@@ -5,8 +5,23 @@
  *   1. `console.log(` inside packages/core/src   — rules.md §1: no logging on the crypto side.
  *                                                   (console.warn/error are allowed; log is not.)
  *   2. `dangerouslySetInnerHTML` anywhere in src  — rules.md §1: banned outright.
- *   3. a bare `any` type (`: any`, `as any`, `<any>`, `any[]`) with NO reason comment on the line
- *                                                 — rules.md §1: `any` needs a reason + task ref.
+ *   3. a bare `any` type (`: any`, `as any`, `<any>`, `any[]`) with no reason comment
+ *   4. an `as unknown as` double cast with no reason comment
+ *   5. `@ts-ignore` / `@ts-expect-error` / `@ts-nocheck` with no reason comment
+ *
+ *   — 3, 4 and 5 are one rules.md §1 clause: "`any`, `as unknown as`, `@ts-ignore`/
+ *     `@ts-expect-error` without a comment containing a reason AND an issue/task reference."
+ *     They are escape hatches, not bans; the gate requires the escape to be *argued*.
+ *
+ * 🔒 HONEST LIMIT: the gate checks that a reason comment EXISTS and is more than punctuation.
+ * It does NOT verify that the comment contains a real task reference — a human reviewer does
+ * that. The rule text says "reason AND task ref"; the gate enforces the first half. Do not read
+ * a passing gate as proof the second half holds.
+ *
+ * 🔒 WHY 4 AND 5 EXIST: `descriptor.ts` carried `bytes as unknown as [number, number, number,
+ * number]` — an unchecked shape assertion on the ONE function parsing a public, versioned wire
+ * format — through every CI run since task 1.2.3, because the gate only knew the word `any`.
+ * A gate is only as good as its blind spots, which is why `selfTest()` below now runs first.
  *
  * This is a belt to ESLint's braces: `lint --max-warnings 0` catches these in the normal case, but
  * the gate runs even if someone disables a rule file-wide, and it is trivially auditable on its own.
@@ -83,6 +98,147 @@ function codeLines(src) {
 }
 
 const ANY_PATTERNS = [/:\s*any\b/, /\bas\s+any\b/, /<\s*any\s*>/, /\bany\s*\[\s*\]/];
+const UNKNOWN_CAST = /\bas\s+unknown\s+as\b/;
+/** Matched against the RAW line: these directives live inside comments, which codeLines() blanks. */
+const TS_SUPPRESS = /@ts-(?:ignore|expect-error|nocheck)\b/;
+
+/** A reason has to be words, not `// !` — eight characters is the cheapest filter that works. */
+const MIN_REASON = 8;
+
+/** Strip comment punctuation so `// x`, ` * x` and `/* x *\/` are all measured by their prose. */
+function commentBody(line) {
+  return (line ?? '')
+    .trim()
+    .replace(/^[/*\s]+/, '')
+    .replace(/\*\/\s*$/, '')
+    .trim();
+}
+
+/** True if THIS line carries a `//` or `/* … *\/` comment with real prose in it. */
+function hasReason(rawLine) {
+  const idx = rawLine.search(/\/\/|\/\*/);
+  if (idx === -1) return false;
+  return commentBody(rawLine.slice(idx)).length >= MIN_REASON;
+}
+
+/**
+ * A `@ts-*` directive IS a comment, so hasReason() would always say yes. The justification must
+ * therefore be either text trailing the directive on the same line, or a comment line above it.
+ */
+function hasDirectiveReason(rawLine, prevRawLine) {
+  const match = TS_SUPPRESS.exec(rawLine);
+  if (match) {
+    const trailing = commentBody(rawLine.slice(match.index + match[0].length));
+    if (trailing.length >= MIN_REASON) return true;
+  }
+  const prev = (prevRawLine ?? '').trim();
+  if (!/^(\/\/|\*|\/\*)/.test(prev)) return false;
+  return commentBody(prev).length >= MIN_REASON;
+}
+
+/**
+ * The whole rule set for ONE line. Pure — no filesystem, no globals — so selfTest() can drive it
+ * with fixtures. Returns an array of rule names (empty = clean).
+ */
+function checkLine({ codeLine, rawLine, prevRawLine, inCore }) {
+  const hits = [];
+
+  if (inCore && /\bconsole\s*\.\s*log\s*\(/.test(codeLine)) {
+    hits.push('console.log in packages/core');
+  }
+  if (/dangerouslySetInnerHTML/.test(codeLine)) {
+    hits.push('dangerouslySetInnerHTML');
+  }
+  if (!hasReason(rawLine)) {
+    if (ANY_PATTERNS.some((re) => re.test(codeLine))) {
+      hits.push('bare `any` type (needs reason + task ref)');
+    }
+    if (UNKNOWN_CAST.test(codeLine)) {
+      hits.push('`as unknown as` double cast (needs reason + task ref)');
+    }
+  }
+  if (TS_SUPPRESS.test(rawLine) && !hasDirectiveReason(rawLine, prevRawLine)) {
+    hits.push('`@ts-*` suppression (needs reason + task ref)');
+  }
+
+  return hits;
+}
+
+/** Run every line of a fixture through checkLine and collect the rule names it fires. */
+function scanFixture(src, inCore) {
+  const raw = src.split('\n');
+  const code = codeLines(src);
+  return raw.flatMap((rawLine, i) =>
+    checkLine({ codeLine: code[i] ?? '', rawLine, prevRawLine: raw[i - 1], inCore }),
+  );
+}
+
+/**
+ * 🔒 The gate tests itself before it tests the repo.
+ *
+ * Every rule gets a fixture that MUST be caught and a justified twin that MUST NOT be, so a
+ * refactor cannot quietly neuter a rule — a broken regex then fails CI on the gate's own fixtures
+ * instead of silently passing every file in the repo. This runs on every invocation: it is pure
+ * string work, costs microseconds, and needs no test runner (the gate has no dependencies by
+ * design and runs before install, so it cannot be a vitest file).
+ */
+function selfTest() {
+  // [name, source, inCore, expected substring of the rule name]
+  const MUST_FLAG = [
+    ['console.log in core', 'console.log(seed);', true, 'console.log'],
+    ['dangerouslySetInnerHTML', 'return <div dangerouslySetInnerHTML={h} />;', false, 'dangerouslySetInnerHTML'],
+    ['`: any` annotation', 'function f(x: any) {}', false, 'bare `any`'],
+    ['`as any` cast', 'const v = x as any;', false, 'bare `any`'],
+    ['`<any>` cast', 'const v = <any>x;', false, 'bare `any`'],
+    ['`any[]` type', 'const v: any[] = [];', false, 'bare `any`'],
+    ['`as unknown as` cast', 'const v = b as unknown as [number, number];', false, 'as unknown as'],
+    ['@ts-ignore, bare', '// @ts-ignore\nconst v = f();', false, '@ts-*'],
+    ['@ts-expect-error, bare', '// @ts-expect-error\nconst v = f();', false, '@ts-*'],
+    ['@ts-nocheck, bare', '// @ts-nocheck\nconst v = f();', false, '@ts-*'],
+    ['@ts-ignore, punctuation only', '// @ts-ignore !\nconst v = f();', false, '@ts-*'],
+    ['@ts-ignore under an empty comment', '//\n// @ts-ignore\nconst v = f();', false, '@ts-*'],
+  ];
+
+  // [name, source, inCore] — every one of these is legal and must stay silent
+  const MUST_PASS = [
+    ['console.warn in core', 'console.warn(msg);', true],
+    ['console.log outside core', 'console.log(msg);', false],
+    ['`any` inside a string', 'const s = "cast as any here";', false],
+    ['`any` inside a comment', '// never write x as any in core', false],
+    ['`as unknown as` inside a comment', '// we removed the as unknown as cast', false],
+    ['justified `any`', 'const v = x as any; // ethers v6 types lack this overload (task 1.5.2)', false],
+    ['justified `as unknown as`', 'const v = x as unknown as T; // vendored d.ts is wrong (task 1.6.1)', false],
+    ['justified @ts-expect-error, trailing', '// @ts-expect-error upstream types omit it (task 1.4.4)\nconst v = f();', false],
+    ['justified @ts-ignore, reason above', '// upstream d.ts is wrong here (task 1.4.4)\n// @ts-ignore\nconst v = f();', false],
+    ['`anyOf` is not `any`', 'const s = { anyOf: [] };', false],
+    ['a word ending in any', 'const company = 1;', false],
+  ];
+
+  const failures = [];
+
+  for (const [name, src, inCore, expected] of MUST_FLAG) {
+    const hits = scanFixture(src, inCore);
+    if (!hits.some((h) => h.includes(expected))) {
+      failures.push(`MISSED  ${name} — expected a hit containing "${expected}", got [${hits.join(', ') || 'nothing'}]`);
+    }
+  }
+
+  for (const [name, src, inCore] of MUST_PASS) {
+    const hits = scanFixture(src, inCore);
+    if (hits.length > 0) {
+      failures.push(`FALSE+  ${name} — expected no hits, got [${hits.join(', ')}]`);
+    }
+  }
+
+  if (failures.length > 0) {
+    console.error(`\n🔒 security-gate SELF-TEST FAILED — ${failures.length} broken rule(s):\n`);
+    for (const f of failures) console.error(`  ${f}`);
+    console.error('\nThe gate cannot vouch for the repo until it can vouch for itself. Fix the rules.\n');
+    process.exit(1);
+  }
+}
+
+selfTest();
 
 const violations = [];
 function fail(file, lineNo, rule, text) {
@@ -98,24 +254,9 @@ for (const srcRoot of SRC_ROOTS) {
     const src = readFileSync(file, 'utf8');
     const raw = src.split('\n'); // original text, for the reason-comment check + reporting
     const code = codeLines(src); // comments + string contents blanked out
-    code.forEach((codeLine, idx) => {
-      const lineNo = idx + 1;
-      const original = raw[idx] ?? '';
-
-      // 1. console.log in the crypto core.
-      if (inCore && /\bconsole\s*\.\s*log\s*\(/.test(codeLine)) {
-        fail(file, lineNo, 'console.log in packages/core', original);
-      }
-
-      // 2. dangerouslySetInnerHTML anywhere.
-      if (/dangerouslySetInnerHTML/.test(codeLine)) {
-        fail(file, lineNo, 'dangerouslySetInnerHTML', original);
-      }
-
-      // 3. bare `any` with no reason comment on the line (rules.md: needs reason + task ref).
-      const hasReasonComment = original.includes('//');
-      if (!hasReasonComment && ANY_PATTERNS.some((re) => re.test(codeLine))) {
-        fail(file, lineNo, 'bare `any` type (needs reason + task ref)', original);
+    raw.forEach((rawLine, idx) => {
+      for (const rule of checkLine({ codeLine: code[idx] ?? '', rawLine, prevRawLine: raw[idx - 1], inCore })) {
+        fail(file, idx + 1, rule, rawLine);
       }
     });
   }
@@ -131,4 +272,4 @@ if (violations.length > 0) {
   process.exit(1);
 }
 
-console.log('🔒 security-gate passed — no forbidden patterns in source.');
+console.log('🔒 security-gate passed — self-test ✓, no forbidden patterns in source.');
