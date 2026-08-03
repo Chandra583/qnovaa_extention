@@ -164,7 +164,7 @@ entropy (CSPRNG) → BIP-39 mnemonic → master seed
                     crypto Phase 1)
                0x02=SLH-DSA-128s 🔮
                0x03=ML-KEM-768 🔮 (messaging keypair, not a signer)
-               0x1x=FALCON family 🔮 (native L1 era only, FIPS 206 final required)
+               0x04–0xff unallocated (0x1x was reserved for FALCON; RELEASED — ADR-023)
 ```
 - New scheme = new byte value + Signer implementation + registry entry. Nothing else changes.
 - The descriptor is the unit of crypto-agility: UI badges, derivation labels, signer
@@ -266,6 +266,11 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   Signer interface. That swap is the proof the architecture works.
 - 🔒 Permanent bans (architecture-level, not policy-level): stateful schemes (XMSS/LMS) —
   no signature-counter state exists anywhere in the design, and none may be introduced.
+- 🔒 **FALCON-512 is not on this roadmap and has no phase.** Its only planned home was the native
+  L1, which is dropped (ADR-023, [[product]] §5.6). It is *descheduled*, not merely unbuilt: it
+  needs a **new justification** and FIPS 206 **final** before it re-enters, not simply a free slot.
+  This is a scheduling fact about QNovaa — it says nothing about FALCON itself, which is a sound
+  algorithm shipping in production elsewhere ([[product]] §7).
 
 ---
 
@@ -572,3 +577,35 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   **Compatibility note:** the derivation `hkdf(bip39MasterSeed, accountLabel(0x01, i), 32)` is now a
   compatibility contract. Changing it changes every previously-displayed PQ public key. Cheap to
   change today (no funds, no address, no persistence); the `qnovaa/v1/` label prefix versions it.
+
+- **ADR-023 (2026-08, accepted, records a FOUNDER DECISION of 2026-07-31):** The **native
+  post-quantum L1 is dropped**, and **FALCON-512 is descheduled** with it. The `0x1x` descriptor
+  range reserved for the FALCON family is **released**.
+  **Why this ADR exists at all:** the decision was made on 2026-07-31 and propagated to [[product]]
+  §5.6, [[phases]], the marketing site and the whitepaper — but **never to `architecture.md`**,
+  which went on reserving `0x1x` "for the native L1 era". The audit found the drift. An
+  architecture change without an ADR is an undocumented change; this closes that gap rather than
+  making a new decision. The reasoning is the founder's, recorded in [[product]] §5.6: QNovaa is a
+  wallet, not a chain, and building a chain would have split a solo-founder team across two
+  products with no shared users.
+  **Why FALCON goes with it:** FALCON-512's only assigned job in the algorithm-to-job map was
+  *native L1 signing*. EVM PQ signing is ML-DSA-44 via ERC-4337 (§9), backup auth is SLH-DSA-128s,
+  messaging is ML-KEM-768. Removing the L1 leaves FALCON with **no job** — so it is not "pending
+  FIPS 206", it is **out of scope**. 🔒 Re-entry requires a new justification AND FIPS 206 final,
+  in that order. A finalized FIPS 206 alone is not a reason to build something we have no use for.
+  **On releasing `0x1x`:** the range was **never reserved in code** — `descriptor.ts` defines
+  exactly four scheme bytes (`0x00`–`0x03`) and `descriptor.test.ts` locks those four. The
+  reservation existed only in this document. Releasing it is therefore a **documentation
+  correction with no wire-format consequence**: nothing to migrate, no compatibility risk, no
+  deployed descriptor affected.
+  **Consequence:** [[product]] §5.5's free-tier line and §8's revenue line both lose their "(LT)
+  L1" clause; [[prd]] §7 loses "FALCON-512 only with the future native L1". The marketing site and
+  whitepaper lose FALCON as a QNovaa capability. QNC's gas/staking-asset story narrows to the
+  guardian network.
+  **🔒 What this does NOT license deleting** — these are facts and guardrails, not claims, and
+  every one of them stays: that **FIPS 206 (FALCON/FN-DSA) is still a DRAFT**; that **Algorand has
+  run FALCON in State Proofs on mainnet since 2022** (their achievement, never ours); the
+  forbidden-terms lists in [[rules]] §3 and `site-rules.md`; and the historical record of the drop
+  itself. Deleting a true statement about the outside world while removing our own dropped claim
+  would trade one integrity defect for another. The sweep that accompanies this ADR classified
+  every hit before touching it.

@@ -204,8 +204,10 @@ Requirement IDs map to [[phases]] steps. Priority: P0 = MVP-blocking, P1 = shoul
 
 Standards posture (must stay accurate in ALL materials): FIPS 203/204/205 final (Aug 2024);
 **FIPS 206 (FALCON) still draft**; liboqs carries a production-use disclaimer and is not
-FIPS-validated. XMSS/LMS permanently banned (stateful). FALCON-512 only with the future
-native L1, only after FIPS 206 finalizes.
+FIPS-validated. XMSS/LMS permanently banned (stateful). **FALCON-512 is descheduled** — the
+native L1 that was its only home is dropped (ADR-023), so FALCON is out of scope rather than
+pending. Its FIPS 206 draft status stays quotable as a fact about the standard; it is no longer
+a QNovaa roadmap item.
 
 ---
 

@@ -187,7 +187,9 @@ guardian network, not as custody).
   are a flag, not a migration.
 - [v2] Tiers (indicative — pricing NOT final; two candidate schemes exist in research
   ($4.99/$12.99 vs $5.99/$2.99) and MUST be reconciled before any public/investor use):
-  - **Free:** full self-custody wallet, classical signing, simulation, (LT) FALCON L1 signing
+  - **Free:** full self-custody wallet, classical signing, simulation
+    <!-- "(LT) FALCON L1 signing" removed 2026-08 — the L1 is dropped and FALCON with it (ADR-023). -->
+
   - **Plus (~$4.99/mo candidate):** ML-DSA EVM PQ signing (4337), advanced simulation,
     priority RPC
   - **Pro (~$12.99/mo candidate):** Kyber encrypted messaging, guardian network premium
@@ -229,11 +231,13 @@ QNCVesting 0x3Db2FCdF2480EBEADD48B018d361017D6622603f (330M across 6 buckets).
 
 Algorithm-to-job map (one algorithm per job, never improvised):
 ECDSA secp256k1 = today's EVM signing (0x00) · ML-DSA-44 = EVM PQ signing via 4337 (0x01)
-· SLH-DSA-128s = backup authentication (0x02) · ML-KEM-768 = messaging KEM (0x03)
-· FALCON-512 = native L1 signing only, FIPS-206-final gated (0x1x reserved).
+· SLH-DSA-128s = backup authentication (0x02) · ML-KEM-768 = messaging KEM (0x03).
+~~FALCON-512 = native L1 signing~~ — **descheduled 2026-07-31 with the L1 (ADR-023).** It had
+exactly one job on this map; the L1 was it. The `0x1x` reservation is released. Re-entry needs a
+new justification AND FIPS 206 final — a finalized standard alone is not a reason to build.
 Permanent ban: XMSS/LMS or ANY stateful scheme, in any component, forever.
-Investor demo track: hybrid signing on BSC TESTNET (@noble/post-quantum, demo builds only)
-— claim language is exactly "working hybrid PQ signing on testnet."
+Investor demo track: hybrid signing on BSC TESTNET (@noble/post-quantum, **in every build — there
+is no demo flag, ADR-022**) — claim language is exactly "working hybrid PQ signing on testnet."
 
 ---
 
@@ -255,7 +259,10 @@ UX for PQ (passkeys, previews), (3) the India/UAE corridor wedge nobody security
 
 ## 8. Business & go-to-market context (so code decisions align)
 - Beta (100–500 users) is the TGE gate — the wallet earns the token event, not vice versa.
-- Revenue: premium tiers (§5.5) + (LT) L1 economics. MVP monetizes nothing; it builds trust.
+- Revenue: premium tiers (§5.5). MVP monetizes nothing; it builds trust.
+  <!-- "(LT) L1 economics" removed 2026-08 — the L1 is dropped (ADR-023, §5.6). QNC's
+       gas/staking-asset story narrows to the guardian network. -->
+
 - Fundraising posture: pre-seed/seed conversations run on the testnet hybrid demo +
   architecture honesty; the $150K–400K audit is the headline use-of-funds for crypto Phase 1.
 - Custodian conversations (Copper et al. for UAE/VARA) are demand-evidence priority #1.
