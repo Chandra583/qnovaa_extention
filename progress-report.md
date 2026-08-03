@@ -25,9 +25,10 @@ Every claim below is backed by a file path, a test name, or captured command out
   founder-manual, 2 are blocked on an external unknown, and 1 is stale bookkeeping.
 - **No 🔒 BLOCKER found.** Crypto boundary, manifest, CSP, IV freshness, descriptor usage, mnemonic
   hygiene, and the console/eval/`Math.random`/`innerHTML` gates are all clean.
-- **Risk 1 — `SECURITY.md:164` documents a component that does not exist.** `SlhDsaSigner` is
-  described in the present tense as "verified on-chain"; there is no such file. Security docs
-  running ahead of code is the failure mode this project already corrected once.
+- ~~**Risk 1 — `SECURITY.md:164` documents a component that does not exist.**~~ ✅ **FIXED
+  2026-08-03** — the SLH-DSA row now reads ⬜ NOT BUILT with the reason, and the params block
+  separates "in use" from "for the unbuilt 0x02 path". A correction notice records the direction
+  of the error.
 - **Risk 2 — one unjustified `as unknown as`** at `descriptor/descriptor.ts:62`, which the CI
   grep-gate structurally cannot catch (`security-gate.mjs:8` matches only bare-`any` forms).
 - **Risk 3 — release provenance.** `release/qnovaa-0.1.0.zip` was built from a branch that is not
@@ -111,7 +112,7 @@ Legend: ✅ DONE (criteria verified now) · 🟡 PARTIAL · ⬜ NOT STARTED · �
 | 1.5.3 | 🟡 | Code + `e2e/send.spec.ts` pass. **Real testnet send never recorded** — `memory.md` §0 item 3 |
 | 1.5.4–1.5.4.3 | ✅ | `tx/tokens.test.ts`, `token-balances.test.ts` |
 | 1.5.5.1–1.5.5.3 | ✅ | `tx/simulate.ts` + `tx/decode.ts`; unlimited-approval warning covered in `tx.test.ts` |
-| **1.5.5.4** | **🔴 FALSE-DONE** | Box `[x]` claims the EIP-712 component is *"built now, **used for typed-data signing**"* (`phases.md:217-218`). **`TypedData.tsx` is imported by nothing** — verified: `grep -rn "TypedData" apps/extension/src` excluding the file itself returns zero. The component renders; nothing consumes it. Its own header admits "Built NOW, wired LATER", which contradicts the checkbox |
+| **1.5.5.4** | **✅ RE-SCOPED 2026-08-03** (was 🔴 FALSE-DONE) | Was: *"built now, **used for typed-data signing**"* — false; `TypedData.tsx` is imported by nothing. **It cannot be wired**: no typed-data signing path exists, because the dApp provider is OUT of MVP (`rules.md:154`). The component was built as specced, so the box stays checked; the wording now says "deliberately NOT wired" and new subtask **2.4.1.2** wires it when WalletConnect lands |
 | 1.5.6 | ⚠ DRIFTED | Activity list works (`popup/tx/ledger.ts`, `activity.test.ts`). But `adapters/scheduler.ts:4` states its implementation "lands with the pending-tx ledger in task 1.5.6" — 1.5.6 is checked and **`Scheduler` was never implemented or imported** |
 | 1.5.7–1.5.7.4 | ✅ | `history/etherscan.test.ts` (26 tests), `popup/tx/history.test.ts` |
 | **1.5.7.5** | **⬜** | Founder-owed: real Etherscan key on testnet, receive tBNB, record tx hash |

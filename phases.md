@@ -214,8 +214,17 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
   - [x] 1.5.5.3 🔒 Unlimited-approval detection: `approve(x, MaxUint256-ish)` → explicit
         red warning ("allows this contract to spend ALL your USDT, forever") + require
         extra confirmation tap; offer exact-amount alternative
-  - [x] 1.5.5.4 EIP-712 typed-data display component (structured, human-readable) — built
-        now, used for typed-data signing; architecture leaves a slot for Level 2/3 simulation
+  - [x] 1.5.5.4 EIP-712 typed-data display component (structured, human-readable) — **built now,
+        deliberately NOT wired**; architecture leaves a slot for Level 2/3 simulation.
+        ⚠️ **Re-scoped 2026-08-03 (audit).** This previously read "built now, **used for typed-data
+        signing**" — which was false, and the box was checked on it. `popup/tx/TypedData.tsx` is
+        imported by nothing, and it *cannot* be: no typed-data signing path exists anywhere in the
+        codebase, because the dApp/EIP-1193 provider is OUT of MVP ([[rules]] §3, decision E). The
+        component itself is correct and its own header says so; the checkbox was the untrue part.
+        🔒 It stays checked because the deliverable — the display component — was built as specced.
+        It becomes reachable when WalletConnect lands (2.4.1), and the same preview/simulation
+        discipline then applies to typed data with no redesign. Until then it is a reserved slot,
+        and any audit will correctly report it as unreferenced.
 - [x] 1.5.6 Activity list: local tx history (storage adapter), status badges, explorer links (BscScan)
       ⚠️ OUTBOUND-ONLY by construction — `recordPending` is called only by the send flow, and
       `PendingTx` has no direction field. A received transfer moves the balance and shows no row.
@@ -548,6 +557,10 @@ Crypto phase may be 0 or 1 depending on audit timing — the core decides, not t
       on web; session approval UI reuses the tx-preview/simulation components
       - [ ] 2.4.1.1 🔒 Every WC request routes through the SAME simulation + preview path;
             no silent signing; origin shown prominently
+      - [ ] 2.4.1.2 Wire `popup/tx/TypedData.tsx` into the `eth_signTypedData_v4` path — the
+            component was built in 1.5.5.4 and has been deliberately unreferenced ever since,
+            waiting for exactly this. 🔒 If typed-data signing ships WITHOUT it, a user approves a
+            structured payload they cannot read, which is the drainer's favourite surface.
 - [ ] 2.4.2 Beta cohort expansion + Sentry web project (same scrubbing rules)
 - **DONE when:** connect to a testnet dApp via WC, receive a tx request, simulation renders,
   sign, confirm on-chain; rejecting works; sessions listable & revocable.

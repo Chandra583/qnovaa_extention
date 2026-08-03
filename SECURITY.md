@@ -156,14 +156,28 @@ an independent source, and never let a matching symbol stand in for that.
 > *(The same check confirms the popup and onboarding bundles do NOT contain it — main-thread
 > isolation holds.)*
 
-- **Used for:** the two demo signers behind the investor hybrid-PQ demo on BSC testnet. Their whole
-  job is to *prove the `Signer` seam*: PQ schemes radically unlike ECDSA — and unlike each other —
-  slot in behind the same interface.
-  - **ML-DSA-44, scheme `0x01`** (`MlDsaSigner`, [[phases]] 1.9.1, ADR-007) — signed **and verified
-    locally, in the worker**. 🔒 Never described as "verified on-chain."
-  - **SLH-DSA-128s, scheme `0x02`** (`SlhDsaSigner`, [[phases]] 1.9.2, **ADR-021**) — signed locally,
-    **verified on-chain** by the poqeth SPHINCS+ verifier (MIT) on BSC testnet. Chosen because it is
-    stateless (clears PD-4) and a vetted on-chain ML-DSA verifier does not exist.
+- **Used for:** **one** signer today — the hybrid-PQ demonstration on BSC testnet. Its job is to
+  *prove the `Signer` seam*: a PQ scheme radically unlike ECDSA slots in behind the same interface.
+  - **ML-DSA-44, scheme `0x01`** (`MlDsaSigner`, `packages/core/src/signers/mldsa.ts`,
+    [[phases]] 1.9.1, ADR-007) — signed **and verified locally, in the worker**.
+    🔒 Never described as "verified on-chain."
+  - **SLH-DSA-128s, scheme `0x02`** — ⬜ **NOT BUILT.** [[phases]] 1.9.2 is unchecked and there is
+    no `SlhDsaSigner` file; `packages/core/src/signers/` contains only `ecdsa.ts`, `mldsa.ts`,
+    `registry.ts` and `signer.ts`. The *plan* (ADR-021) is to sign locally and verify **on-chain**
+    via the poqeth SPHINCS+ verifier (MIT), chosen because SLH-DSA is stateless (clears PD-4) and a
+    vetted on-chain ML-DSA verifier does not exist. Two checks gate it and neither is answered:
+    poqeth's FIPS-205 wire compatibility, then gas. **Nothing in this row protects anything today.**
+
+  > ⚠️ **Correction, 2026-08-03 (audit).** The SLH-DSA row above previously described
+  > `SlhDsaSigner` in the present tense as "verified on-chain by the poqeth SPHINCS+ verifier",
+  > as though it existed. It does not, and never has. `phases.md` 1.9.2 was correct throughout;
+  > this file was ahead of the code.
+  >
+  > 🔒 That direction of error is the dangerous one. A threat model is a description of defences
+  > that **exist** — it is the first file a diligence engineer opens, and a control listed here that
+  > is not in the build is worse than an undocumented one. This is the same class of defect as the
+  > A6 correction below, in the same file, three days apart. **Before adding any row here, confirm
+  > the file exists.**
 - **Why:** a pure-TypeScript FIPS-204 / FIPS-205 implementation. It proves crypto-agility WITHOUT
   pulling liboqs-wasm (the production PQ path) forward, so the *production* audit surface is
   untouched. Being pure-JS it adds **no WASM and needs no CSP relaxation** — the popup
@@ -175,11 +189,13 @@ an independent source, and never let a matching symbol stand in for that.
   or address, (d) is refused for any chain but `97` at three independent layers, (e) persists
   nothing, and (f) accepts **zero** popup-supplied input — the worker composes the message itself,
   so it is not a blind-signing oracle. The ECDSA fund-bearing path is untouched by all of it.
-- **Params:** ML-DSA-44 (128-bit security) — signature **2,420 B**, public key **1,312 B**, secret
-  key 2,560 B; keygen deterministic in a **32-byte seed**. SLH-DSA-128s (128-bit security) —
-  signature **7,856 B**, public key **32 B**, secret key 64 B; small-signature variant traded for
-  slow signing (seconds, not milliseconds — the demo UI must not appear hung). Both sign
-  deterministically (`extraEntropy: false`) so the flow is reproducible on screen.
+- **Params — in use:** ML-DSA-44 (128-bit security) — signature **2,420 B**, public key **1,312 B**,
+  secret key 2,560 B; keygen deterministic in a **32-byte seed**. Signs deterministically
+  (`extraEntropy: false`) so the flow is reproducible on screen.
+- **Params — for the unbuilt 0x02 path**, recorded so the gas question has numbers to reason about:
+  SLH-DSA-128s (128-bit security) — signature **7,856 B**, public key **32 B**, secret key 64 B;
+  the small-signature variant, traded for slow signing (seconds, not milliseconds — if it is ever
+  built, the UI must not appear hung).
 - **Audit status:** not independently audited; **not FIPS-validated**. FIPS-204 (ML-DSA) and
   FIPS-205 (SLH-DSA) are final NIST standards, but this library is **not** a validated
   implementation of either. 🔒 Testnet only: both signers refuse any chainId but `97` at the core

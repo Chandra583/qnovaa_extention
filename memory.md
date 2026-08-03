@@ -180,12 +180,14 @@ discharged.
 
 *(Was "(none)" — inaccurate. Populated from the 2026-08-03 audit; see `progress-report.md`.)*
 
-- 🔴 **`SECURITY.md:164` documents `SlhDsaSigner` as existing and "verified on-chain". It does not
-  exist** — `packages/core/src/signers/` holds only `ecdsa.ts`, `mldsa.ts`, `registry.ts`,
-  `signer.ts`. `phases.md` 1.9.2 is correctly `[ ]`; SECURITY.md is ahead of reality. Highest-severity
-  doc defect open, because it is the file a diligence engineer reads first.
-- 🔴 **1.5.5.4 is FALSE-DONE.** The box claims the EIP-712 component is "used for typed-data
-  signing"; `apps/extension/src/popup/tx/TypedData.tsx` is imported by nothing.
+- ~~🔴 `SECURITY.md:164` documents `SlhDsaSigner` as existing~~ — ✅ **FIXED 2026-08-03.** The row
+  now reads ⬜ NOT BUILT, names the two gating checks, and carries a correction notice explaining
+  why *this* direction of doc error is the dangerous one. Params split into "in use" vs "unbuilt".
+- ~~🔴 1.5.5.4 FALSE-DONE~~ — ✅ **FIXED 2026-08-03.** Re-scoped to "built now, deliberately NOT
+  wired". It cannot be wired: no typed-data signing path exists because the dApp provider is OUT of
+  MVP ([[rules]] §3). Box stays checked — the component was built as specced. New **2.4.1.2** wires
+  it when WalletConnect lands, with a 🔒 note that shipping typed-data signing without it means
+  users approve payloads they cannot read.
 - ⚠️ **`descriptor.ts:62` has an unjustified `as unknown as`** ([[rules]] §1 requires a reason + task
   ref). `scripts/security-gate.mjs:8` matches only bare-`any` forms, so CI cannot catch it.
 - ⚠️ **1.9.4 is unchecked but appears implemented** — chainId gate at `mldsa.ts:52`,
