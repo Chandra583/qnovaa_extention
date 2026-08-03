@@ -44,13 +44,7 @@
     // 🔒 INTENTIONALLY UNREFERENCED — a reserved slot, not an oversight. Built ahead of its
     // consumer; phases.md 2.4.1.2 wires it. Re-scoped and documented in the 2026-08-03 audit
     // follow-up. Delete this line the moment 2.4.1.2 lands.
-    "apps/extension/src/popup/tx/TypedData.tsx",
-
-    // ⏳ TRANSIENT — genuinely dead (orphan sub-barrel; package.json exports no "./history" and
-    // the main barrel imports ./history/* directly). Listed only so THIS commit lands green;
-    // the very next commit deletes the file and this line together. If you are reading this and
-    // the file still exists, that follow-up did not happen.
-    "packages/core/src/history/index.ts"
+    "apps/extension/src/popup/tx/TypedData.tsx"
   ],
   // prettier is a CLI formatter — invoked by name, never imported, so knip cannot see the usage.
   "ignoreDependencies": ["prettier"],

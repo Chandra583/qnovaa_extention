@@ -8,7 +8,9 @@ export type { KdfLabel, AccountLabel } from './kdf/labels';
 export type { ChainId, ChainConfig, ChainRpcUrls } from './chains/registry';
 export { createChainRegistry, isSignCapable } from './chains/registry';
 export type { StorageAdapter } from './adapters/storage';
-export type { Scheduler } from './adapters/scheduler';
+// `Scheduler` was removed 2026-08 — an interface with no implementation and no consumer since
+// 1.5.6 shipped without it. The scheduling seam itself is still architecture.md §7; re-add the
+// interface WITH its first implementation, not before.
 
 // RPC (task 1.5.1). 🔒 Main-thread only, NEVER the crypto worker (ADR-014) — the worker has no
 // network access, which is why a compromised worker has nowhere to send key material.

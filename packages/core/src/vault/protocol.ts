@@ -355,7 +355,18 @@ export function parseVaultRequest(raw: unknown): VaultRequest {
   return parse(VaultRequestSchema, raw, 'vault request');
 }
 
-/** Validates an inbound response (popup side). Throws VaultProtocolError. */
+/**
+ * Validates an inbound response (popup side). Throws VaultProtocolError.
+ *
+ * ⚠️ The production popup path goes through `parseVaultMessage`, so the 2026-08 dead-code sweep
+ * listed this for deletion. 🔒 DO NOT DELETE IT. It is the entry point `vault/security.test.ts`
+ * uses to drive the entire secret-extraction sweep, and `vault/protocol.test.ts` calls it a dozen
+ * times for negative cases. Removing it does not remove dead code — it removes the tests that
+ * prove a VaultResponse cannot carry secret bytes, which is Prime Directive 1's only automated
+ * enforcement. Re-pointing those tests at `parseVaultMessage` would be a behaviour change to the
+ * security suite, not a mechanical cleanup, and it must not be done casually.
+ * @public
+ */
 export function parseVaultResponse(raw: unknown): VaultResponse {
   return parse(VaultResponseSchema, raw, 'vault response');
 }

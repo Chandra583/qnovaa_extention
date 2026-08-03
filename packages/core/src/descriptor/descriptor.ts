@@ -33,7 +33,17 @@ export interface AccountDescriptor {
   readonly flags: number;
 }
 
-/** Flag bit 0 — entitlement / premium tier (architecture.md §4.2). */
+/**
+ * Flag bit 0 — entitlement / premium tier (architecture.md §4.2).
+ *
+ * ⚠️ Nothing reads this yet, and it was listed for deletion in the 2026-08 dead-code sweep. KEPT
+ * deliberately: it is the name of bit 0 in a **published, versioned wire format** (ADR-006), and
+ * `AccountDescriptor.flags` above documents that bit as entitlement. Deleting the constant would
+ * leave the bit specified-but-nameless, and the next person to need it would re-derive the
+ * literal by hand — exactly the inline bit-twiddling rules.md §2 forbids. The cost of keeping it
+ * is one unused constant; the cost of removing it is a format detail with no symbol.
+ * @public
+ */
 export const FLAG_ENTITLEMENT = 0b0000_0001;
 
 /** Current descriptor format version. */
