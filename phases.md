@@ -476,12 +476,30 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
       — SLH-DSA-128s signature (~7.8 KB) verified **on-chain on BSC testnet**, with the testnet
         BscScan link for the on-chain verify.
       UI must label which is which; the two are not interchangeable.
-- [ ] 1.9.4 🔒 Guardrails (**AMENDED 2026-07-31, ADR-022**): demo signers refuse mainnet chainIds at
-      the core level; claim language = "working hybrid PQ signing on testnet".
+- [x] 1.9.4 🔒 Guardrails (**AMENDED 2026-07-31 ADR-022; RE-SCOPED + CLOSED 2026-08-03 ADR-024**).
       ⚠️ The original "demo flag excluded from beta/store builds" clause is **struck** — it was
       never implemented (no `VITE_DEMO_HYBRID` exists) and it was never true (`registry.ts:18`
       imports `MlDsaSigner` unconditionally, so ML-DSA has shipped in the crypto worker since
       1.9.1). The guard is the **chainId gate**, not a build gate. See ADR-022.
+      **Re-scoped to three criteria, each closed by a named test rather than by assertion:**
+      - **(a) PQ Lab is present in the build users actually install** — not behind a flag.
+        Proof: `e2e/pqlab.spec.ts` drives the demo through Playwright against `apps/extension/dist`,
+        i.e. the same artifact `pnpm release:package` zips. If it were flag-gated out, the e2e
+        would fail rather than silently skip.
+      - **(b) PQ signing reaches messages only, never an account or a transaction.**
+        Proof: `packages/core/src/keyring/keyring.pq-account-ban.test.ts` (ADR-024) — smuggling a
+        scheme argument into `deriveAccount` still yields an ECDSA descriptor, and
+        `signerForScheme` mints no descriptor and no address. Plus `demo/pqlab.test.ts` for the
+        EIP-191 message shape, whose digest is structurally not a transaction hash.
+      - **(c) The core refuses mainnet for scheme `0x01`.**
+        Proof: `signers/mldsa.test.ts` — "🔒 refuses to sign for mainnet (56) and read-only chains
+        (1, 137)", matching `/testnet \(97\) only/`.
+      🔒 **(c) covers `0x01` ONLY, deliberately.** An earlier draft of this criterion said
+      "`0x01`/`0x02`". There is no `SlhDsaSigner` — `signers/registry.ts` registers `0x00` and
+      `0x01` and nothing else — so there is no code path that could sign for `0x02` on any chain,
+      and claiming a mainnet refusal for it would be asserting a guarantee that no test covers and
+      no code implements. When `0x02` is built (1.9.2), it must land WITH its own chainId-gate
+      test, and this criterion must be widened in the same commit.
 - [x] 1.9.5 **PQ Lab** — the shipped, user-reachable ML-DSA demonstration (ADR-022).
       ⚠️ **Ordering exception (PD-5):** built ahead of 1.9.2, which is blocked on two unresolved
       checks ([[memory]] §3: poqeth FIPS-205 wire compat, then gas). Recorded, not silent.
