@@ -86,8 +86,10 @@ export default tseslint.config(
     },
   },
   {
-    // Node-context config, e2e files, and repo scripts (the security gate).
-    files: ['**/*.config.{ts,mjs}', 'apps/extension/e2e/**/*.ts', 'apps/extension/playwright.config.ts', 'scripts/**/*.mjs'],
+    // Node-context config, e2e files, repo scripts (the security gate), and tools/ — the
+    // non-workspace scratch tools (see tools/poqeth-kat). Linted, not ignored: they are not
+    // shipped, but they are still code someone will read and trust.
+    files: ['**/*.config.{ts,mjs}', 'apps/extension/e2e/**/*.ts', 'apps/extension/playwright.config.ts', 'scripts/**/*.mjs', 'tools/**/*.mjs'],
     languageOptions: {
       globals: { ...globals.node },
     },

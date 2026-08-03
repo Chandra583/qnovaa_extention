@@ -515,6 +515,21 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
 
 *(New ADRs append below. An architecture change without an ADR is an undocumented change — revert it.)*
 
+- **⛔ ADR-021 (2026-07) — INVALIDATED 2026-08-03 by its own open question. See [[kat-result]].**
+  The compat check it demanded came back **INCOMPATIBLE**, on three counts, any one fatal:
+  (1) poqeth's SPHINCS+ verifier hashes with **`keccak256`** — 8 call sites, zero `sha256`, zero
+  SHAKE — so it implements **no** standardized FIPS-205 or round-3 parameter set;
+  (2) its `verify()` takes an **already-computed digest** ("we assume M is already diggest") and
+  never uses the randomizer `R`, so `H_msg` — where FIPS-205's domain separator lives — is absent;
+  (3) 🔒 **poqeth is NOT MIT-licensed.** The claim below is false: GitHub reports no license and
+  every source file is `SPDX-License-Identifier: UNLICENSED`, i.e. all rights reserved.
+  **`@noble/post-quantum` 0.6.1 was confirmed final FIPS-205** (7,856 B signature, 48 B seed, and
+  the §10.2 context/domain-separator honoured), so the wallet side was never the problem.
+  **Consequence:** 1.9.2 is blocked with no in-repo path; re-scope options are in [[kat-result]],
+  none started. Nothing shipping changes — ML-DSA-44 stays local-verify-only (ADR-022). 🔒 The
+  claim "SLH-DSA verified on-chain" may **not** be made. The original text is kept below unedited,
+  as the record of a decision that was correct to make and correct to check before building.
+
 - **ADR-021 (2026-07, accepted, FOUNDER-APPROVED):** The on-chain PQ demo verifies **SLH-DSA-128s**
   (scheme `0x02`) via the **poqeth SPHINCS+ verifier (MIT)** — **not ML-DSA**. ML-DSA-44 (`0x01`)
   remains **local-signing + local-verify only**.
