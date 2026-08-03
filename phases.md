@@ -623,8 +623,62 @@ gate; none block the product phases above except where stated.
 - **Crypto Phase 2 (PQ-preferred):** PQ default, classical for compatibility. Gate: Phase 1
   stable in production + gas economics acceptable (precompile progress: EIP-8051 watch).
 - **Crypto Phase 3 (PQ-only):** classical retired. Gate: Q-Day pressure / regulator mandate.
-- **Never, in any phase:** XMSS/LMS or any stateful signing. FALCON-512 only enters with the
-  native L1 (far future) and only after FIPS 206 is final.
+- **Never, in any phase:** XMSS/LMS or any stateful signing. **FALCON-512 has no entry point.**
+  Its only planned home was the native L1, and that is **dropped** (2026-07-31 — QNovaa is a
+  wallet, not a chain). If FALCON is ever revisited it needs a new justification and FIPS 206
+  final; until then it is not on any roadmap, public or internal.
+
+---
+
+# ORTHOGONAL TRACK — TOKEN & PROTOCOL (QNC utility)
+
+> ⚠️ **Added 2026-07-31.** Guardian recovery, staking, governance and the burn mechanisms are
+> promised on qnovaa.com, in the whitepaper and in the tokenomics page — and until now they existed
+> in **no build plan at all**. That is why the public roadmap had nothing checkable to say about
+> them, and why `TOKEN_UTILITY` had to be rewritten into future tense. Marketing ran ahead of the
+> plan; this track is the plan catching up.
+>
+> 🔒 Nothing here is started. The QNC token and its vesting contract ARE deployed and verifiable;
+> everything below is not. Do not let the public roadmap imply otherwise ([[site-rules]] §1).
+
+**Blocked by:** Phase 1 shipped to the store. The wallet has to exist and be trusted before the
+recovery network built on top of it means anything.
+
+## Step T.1 — Guardian recovery, cryptography first
+- [ ] T.1.1 Shamir Secret Sharing over the encrypted recovery payload in `packages/core` —
+      k-of-n split/recombine with KAT vectors and a property test for "fewer than k learns nothing"
+- [ ] T.1.2 🔒 Threat note in [[SECURITY]]: what a guardian sees, what a colluding quorum sees, and
+      the honest statement that this reduces — never eliminates — self-custody loss risk
+- [ ] T.1.3 Recovery UX in the extension: nominate guardians, show threshold, rehearse a recovery
+- **DONE when:** a wallet is recovered end-to-end from k shares on testnet, with the storage audit
+  proving no share is ever persisted in plaintext.
+
+## Step T.2 — Guardian node + staking contract
+- [ ] T.2.1 `QNCStaking.sol` — stake, unstake with cooldown, slashing entry point.
+      🔒 Ask before writing it: this is the first Solidity in the project and needs an audit budget
+- [ ] T.2.2 Guardian node service: holds a share, responds to threshold requests, proves liveness
+- [ ] T.2.3 Slashing conditions defined and testable (prolonged unavailability, refusal, provable
+      misbehaviour), with the challenger path
+- **DONE when:** a guardian stakes on testnet, serves a recovery, and a misbehaving guardian is
+  slashed by a challenger — all on-chain and reproducible.
+
+## Step T.3 — Burn mechanics
+- [ ] T.3.1 Wire `burnFromPremium` to a real caller (the staking contract), 20% of premium revenue
+- [ ] T.3.2 Slashing burn — 50% of slashed stake, 50% to the challenger
+- [ ] T.3.3 Public burn counter surfaced on qnovaa.com/transparency, read live from chain
+- **DONE when:** both burn paths have executed on testnet and the transparency page shows a
+  non-zero, chain-verified figure. 🔒 Until then the site says "designed", never "burns".
+
+## Step T.4 — Governance
+- [ ] T.4.1 OpenZeppelin Governor over staked balances; quorum, voting period, timelock as
+      published parameters
+- [ ] T.4.2 Treasury moved to a Gnosis Safe multisig — [[product]] already hedges this as
+      "intended to be", so it is owed
+- **DONE when:** a non-trivial proposal passes and executes through the timelock on testnet.
+
+🔒 **Every step here gates a public claim.** When one lands, the matching `TOKEN_UTILITY` entry in
+the site repo moves from future tense to present, and its `status` badge changes — in the same
+commit. That is the whole point of writing this track down.
 
 ---
 

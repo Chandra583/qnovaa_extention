@@ -30,8 +30,7 @@ abandon when quantum computers arrive.
 **The full picture:** QNovaa is a security company shipping a consumer product. The product
 starts as a Chrome extension wallet (ECDSA signing on BSC, read-only ETH/Polygon), grows
 into a web app and mobile app on one shared core, progressively activates post-quantum
-signing (ML-DSA via ERC-4337, SLH-DSA backup auth, ML-KEM encrypted messaging), and in the
-long term anchors a native post-quantum L1 signed with FALCON-512. Every stage runs on the
+signing (ML-DSA via ERC-4337, SLH-DSA backup auth, ML-KEM encrypted messaging). Every stage runs on the
 same crypto-agile foundation: one master seed, a 4-byte account descriptor, a Signer
 interface that returns signature arrays, and domain-separated key derivation — so each new
 cryptographic era is a configuration change, not a migration.
@@ -168,7 +167,7 @@ guardian network, not as custody).
   the EVM vehicle for PQ signing (gas today ~4.9–8.1M per verification; EIP-8051-style
   precompiles watched as the cost-collapse trigger)
 - [v2] Sign-capable ETH/Polygon once the 4337 PQ path is live (chain allowlist expands)
-- [LT] Cross-chain PQ transfers on the native L1 + bridges
+- ~~[LT] Cross-chain PQ transfers on the native L1 + bridges~~ — **dropped with the L1, 2026-07-31**
 
 ### 5.3 Recovery & guardians (the QNC-utility flagship)
 - [v2] Guardian network social recovery: Shamir Secret Sharing of a recovery secret across
@@ -200,9 +199,14 @@ guardian network, not as custody).
 - [Phase 2] Web app (app.qnovaa.com), same core, WalletConnect v2 wallet-side
 - [Phase 3] Mobile (React Native): Secure Enclave/Keystore-wrapped vault key, biometrics,
   QR scanning, FLAG_SECURE screens — same envelope, cross-device restore
-- [LT] Native post-quantum L1: FALCON-512 signing (only after FIPS 206 finalizes),
-  QNC as gas/staking asset, purpose-built for PQ-era settlement. The furthest-out bet;
-  everything before it must stand alone commercially.
+- ~~[LT] Native post-quantum L1~~ — **DROPPED 2026-07-31 (FOUNDER DECISION).** QNovaa is a
+  wallet, not a chain. Recorded rather than deleted, because it was public: the marketing site and
+  the whitepaper both advertised it, and both have been corrected. Rationale: the L1 was always
+  described here as "the furthest-out bet; everything before it must stand alone commercially" —
+  and the wallet does stand alone. Building a chain would have split a solo-founder team across two
+  products with no shared users. **Consequence:** FALCON-512 loses its only planned home
+  ([[phases]] crypto track) and QNC's gas/staking-asset story narrows to the guardian network
+  ([[phases]] token track). Reversing this needs a new decision, not a quiet reinstatement.
 
 ### 5.7 Token utility (context — wallet MVP builds NONE of this)
 QNC (BEP-20, live): stake → guardian node eligibility (Shamir shares custody role);

@@ -16,11 +16,18 @@ pnpm brand:check    # CI gate: regenerate in memory, fail if the committed files
 |---|---|---|
 | **Purple — PRIMARY** | Everywhere by default: app UI, store listing, site, social, decks | It's the brand colour, and it works on both light and dark grounds |
 
-> **Scope note (2026-07-31):** "everywhere" means the **mark**, not the interface around it.
-> qnovaa.com runs a teal accent system (`#0E9F8E`) for links, buttons and focus rings; the mark
-> there is purple and everything interactive stays teal — the same separation the extension makes
-> between `--brand` and `--accent`, for the same reason. Recorded in `qnovaa-site/site-rules.md` §2
-> so it reads as a decision rather than a violation.
+> **Scope note (2026-07-31, revised):** "everywhere" now holds literally for the site too —
+> qnovaa.com's whole palette was rebased on this purple, and its previous teal/lime accents are
+> gone. An earlier note here described a purple-mark-on-teal-UI split; that was superseded the same
+> day by the founder's decision to derive the site palette from the logo.
+>
+> The site still runs **two** purples for the same reason the extension does: `#7030F0` measures
+> 5.74:1 on its light surface but **3.10:1 on its dark one**, so dark surfaces use the lifted
+> `#8b5cf6` (4.57:1). The `--brand` vs `--accent` lesson generalises — one purple cannot carry text
+> on both grounds. See `qnovaa-site/site-rules.md` §2.
+>
+> The site uses `lockup/qnovaa-lockup-{purple,white}.png` directly in its header and footer. They
+> are generated here; if the logo changes, regenerate and re-copy rather than editing the copies.
 | **Black — secondary** | Light-background print, press/legal one-pagers, single-colour reproduction, embossing | Mono only |
 | **White — secondary** | Dark or coloured grounds, including the purple store tiles | Generated, not delivered |
 

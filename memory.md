@@ -97,13 +97,21 @@ discharged.
   on Vercel, NOT Next.js. Remote `Chandra583/Qnovaa`; Vercel deploys from GitHub, so the local move
   changed nothing. Privacy policy at `src/pages/Privacy.jsx` → `/privacy`, linked from the footer.
   **Owed: deploy it, and create the `privacy@qnovaa.com` mailbox the page publishes.**
+- **🔒 Native L1 DROPPED (2026-07-31, founder).** QNovaa is a wallet, not a chain. It was never in
+  [[phases]]; [[product]] carried it as `[LT]` and the site/whitepaper advertised it. Recorded in
+  [[product]] §5.6 rather than deleted. **FALCON-512 went with it** — the L1 was its only planned
+  home, so the crypto track now says it has no entry point.
+- **[[phases]] gained a TOKEN & PROTOCOL track** — guardian recovery, staking, governance and the
+  two burn paths existed only as marketing until now, which is why the public roadmap had nothing
+  checkable to say about them.
 - **⚠️ The website was overclaiming badly** and was rewritten 2026-07-31 on founder instruction: it
   advertised four live NIST algorithms, a deployed on-chain Dilithium verifier (which ADR-021
   established cannot exist), a Go/CometBFT L1 and a liboqs engine — none of it real, while the
   extension's own onboarding says "there is zero post-quantum signing in this build". Copy now
-  carries an explicit `status` badge per algorithm and per architecture layer. **`src/content/
-  whitepaper.md` still carries the old claims and was NOT rewritten** — it also generates a
-  published PDF, so it needs its own pass.
+  carries an explicit `status` badge per algorithm and per architecture layer. The whitepaper was
+  **also rewritten** — v1.1, with an implementation-status section, corrected external facts, and a
+  regenerated PDF. *(This line previously said the whitepaper was NOT rewritten; corrected by the
+  2026-08-03 audit.)*
 - **⚠️ Public listing was chosen** over the unlisted beta Step 1.8 specifies. Mainnet is reachable
   by opt-in and 1.7.5 is still open, so [[SECURITY]] A9's revisit-gate is being crossed
   deliberately. Do the red-team hour before uploading.
@@ -170,7 +178,25 @@ discharged.
 
 ## 4. Known issues
 
-- (none)
+*(Was "(none)" — inaccurate. Populated from the 2026-08-03 audit; see `progress-report.md`.)*
+
+- 🔴 **`SECURITY.md:164` documents `SlhDsaSigner` as existing and "verified on-chain". It does not
+  exist** — `packages/core/src/signers/` holds only `ecdsa.ts`, `mldsa.ts`, `registry.ts`,
+  `signer.ts`. `phases.md` 1.9.2 is correctly `[ ]`; SECURITY.md is ahead of reality. Highest-severity
+  doc defect open, because it is the file a diligence engineer reads first.
+- 🔴 **1.5.5.4 is FALSE-DONE.** The box claims the EIP-712 component is "used for typed-data
+  signing"; `apps/extension/src/popup/tx/TypedData.tsx` is imported by nothing.
+- ⚠️ **`descriptor.ts:62` has an unjustified `as unknown as`** ([[rules]] §1 requires a reason + task
+  ref). `scripts/security-gate.mjs:8` matches only bare-`any` forms, so CI cannot catch it.
+- ⚠️ **1.9.4 is unchecked but appears implemented** — chainId gate at `mldsa.ts:52`,
+  `crypto.worker.ts:278`, and the literal-97 schema pin, with a passing negative test.
+- ⚠️ **The L1 drop has no ADR**, and `architecture.md:167` still reserves `0x1x` for FALCON.
+- ⚠️ **Five dead items:** `adapters/scheduler.ts`, `history/index.ts`, `TypedData.tsx`,
+  `FLAG_ENTITLEMENT`, `parseVaultResponse`. Dead code has now recurred three times — a
+  no-unused-exports rule would catch the class.
+- ⚠️ **`@types/qrcode: "^1.5.6"`** is the only non-exact dependency, under a checked 1.7.3 "pin
+  exact versions". Types-only, no runtime risk.
+- ⚠️ **Release provenance:** `release/qnovaa-0.1.0.zip` was built from an unmerged branch.
 
 ## 5. Session log (append-only, newest last)
 
@@ -472,3 +498,21 @@ discharged.
 - Verified: build ✓ typecheck ✓ lint 0 ✓ **358 unit** (217 core + 141 ext) ✓ **53 e2e** ✓ gate ✓
   packager 0 warnings · `release/qnovaa-0.1.0.zip`. No new dependency, no manifest permission or
   CSP change.
+
+### 2026-08-03 — full audit against the code, not the checkboxes (`progress-report.md`)
+
+- Verified rather than trusted: `install --frozen-lockfile` ✓ · build ✓ · typecheck ✓ · lint 0 ✓ ·
+  **358 unit** (217 core + 141 ext, 36 suites) ✓ · **53 e2e** ✓ · gate ✓ · packager 0 warnings.
+  Manifest, CSP, crypto-dependency justifications, IV freshness, descriptor usage, mnemonic hygiene
+  and the console/eval/`Math.random`/`innerHTML` gates are all clean. **No 🔒 BLOCKER.**
+- **Phase 1 is 117/123 (95%).** Of the 6 unchecked: 3 founder-manual (1.5.7.5, 1.7.5, 1.8.1), 2
+  blocked on the poqeth unknowns (1.9.2, 1.9.3), 1 stale (1.9.4, which looks done).
+- **The audit's own finding about audits:** `memory.md` §1 said the whitepaper "was NOT rewritten"
+  when it had been, and §4 said "(none)" when eight issues were open. The state file the next
+  session reads first had drifted. Both corrected above.
+- New defects found — all Small, none blocking the store: SECURITY.md documenting an unbuilt
+  `SlhDsaSigner`; a FALSE-DONE at 1.5.5.4; one unjustified cast the CI gate structurally cannot
+  catch; five dead modules; the missing ADR for the L1 drop.
+- **`MlDsaSigner` is no longer dead** — full path traced from `registry.ts` to `PqLabScreen`. That
+  regression is closed. But dead code has recurred three times; a lint rule is the durable fix.
+- 8 decisions listed for the founder in `progress-report.md` §8.
