@@ -33,10 +33,26 @@ wrangler deploy
 
 ## Wire the wallet to it
 
-Put that URL in the extension build's env (root `.env`, not committed):
+Put that URL in the extension build's env — ⚠️ **`apps/extension/.env`, NOT the repo root** (not
+committed):
 
-```
+```bash
+# apps/extension/.env    ← this exact path
 VITE_HISTORY_PROXY_URL=https://qnovaa-history.<you>.workers.dev
+```
+
+🔒 **The path matters and the failure is silent.** `vite.config.ts` sets no `envDir`, so Vite reads
+`.env` from its root — the config file's own directory, `apps/extension/`. A `.env` at the repo
+root is **ignored entirely** (verified 2026-08-03 by building with a marker value in each location:
+only the `apps/extension` one reaches `dist`). Put it in the wrong place and the build succeeds,
+ships with no proxy URL, and the Activity tab fails closed with "add your Etherscan API key" — a
+correct fail-closed, but a baffling one when you believe you configured the proxy.
+
+Verify it actually landed, every time:
+
+```bash
+pnpm --filter extension build
+grep -rc 'history.qnovaa.com' apps/extension/dist/assets/ | grep -v ':0' # must print a match
 ```
 
 Rebuild the extension (`pnpm build`) and incoming transfers work with no key entered.
