@@ -60,7 +60,8 @@ discharged.
 🧑‍💻 Commit & push under the founder's identity ONLY (`Chandrashekhar gowda KS <chandrashekhargawda2000@gmail.com>`); NO Co-Authored-By / AI trailer. The founder pushes, not the assistant. Remote: https://github.com/Chandra583/qnovaa_extention.git
 
 **Run/verify (from repo root):**
-- `pnpm build` · `pnpm typecheck` · `pnpm lint` (zero-warnings) · `pnpm test` (**224 passing**: 178 core + 46 extension) · `pnpm gate` · `pnpm e2e` (**39 specs**) · `pnpm audit --audit-level=high`
+- `pnpm build` · `pnpm typecheck` · `pnpm lint` (zero-warnings) · `pnpm test` (**362 passing**: 221 core + 141 extension) · `pnpm gate` (security-gate **+ knip**) · `pnpm e2e` (**53 specs**, ⚠️ flaky under a full run — §4) · `pnpm audit --audit-level=high`
+- `pnpm knip:barrels` — opt-in, reports the ~40 dead barrel re-exports the gate deliberately does not.
 - Onboarding runs in a FULL TAB now (ADR-016) — reinstall the unpacked extension to see it auto-open.
 - Manual (⚠️ the outstanding 1.3 DONE criterion): load `apps/extension/dist` at `chrome://extensions`.
   (a) PRF-capable: passphrase → Create → Touch ID (register, then PRF eval) → address appears.
@@ -78,13 +79,20 @@ discharged.
   founder/deployment work, no code: **1.7.5** red-team hour (result/SHA unrecorded), **1.8.1**
   store listing (privacy policy page on qnovaa.com, screenshots, data-usage certification),
   deploy the history proxy, and set the three `VITE_*` release env vars.
-- **Last completed:** **1.9.5 PQ Lab** (ADR-022) — the ML-DSA-44 signer is now user-reachable, on a
-  top-level wallet destination, in the public store build. Before it: v0.1.0 version bump, the
-  1.5.10 keyless fail-closed fix, 1.8.1 brand assets.
+- **Last completed:** **the 2026-08-03 post-audit fix batch** (8 commits) — closed every code-level
+  finding from `progress-report.md`: the `descriptor.ts` cast, the missing L1 ADR (ADR-023), the
+  undocumented bundle collapse (ADR-024), 1.9.4, dead code + `knip` in the gate, and the poqeth
+  compat check. Before it: 1.9.5 PQ Lab (ADR-022), v0.1.0 version bump, the 1.5.10 keyless
+  fail-closed fix, 1.8.1 brand assets.
   (⚠️ founder-owed: 1.3 Touch ID matrix, 1.5.3 real send, 1.5.7.5 real-key check)
-- **Date:** 2026-07-31
-- **Suite:** 358 unit (217 core + 141 ext) · 53 e2e · lint 0 · gate ✓ · release packager 0 warnings
-  · `release/qnovaa-0.1.0.zip` built
+- **🔴 The batch's biggest single outcome: 1.9.2/1.9.3 are BLOCKED, not pending.** The poqeth
+  verifier cannot work (`keccak256`-instantiated, no `H_msg`, and not MIT — [[kat-result]]).
+  ADR-021 is marked invalidated. **Nothing shipping changes**; the on-chain PQ leg simply does not
+  exist and may not be claimed. Re-scope options are recorded, none started — founder's call.
+- **Date:** 2026-08-03
+- **Suite:** 362 unit (221 core + 141 ext) · 53 e2e · lint 0 · gate ✓ (security-gate **+ knip**)
+  · release packager 0 warnings · `release/qnovaa-0.1.0.zip` built
+  ⚠️ e2e is flaky under a full run — see §4. Both observed failures pass in isolation.
 - **⚠️ Deployment-owed (not code):** the history proxy is still NOT deployed and no `.env` exists.
   This no longer breaks the Activity tab — it now fails closed with an honest "add your key"
   notice and zero requests — but incoming history simply does not work until
@@ -157,23 +165,26 @@ discharged.
 
 ## 3. Open questions
 
-- **⚠️ poqeth may implement round-3 SPHINCS+, NOT final FIPS-205 SLH-DSA (gates 1.9.2, ADR-021).**
-  The two are **not byte-compatible**. If poqeth's verifier is the pre-final variant, signatures from
-  `@noble/post-quantum`'s `slh_dsa_*` will not verify against it and the on-chain half of the demo
-  does not exist as planned. **Check this FIRST — before the gas benchmark**, by running a known
-  FIPS-205 KAT through the deployed verifier. Cheap to test, and it invalidates the whole step if it
-  fails. Fallbacks: a FIPS-205-conformant fork of the verifier (re-audits it, expensive), or matching
-  poqeth's variant in the wallet (costs the "FIPS-205 final" honesty ADR-021 leans on — would need
-  its own ADR).
-- **⚠️ SLH-DSA on-chain gas is UNMEASURED (gates 1.9.2, ADR-021).** SLH-DSA-128s signatures are
-  ~7.8 KB. The gas cost of verifying one via the poqeth SPHINCS+ verifier on BSC testnet is
-  unknown, and published PQ on-chain figures are wildly inconsistent (~200k / 1.72M / [[product]]'s
-  own 4.9–8.1M per verification). **Measure empirically before building the 4337 flow** and record
-  the number here. If prohibitive: consider poqeth's Naysayer/optimistic mode, or defer on-chain.
-- **1.9.4 conflict:** 1.9.4 says the demo flag is "excluded from beta/store builds", but the
-  founder chose "ship to beta users, testnet-only" (2026-07-31). Shipping it also undercuts
-  [[SECURITY]] §`@noble/post-quantum`, which justifies that dep on the grounds that it "keeps the
-  audit surface demo-only". Needs a decision + its own ADR before 1.9.3/1.9.4 are built.
+- **✅ ANSWERED 2026-08-03 — poqeth wire compat: INCOMPATIBLE. 1.9.2 is dead as specced.**
+  Full evidence in [[kat-result]]; ADR-021 marked invalidated in [[architecture]] §12. Three
+  findings, any one fatal: poqeth hashes with **`keccak256`** (8 sites, zero `sha256`, zero SHAKE)
+  so it matches **no** standardized parameter set, final or round-3; its `verify()` takes an
+  already-computed digest and never uses the randomizer, so `H_msg` — and with it FIPS-205's
+  domain separator — is absent; and 🔒 **poqeth is not MIT** (no LICENSE, all files `UNLICENSED`),
+  which ADR-021 asserted twice and is simply false. The question was better than we knew: it was
+  correct to check before building, and checking cost hours instead of months.
+  **Confirmed good:** `@noble/post-quantum` 0.6.1 **is** final FIPS-205 — 7,856 B sig, 48 B seed,
+  and the §10.2 context/domain separator honoured (round-3 has no ctx concept). The wallet side
+  was never the problem. Re-scope options are in [[kat-result]]; **none started** — founder's call.
+- **⚪ MOOT — SLH-DSA on-chain gas.** Was gated behind the wire-compat check above and never
+  reached: there is no usable verifier to benchmark against. Re-opens only if a re-scope option
+  brings a real verifier with it. (For the record, published PQ on-chain figures were wildly
+  inconsistent — ~200k / 1.72M / [[product]]'s own 4.9–8.1M per verification — so this would have
+  needed empirical measurement regardless.)
+- ~~**1.9.4 conflict**~~ — ✅ **CLOSED 2026-08-03.** ADR-022 struck the demo-flag clause (it was
+  never implemented and never true), and 1.9.4 has been re-scoped to three criteria each closed by
+  a named passing test, then ticked. [[SECURITY]] §`@noble/post-quantum` was rewritten at the same
+  time — it no longer rests on "keeps the audit surface demo-only".
 - `.claude/skills/grill-me/SKILL.md` referenced by step-1.0 prompt does not exist yet.
 
 ## 4. Known issues
@@ -188,17 +199,38 @@ discharged.
   MVP ([[rules]] §3). Box stays checked — the component was built as specced. New **2.4.1.2** wires
   it when WalletConnect lands, with a 🔒 note that shipping typed-data signing without it means
   users approve payloads they cannot read.
-- ⚠️ **`descriptor.ts:62` has an unjustified `as unknown as`** ([[rules]] §1 requires a reason + task
-  ref). `scripts/security-gate.mjs:8` matches only bare-`any` forms, so CI cannot catch it.
-- ⚠️ **1.9.4 is unchecked but appears implemented** — chainId gate at `mldsa.ts:52`,
-  `crypto.worker.ts:278`, and the literal-97 schema pin, with a passing negative test.
-- ⚠️ **The L1 drop has no ADR**, and `architecture.md:167` still reserves `0x1x` for FALCON.
-- ⚠️ **Five dead items:** `adapters/scheduler.ts`, `history/index.ts`, `TypedData.tsx`,
-  `FLAG_ENTITLEMENT`, `parseVaultResponse`. Dead code has now recurred three times — a
-  no-unused-exports rule would catch the class.
-- ⚠️ **`@types/qrcode: "^1.5.6"`** is the only non-exact dependency, under a checked 1.7.3 "pin
-  exact versions". Types-only, no runtime risk.
+- ~~⚠️ `descriptor.ts:62` unjustified `as unknown as`~~ — ✅ **FIXED 2026-08-03.** Replaced with a
+  `byteAt()` reader (no cast). The gate now also matches `as unknown as` and `@ts-*` suppressions,
+  and **tests itself** on 12 must-flag + 11 must-pass fixtures before scanning the repo.
+- ~~⚠️ 1.9.4 unchecked but appears implemented~~ — ✅ **CLOSED 2026-08-03**, re-scoped with a cited
+  test per criterion. 🔒 Criterion (c) covers `0x01` only: there is no `SlhDsaSigner`, so a
+  mainnet-refusal claim for `0x02` would have been another FALSE-DONE.
+- ~~⚠️ The L1 drop has no ADR~~ — ✅ **FIXED 2026-08-03**, ADR-023. `0x1x` released (it was never
+  reserved in code, so documentation-only, no migration). Propagated to `product.md` §5.5/§6/§8,
+  `prd.md` §7, and the site + whitepaper + PDF.
+- ~~⚠️ Five dead items~~ — ✅ **RESOLVED 2026-08-03.** `scheduler.ts` and `history/index.ts`
+  deleted. `TypedData.tsx` is an intentional reserved slot (2.4.1.2 wires it). `FLAG_ENTITLEMENT`
+  and `parseVaultResponse` were **deliberately kept** and annotated — the first names bit 0 of a
+  published wire format, the second is the entry point the whole vault security suite runs
+  through, so deleting it would have deleted the tests, not the dead code.
+  **`knip` now runs in `pnpm gate`** and caught a 6th item the audit missed (`DEFAULT_CHAIN_ID`,
+  also kept — it names a 🔒 guardrail).
+  ⚠️ **NEW, open:** `pnpm knip:barrels` reports **~40 dead re-export lines** in `core/index.ts`.
+  Real findings, deliberately out of scope for the 2026-08 batch. A green gate does NOT mean the
+  barrels are clean.
+- ~~⚠️ `@types/qrcode: "^1.5.6"`~~ — ✅ **PINNED 2026-08-03** to `1.5.6`. Resolution unchanged.
 - ⚠️ **Release provenance:** `release/qnovaa-0.1.0.zip` was built from an unmerged branch.
+- ⚠️ **NEW 2026-08-03 — the e2e suite is FLAKY under a full run: ~1 failure per run, and a
+  DIFFERENT test each time.** Two consecutive full runs gave 52/53 with different casualties —
+  first `history.spec.ts:174` ("NO proxy configured … ZERO requests"), then `network.spec.ts:163`
+  ("switches network straight from the wallet screen"). **Both pass 7/7 when their file is run
+  alone**, so the tests are correct and the flake is order- or timing-dependent (single worker,
+  shared browser context, fresh-wallet setup per test).
+  🔒 Why this matters more than a normal flake: two of the tests in rotation are **privacy
+  guarantees** (zero-request assertions). A suite that fails ~1 test per run trains everyone to
+  re-run until green — which is exactly how a real regression in a 🔒 test gets waved through.
+  Not caused by the 2026-08 batch (nothing in it touches history or network). **Not fixed here —
+  out of scope, and it needs a proper diagnosis, not a retry count.**
 
 ## 5. Session log (append-only, newest last)
 
@@ -518,3 +550,37 @@ discharged.
 - **`MlDsaSigner` is no longer dead** — full path traced from `registry.ts` to `PqLabScreen`. That
   regression is closed. But dead code has recurred three times; a lint rule is the durable fix.
 - 8 decisions listed for the founder in `progress-report.md` §8.
+
+### 2026-08-03 — post-audit fix batch · 8 commits · ALL GREEN (1.9.2 killed, honestly)
+Closed every code-level finding in `progress-report.md`. One item per commit, task ID in each
+message, `build && typecheck && lint && test` + gate green before every commit.
+- **1.7.1.2** `descriptor.ts` `as unknown as` → a `byteAt()` reader. Root cause was
+  `noUncheckedIndexedAccess`, not laziness. Gate widened to `as unknown as` + `@ts-*` (matched on
+  the RAW line — `codeLines()` blanks comments, where those directives live) and now **self-tests**
+  on 12 must-flag + 11 must-pass fixtures before scanning. Verified with teeth: neutering a regex
+  fails the gate on its own fixtures.
+- **ADR-023** native L1 drop + FALCON descheduled + `0x1x` released (documentation-only — the range
+  was never reserved in `descriptor.ts`). Swept **both repos**, classifying every hit first; kept
+  every world-fact (FIPS 206 is a draft; Algorand's State Proofs) and every guardrail. Whitepaper
+  PDF regenerated. Found and fixed two factual errors about Algorand while there.
+- **ADR-024** the `bundle[0]` collapse + the PQ account ban. 🔒 The guard test is an **invariant**,
+  not a rejection test — `deriveAccount` takes no scheme param, so no rejection branch exists.
+  ⚠️ **My first tripwire was wrong and shipped-adjacent:** `expect(deriveAccount.length).toBe(1)`
+  passes against a genuinely widened `(index, scheme = Ecdsa)`, because `Function.length` stops
+  counting at the first defaulted parameter — and a default is exactly how someone would widen it.
+  Caught by actually widening the signature. Replaced with a behavioural check; re-verified the
+  same way. **Lesson: verify a guard by breaking the thing it guards.**
+- **1.9.4** re-scoped to three criteria, each closed by a named passing test, then ticked.
+  🔒 Criterion (c) narrowed to `0x01` only — there is no `SlhDsaSigner`, so claiming a mainnet
+  refusal for `0x02` would have been a fresh FALSE-DONE.
+- **knip** in `pnpm gate`. Configuration was not optional: out of the box it called 30 files unused
+  including `crypto.worker.ts` and `react`. Found a 6th dead item the audit missed.
+- **Dead code** — 2 modules deleted; `FLAG_ENTITLEMENT`, `parseVaultResponse` and
+  `DEFAULT_CHAIN_ID` **kept and annotated**, because deleting `parseVaultResponse` would have
+  deleted the vault security suite's entry point, not dead code.
+- **1.9.2 poqeth check → INCOMPATIBLE.** See [[kat-result]]. `keccak256` throughout (no standard
+  parameter set), `verify()` takes a pre-computed digest so `H_msg` is absent, and 🔒 it is **not
+  MIT** — ADR-021 claimed MIT twice and that is false. `@noble` confirmed final FIPS-205. No
+  Foundry scaffold written: it would only have produced a red test for an already-visible fact.
+**Outcome:** 358 → 362 unit tests, 0 → 1 new ADR pair (023/024), 5 → 0 open audit findings.
+**New, open:** ~40 dead barrel re-exports (`pnpm knip:barrels`), and a flaky e2e suite (§4).

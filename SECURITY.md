@@ -163,10 +163,13 @@ an independent source, and never let a matching symbol stand in for that.
     🔒 Never described as "verified on-chain."
   - **SLH-DSA-128s, scheme `0x02`** — ⬜ **NOT BUILT.** [[phases]] 1.9.2 is unchecked and there is
     no `SlhDsaSigner` file; `packages/core/src/signers/` contains only `ecdsa.ts`, `mldsa.ts`,
-    `registry.ts` and `signer.ts`. The *plan* (ADR-021) is to sign locally and verify **on-chain**
-    via the poqeth SPHINCS+ verifier (MIT), chosen because SLH-DSA is stateless (clears PD-4) and a
-    vetted on-chain ML-DSA verifier does not exist. Two checks gate it and neither is answered:
-    poqeth's FIPS-205 wire compatibility, then gas. **Nothing in this row protects anything today.**
+    `registry.ts` and `signer.ts`. **⛔ The plan is now DEAD, not pending.** ADR-021 proposed
+    verifying on-chain via the poqeth SPHINCS+ verifier; the wire-compat check ran on 2026-08-03
+    and came back **INCOMPATIBLE** — poqeth hashes with `keccak256` (no standardized parameter
+    set), its `verify()` takes a pre-computed digest so `H_msg` is absent, and 🔒 it is **not
+    MIT-licensed** (no LICENSE; all files `UNLICENSED`), which ADR-021 wrongly asserted. The gas
+    check was never reached and is moot. See [[kat-result]]. **Nothing in this row protects
+    anything today, and there is no scheduled path to it.**
 
   > ⚠️ **Correction, 2026-08-03 (audit).** The SLH-DSA row above previously described
   > `SlhDsaSigner` in the present tense as "verified on-chain by the poqeth SPHINCS+ verifier",
@@ -202,11 +205,17 @@ an independent source, and never let a matching symbol stand in for that.
   level (`mldsa.ts:52`), and the `PQ_DEMO` response schema pins `chainId` to the **literal** `97`,
   so a mainnet PQ frame is unrepresentable on the wire. Neither may **ever** reach a mainnet chain
   ID. Production PQ replaces them with liboqs-wasm **after** the third-party audit.
-- **⚠️ UNRESOLVED, gates 1.9.2:** poqeth implements **SPHINCS+**, and the round-3 SPHINCS+
-  parameter sets are **not byte-compatible** with final FIPS-205 SLH-DSA. If poqeth's verifier is
-  the pre-final variant, signatures from this library will **not verify against it** and the
-  on-chain half of the demo does not exist as planned. Confirm wire compatibility against a known
-  KAT *before* writing the account contract — ahead of even the gas benchmark ([[memory]] §3).
+- **✅ RESOLVED 2026-08-03 — and it killed 1.9.2.** The wire-compat question above was answered by
+  direct source inspection ([[kat-result]]): poqeth's verifier is **worse than "pre-final"** — it
+  hashes with `keccak256` at all 8 call sites (zero `sha256`, zero SHAKE), so it matches **no**
+  standardized parameter set, final or round-3; and its `verify()` consumes an already-computed
+  digest, so the message-hashing step does not exist in the contract at all. Separately, it is
+  **not MIT-licensed**. Signatures from this library cannot verify against it, and the on-chain
+  half of the demo has no implementation path.
+  **This library itself is fine and confirmed final FIPS-205**: 7,856 B signature, 32 B public key,
+  48 B seed, and the FIPS-205 §10.2 context/domain separator is honoured — a signature made with a
+  context fails to verify without it, which round-3 SPHINCS+ cannot reproduce (it has no context
+  concept). Reproduce with `node tools/poqeth-kat/generate-vectors.mjs`.
 
 ### `knip` 6.29.0 — dev-only, never shipped
 - **Why:** ESLint cannot see dead **exports**. `no-unused-vars` reports unused *locals*, so five

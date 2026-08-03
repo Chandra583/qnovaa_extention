@@ -460,18 +460,28 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
       behind the SAME Signer interface — proves the seam.
       🔒 Claim language: **"ML-DSA-44 hybrid signing, verified in-wallet."** Local signing + local
       verification in the worker. NEVER "ML-DSA verified on-chain."
-- [ ] 1.9.2 `SlhDsaSigner` (SLH-DSA-128s, scheme `0x02`) + minimal ERC-4337 path on BSC TESTNET
-      using the **poqeth SPHINCS+ verifier (MIT)** — https://github.com/ruslan-ilesik/poqeth.
-      🔒 This is the **SPHINCS+/SLH-DSA** verifier, **NOT** ML-DSA. Simple account contract whose
-      `validateUserOp` calls it; public bundler (Pimlico/testnet) acceptable.
-      ⚠️ **Two checks BEFORE any contract work, in this order (see [[memory]] §3):**
-      (1) **Wire compat** — prove poqeth's verifier accepts a final **FIPS-205** signature, not just
-      round-3 SPHINCS+ (they are not byte-compatible). A KAT is cheap and kills the step if it fails.
-      (2) **Gas** — SLH-DSA-128s signatures are ~7.8 KB and the on-chain verification cost is
-      unresolved. Benchmark before committing to the 4337 flow.
-- [ ] 1.9.3 Send flow shows BOTH (⚠️ the `VITE_DEMO_HYBRID` flag premise is struck — ADR-022; the
-      local ML-DSA half of this task is superseded by **1.9.5**, leaving 1.9.3 to cover only the
-      on-chain SLH-DSA half once 1.9.2 lands)
+- [ ] ⛔ 1.9.2 **BLOCKED — the poqeth premise is dead. Do not start. See [[kat-result]].**
+      Check (1) below was run on 2026-08-03 and came back **INCOMPATIBLE**: poqeth's verifier
+      hashes with `keccak256` (8 call sites, zero `sha256`, zero SHAKE), so it implements no
+      standardized FIPS-205 *or* round-3 parameter set; its `verify()` takes a pre-computed digest
+      and never uses the randomizer, so `H_msg` is absent entirely; and 🔒 it is **not MIT** —
+      no LICENSE, every file `SPDX-License-Identifier: UNLICENSED`, i.e. all rights reserved.
+      Check (2), gas, was **never reached** and is now moot.
+      `@noble/post-quantum` 0.6.1 **is** final FIPS-205 (confirmed) — the wallet side was fine.
+      **This task cannot be completed as written.** Re-scope options are in [[kat-result]];
+      none started, the choice is the founder's. 🔒 Until one is chosen and given its own ADR,
+      "SLH-DSA verified on-chain" may not be claimed anywhere.
+      <details><summary>Original task text (superseded, kept as record)</summary>
+
+      `SlhDsaSigner` (SLH-DSA-128s, scheme `0x02`) + minimal ERC-4337 path on BSC TESTNET using the
+      poqeth SPHINCS+ verifier — https://github.com/ruslan-ilesik/poqeth. Simple account contract
+      whose `validateUserOp` calls it; public bundler (Pimlico/testnet) acceptable.
+      Two checks BEFORE any contract work: (1) wire compat — prove poqeth accepts a final FIPS-205
+      signature, not just round-3 SPHINCS+; (2) gas — ~7.8 KB signatures, cost unresolved.
+      </details>
+- [ ] ⛔ 1.9.3 **BLOCKED on 1.9.2.** (⚠️ the `VITE_DEMO_HYBRID` flag premise is struck — ADR-022;
+      the local ML-DSA half of this task is superseded by **1.9.5**, leaving only the on-chain
+      SLH-DSA half — which has no verifier. Blocked for as long as 1.9.2 is.)
       — ML-DSA-44 signature (2,420 B) verified **locally, in-wallet**
       — SLH-DSA-128s signature (~7.8 KB) verified **on-chain on BSC testnet**, with the testnet
         BscScan link for the on-chain verify.

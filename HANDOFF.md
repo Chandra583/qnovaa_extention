@@ -273,3 +273,68 @@ so when they disagree about what the product does, **the product wins**.
 - Anything involving real funds, mainnet, or key export needs explicit founder confirmation in the
   current session, regardless of what older context says
 - When uncertain: do the more restrictive thing, then flag it
+
+---
+
+# ADDENDUM — 2026-08-03 post-audit fix batch
+
+*Appended, not merged into the above. Everything before this line still reads as it did when the
+audit was written; this section says what changed since.*
+
+## The one thing to read if you read nothing else
+
+**1.9.2 and 1.9.3 are BLOCKED, not pending — and ADR-021 is invalidated.** The poqeth SPHINCS+
+verifier the plan was built on cannot work:
+
+1. It hashes with **`keccak256`** at all 8 call sites (zero `sha256`, zero SHAKE). FIPS-205 defines
+   only SHA2 and SHAKE parameter sets; round-3 SPHINCS+ offered SHAKE256/SHA-256/Haraka. Keccak-256
+   is none of them, so it implements **no** standardized parameter set — it is a gas-benchmarking
+   re-instantiation over the EVM's native hash.
+2. Its `verify()` takes an **already-computed digest** ("we assume M is already diggest") and never
+   uses the randomizer, so `H_msg` — where FIPS-205's domain separator lives — is absent entirely.
+3. 🔒 It is **not MIT-licensed.** No `LICENSE`; every file is `SPDX-License-Identifier: UNLICENSED`,
+   i.e. all rights reserved. ADR-021 asserted "(MIT)" twice. That was false.
+
+`@noble/post-quantum` 0.6.1 **is** confirmed final FIPS-205, so the wallet side was never at fault.
+Full evidence + four re-scope options in `kat-result.md`. **None started — that choice is yours.**
+🔒 Nothing shipping changes, and "SLH-DSA verified on-chain" still may not be claimed anywhere.
+
+## Audit findings: all five closed
+
+| Finding | Outcome |
+|---|---|
+| `descriptor.ts:62` unjustified `as unknown as` | Fixed — `byteAt()` reader, no cast. Gate widened + now self-tests. |
+| L1 drop had no ADR; `0x1x` still reserved | ADR-023. Released `0x1x` (documentation-only — never reserved in code). Both repos swept. |
+| Bundle collapse undocumented | ADR-024 + a PQ-account-ban invariant test. |
+| 1.9.4 stale | Re-scoped to three criteria, each with a cited passing test, then ticked. |
+| Five dead items | 2 deleted, 3 deliberately kept + annotated. `knip` now runs in `pnpm gate`. |
+
+Suite: **358 → 362 unit tests.** lint 0, gate ✓, `release:package` 0 warnings.
+
+## Trap #7 — for the next person, and it caught me
+
+**Verify a guard by breaking the thing it guards.** The first version of the PQ-account-ban
+tripwire was `expect(deriveAccount.length).toBe(1)`. It is wrong: `Function.length` stops counting
+at the first **defaulted** parameter, so `deriveAccount(index, scheme = Ecdsa)` still reports `1` —
+and a defaulted parameter is exactly how someone would widen that signature, because it looks
+backwards-compatible. The check passed against a genuinely broken keyring. It was only caught by
+actually widening the signature and watching the test *not* fail. Same method proved the new
+security-gate rules bite (neuter a regex → the gate fails its own fixtures) and the corrected
+tripwire fires. **A guard you have never seen fail is not a guard.**
+
+## New, open — neither existed in the audit
+
+- **~40 dead barrel re-exports** in `packages/core/src/index.ts`. Run `pnpm knip:barrels`. Real
+  findings, deliberately out of scope. 🔒 A green `pnpm gate` is **not** evidence the barrels are
+  clean — `SECURITY.md` §3 says so explicitly so nobody infers otherwise later.
+- **The e2e suite is flaky under a full run** — ~1 failure per run, a *different* test each time
+  (observed: `history.spec.ts:174`, then `network.spec.ts:163`). Both pass 7/7 in isolation, so the
+  tests are right and the flake is order/timing. ⚠️ Two of the tests in rotation are **privacy**
+  assertions (zero-request). A suite that fails ~1 per run teaches everyone to re-run until green,
+  which is how a real regression in a 🔒 test gets waved through. Needs diagnosis, not a retry count.
+
+## Still owed by you (unchanged by this batch)
+
+1.7.5 red-team hour · 1.3 Touch ID matrix · 1.5.3 real testnet send · 1.5.7.5 real-key history check
+· store listing assets · deploy the history proxy · set `VITE_*` env vars · public-vs-unlisted
+decision · **and now: choose a 1.9.2 re-scope option from `kat-result.md`.**
