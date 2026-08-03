@@ -660,3 +660,27 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   **Consequence:** PQ Lab signs an EIP-191 personal-signed message, whose digest can never be a
   transaction hash (ADR-022). That is not a limitation of the demo — it is the demo's safety
   property. 🔒 `MlDsaSigner.getAddress()` is never called anywhere in the codebase.
+
+- **ADR-025 (2026-08, accepted, FOUNDER DECISION):** The **on-chain post-quantum verification leg
+  is dropped**. [[phases]] 1.9.2 and 1.9.3 are closed as **DROPPED**, not deferred. QNovaa's
+  post-quantum story is **PQ Lab**: real ML-DSA-44 signing, verified **in-wallet**, end of claim.
+  **Why:** ADR-021's premise did not survive its own open question. The poqeth verifier it depended
+  on is `keccak256`-instantiated (so it implements no standardized parameter set), skips `H_msg`
+  entirely, and is **not MIT-licensed** — see [[kat-result]]. The alternatives were: wait on
+  EIP-8051 (Draft, no network, no timeline — unschedulable), or write our own FIPS-205 Solidity
+  verifier (months, audit-gated, and a verifier bug that accepted invalid signatures would make the
+  demo *dishonest*, which is worse than not shipping it). ADR-021 already rejected that last
+  reasoning for ML-DSA; it applies unchanged to SLH-DSA.
+  **What this costs:** one demo we never shipped. Nothing is removed from the product, because the
+  on-chain leg never existed — it was a plan, and this closes the plan rather than leaving it
+  open as permanent debt that quietly reads as "coming soon".
+  **What survives, and it is the stronger claim anyway:** 🔒 **"ML-DSA-44 hybrid signing, verified
+  in-wallet"** — a genuine length-2 `SignatureBundle`, derived from the user's own recovery phrase,
+  produced and verified on their own device, on testnet. It is true, demonstrable on screen, and
+  more than most wallets can say. The narrative is *quantum-ready*, never *quantum-proof*.
+  **Consequence for scheme `0x02`:** SLH-DSA-128s stays a **reserved descriptor byte with no
+  implementation** and no scheduled work. There is no `SlhDsaSigner`. [[SECURITY]]'s row for it
+  says ⬜ NOT BUILT and must keep saying so.
+  🔒 **Claim guardrail, unchanged and now permanent for the MVP:** never "verified on-chain" for
+  ANY post-quantum scheme, in any material — store listing, site, whitepaper, or deck. Reversing
+  this needs a new ADR and a verifier that is both standards-conformant and licensed.

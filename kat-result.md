@@ -120,6 +120,22 @@ is a documentation change, not an engineering project.
 
 ---
 
+## ✅ RESOLVED — Option A chosen (founder, 2026-08-03), ratified as **ADR-025**
+
+The on-chain PQ verification leg is **dropped from the MVP**. [[phases]] 1.9.2 and 1.9.3 are closed
+as DROPPED, not deferred — the plan is closed rather than left open as debt that quietly reads as
+"coming soon". Scheme `0x02` remains a reserved descriptor byte with no implementation and no
+scheduled work.
+
+**QNovaa's post-quantum claim is now, in full:**
+> 🔒 **"ML-DSA-44 hybrid signing, verified in-wallet."**
+
+Real FIPS-204 signing, derived from the user's own recovery phrase, produced and verified on their
+own device, on testnet — demonstrable on screen in PQ Lab. 🔒 Never "verified on-chain" for any PQ
+scheme, in any material, permanently for the MVP. Never "quantum-proof".
+
+---
+
 ## Reproducing this
 
 ```bash

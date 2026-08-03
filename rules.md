@@ -153,7 +153,7 @@ tags: [qnovaa, rules, security, guardrails]
 | RPC | Public endpoints behind RpcProvider | add API keys to client code |
 | dApp provider | OUT of MVP | inject window.ethereum |
 | PQ in production MVP | None. ECDSA only | wire @noble/liboqs into beta builds |
-| PQ demo | Testnet only, ALWAYS present (no demo flag — ADR-022), confined to PQ Lab: no tx path, no account, no address. 0x01 ML-DSA = local-verify; 0x02 SLH-DSA = on-chain (ADR-021) | let a PQ signer near mainnet, a transaction, an account, or popup-supplied input; claim "ML-DSA verified on-chain" |
+| PQ demo | Testnet only, ALWAYS present (no demo flag — ADR-022), confined to PQ Lab: no tx path, no account, no address. 0x01 ML-DSA = **local-verify, in-wallet**. 0x02 SLH-DSA = **NOT BUILT, no scheduled work** (ADR-025 dropped the on-chain leg) | let a PQ signer near mainnet, a transaction, an account, or popup-supplied input; claim **any** PQ scheme is "verified on-chain" — ML-DSA or SLH-DSA, anywhere, in any material |
 | Mnemonic backup | Mandatory 3-word verification before receive unlocks | add a "skip" button |
 | Hybrid signatures | SignatureBundle array from day one | collapse to single-signature returns |
 | Stateful signing | Banned permanently | anything XMSS/LMS-shaped — incl. poqeth's W-OTS+/XMSS verifiers, which sit in the same repo as the sanctioned SPHINCS+ one |

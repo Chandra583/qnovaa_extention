@@ -85,10 +85,12 @@ discharged.
   compat check. Before it: 1.9.5 PQ Lab (ADR-022), v0.1.0 version bump, the 1.5.10 keyless
   fail-closed fix, 1.8.1 brand assets.
   (⚠️ founder-owed: 1.3 Touch ID matrix, 1.5.3 real send, 1.5.7.5 real-key check)
-- **🔴 The batch's biggest single outcome: 1.9.2/1.9.3 are BLOCKED, not pending.** The poqeth
-  verifier cannot work (`keccak256`-instantiated, no `H_msg`, and not MIT — [[kat-result]]).
-  ADR-021 is marked invalidated. **Nothing shipping changes**; the on-chain PQ leg simply does not
-  exist and may not be claimed. Re-scope options are recorded, none started — founder's call.
+- **✅ RESOLVED 2026-08-03 — 1.9.2/1.9.3 are DROPPED (founder decision, ADR-025).** The poqeth
+  verifier cannot work (`keccak256`-instantiated, no `H_msg`, and not MIT — [[kat-result]]), so
+  ADR-021 is invalidated and the on-chain PQ leg is **out of the MVP entirely** — closed, not
+  deferred. Scheme `0x02` stays a reserved byte with no implementation and no scheduled work.
+  🔒 **The complete PQ claim is now: "ML-DSA-44 hybrid signing, verified in-wallet."** Never
+  "verified on-chain" for ANY scheme, in any material. Nothing shipping changed.
 - **Date:** 2026-08-03
 - **Suite:** 362 unit (221 core + 141 ext) · 53 e2e · lint 0 · gate ✓ (security-gate **+ knip**)
   · release packager 0 warnings · `release/qnovaa-0.1.0.zip` built

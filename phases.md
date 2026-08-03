@@ -460,7 +460,14 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
       behind the SAME Signer interface — proves the seam.
       🔒 Claim language: **"ML-DSA-44 hybrid signing, verified in-wallet."** Local signing + local
       verification in the worker. NEVER "ML-DSA verified on-chain."
-- [ ] ⛔ 1.9.2 **BLOCKED — the poqeth premise is dead. Do not start. See [[kat-result]].**
+- [x] ⛔ 1.9.2 **DROPPED 2026-08-03 (FOUNDER DECISION, ADR-025).** Not deferred — closed. The
+      on-chain PQ verification leg is out of the MVP entirely; QNovaa's PQ story is **PQ Lab**
+      (1.9.5), and the sanctioned claim is "ML-DSA-44 hybrid signing, **verified in-wallet**".
+      Scheme `0x02` stays a reserved descriptor byte with no implementation and no scheduled work.
+      🔒 Never claim ANY PQ scheme is "verified on-chain" — this is now permanent for the MVP, and
+      reversing it needs a new ADR *plus* a verifier that is standards-conformant AND licensed.
+      Box ticked because the task is RESOLVED, not because it was built. The evidence:
+      **⛔ the poqeth premise is dead. See [[kat-result]].**
       Check (1) below was run on 2026-08-03 and came back **INCOMPATIBLE**: poqeth's verifier
       hashes with `keccak256` (8 call sites, zero `sha256`, zero SHAKE), so it implements no
       standardized FIPS-205 *or* round-3 parameter set; its `verify()` takes a pre-computed digest
@@ -479,9 +486,9 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
       Two checks BEFORE any contract work: (1) wire compat — prove poqeth accepts a final FIPS-205
       signature, not just round-3 SPHINCS+; (2) gas — ~7.8 KB signatures, cost unresolved.
       </details>
-- [ ] ⛔ 1.9.3 **BLOCKED on 1.9.2.** (⚠️ the `VITE_DEMO_HYBRID` flag premise is struck — ADR-022;
-      the local ML-DSA half of this task is superseded by **1.9.5**, leaving only the on-chain
-      SLH-DSA half — which has no verifier. Blocked for as long as 1.9.2 is.)
+- [x] ⛔ 1.9.3 **DROPPED 2026-08-03 with 1.9.2 (ADR-025).** Its local ML-DSA half was already
+      superseded by **1.9.5** (PQ Lab); its on-chain SLH-DSA half is dropped. Nothing remains.
+      (⚠️ the `VITE_DEMO_HYBRID` flag premise was struck separately — ADR-022.)
       — ML-DSA-44 signature (2,420 B) verified **locally, in-wallet**
       — SLH-DSA-128s signature (~7.8 KB) verified **on-chain on BSC testnet**, with the testnet
         BscScan link for the on-chain verify.
