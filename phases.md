@@ -551,6 +551,23 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
         the FIPS-204 claim while still appearing to work.
   - [ ] 1.9.6.3 UserOp builder in `tx/userop.ts`, **beside** `sign.ts` — `signIntent` untouched.
         2D EntryPoint nonce, bundler RPC, `eth_getUserOperationReceipt`.
+        **Partially landed 2026-08-04** (+16 tests) — `tx/userop.ts`:
+        ✅ `UserOperation` type for **EntryPoint v0.7 `PackedUserOperation`** (Kohaku's account
+        imports it; v0.6's unpacked struct hashes differently and would be rejected silently).
+        ✅ `getUserOpHash` — 🔒 KAT against the **LIVE BSC-testnet EntryPoint**
+        (`0x0000000071727De22E5E9d8BAf0edAc6f37da032`, 16,035 bytes), not against a paper reading.
+        ✅ `encodeNonce` — 2D `key ‖ sequence`. 🔒 NOT `eth_getTransactionCount`; `ledger.ts`'s
+        nonce logic does not apply and must not be reused.
+        ✅ `encodeHybridSignature` — `abi.encode(bytes,bytes)`, since the account does
+        `abi.decode(userOp.signature, (bytes, bytes))` and requires **both** to verify. This is the
+        first time ADR-005's array is load-bearing rather than displayed; a swapped bundle is
+        rejected here, where the error can explain itself.
+        ✅ `assertPqUserOpChain` — the ADR-026 (c) structural testnet gate, mirroring `mldsa.ts:52`.
+        ⏳ **Still owed:** bundler RPC client (`eth_sendUserOperation`,
+        `eth_estimateUserOperationGas`) and `eth_getUserOperationReceipt`.
+        ⚠️ Receipt handling is not a rename: an EntryPoint tx can succeed while the inner call
+        reverts (`UserOperationRevertReason`), so `receipt.status === 1` would be a silent
+        "your send succeeded" lie.
   - [ ] 1.9.6.4 Smart-account model. 🔒 ADR-024's PQ-account ban lifts **here and only here**, when
         all four ADR-026 conditions hold. ⚠️ The account address must be **deployed before it is
         ever shown as a receive target** — a counterfactual CREATE2 address takes deposits at a
