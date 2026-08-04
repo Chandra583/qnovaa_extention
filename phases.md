@@ -528,6 +528,33 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
       and claiming a mainnet refusal for it would be asserting a guarantee that no test covers and
       no code implements. When `0x02` is built (1.9.2), it must land WITH its own chainId-gate
       test, and this criterion must be widened in the same commit.
+- [ ] **1.9.6 ERC-4337 post-quantum transaction path — BSC TESTNET (ADR-026, founder-approved
+      2026-08-04).** The first time a PQ signature controls value in this product. Supersedes the
+      *scope* of ADR-025; 1.9.2/1.9.3 stay closed as specified against poqeth.
+      **Unblocked by evidence, not optimism** ([[zknox-eval]]): our `@noble` ml_dsa44 signature
+      verifies against ZKNOX's NIST-standard `ZKNOX_dilithium.sol` at **8,102,658 gas**, with a
+      tampered-signature test rejecting; BSC-testnet block limit measured at 100,195,405.
+  - [ ] 1.9.6.1 **ML-DSA public-key expansion in TypeScript.** 1,312-byte raw pk →
+        `PubKey{aHat, tr, t1}` (NTT-domain Â, `tr = SHAKE256(pk,64)`, `t1` scaled by 2^d then NTT).
+        `@noble` exposes none of this. KAT-tested against ZKNOX's Python reference.
+        🔒 NIST path only — SHAKE128/256. Their `pk_for_eth()` DEFAULTS to Keccak (ETHDilithium);
+        a key expanded that way fails verification with **no diagnostic**.
+  - [ ] 1.9.6.2 Deploy `ZKNOX_dilithium` to BSC testnet; **pin the address** and assert it in a
+        test. 🔒 `ZKNOX_ethdilithium` is a non-standard-hash sibling — a silent swap would forfeit
+        the FIPS-204 claim while still appearing to work.
+  - [ ] 1.9.6.3 UserOp builder in `tx/userop.ts`, **beside** `sign.ts` — `signIntent` untouched.
+        2D EntryPoint nonce, bundler RPC, `eth_getUserOperationReceipt`.
+  - [ ] 1.9.6.4 Smart-account model. 🔒 ADR-024's PQ-account ban lifts **here and only here**, when
+        all four ADR-026 conditions hold. ⚠️ The account address must be **deployed before it is
+        ever shown as a receive target** — a counterfactual CREATE2 address takes deposits at a
+        contract that does not exist yet. ⚠️ `deriveDirection` breaks: on-chain `tx.from` is the
+        **bundler's** EOA, so every send would render as an incoming transfer from a stranger.
+  - [ ] 1.9.6.5 Claim + docs. Only once it ships and works: **"post-quantum transaction signing on
+        BNB testnet, verified on-chain."** 🔒 Never implying mainnet funds are PQ-secured.
+      - **DONE when:** a UserOp signed with ML-DSA-44 moves real testnet value, with a BscScan
+        link, and a negative test proves the path refuses chainId 56.
+      🔒 **Mainnet remains audit-gated and untouched.** ZKNOX ships unaudited ("DO NOT USE IN
+      PRODUCTION"); this is a testnet capability only.
 - [x] 1.9.5 **PQ Lab** — the shipped, user-reachable ML-DSA demonstration (ADR-022).
       ⚠️ **Ordering exception (PD-5):** built ahead of 1.9.2, which is blocked on two unresolved
       checks ([[memory]] §3: poqeth FIPS-205 wire compat, then gas). Recorded, not silent.

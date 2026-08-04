@@ -697,7 +697,7 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   **testnet** until the third-party audit. Superseding this ADR requires an on-chain cross-check of
   our own vectors first ([[zknox-eval]] "Not proven").
 
-- **ADR-026 (2026-08, ⏳ PROPOSED — requires founder ratification):** Build the **ERC-4337
+- **ADR-026 (2026-08, accepted, FOUNDER-APPROVED 2026-08-04):** Build the **ERC-4337
   post-quantum transaction path on BSC testnet**, using ZKNOX's **NIST-standard** ML-DSA verifier
   (`ZKNOX_dilithium`, MIT). This supersedes the **scope** of ADR-025, not its decision: v0.1.0 still
   ships with no on-chain PQ claim, and 1.9.2/1.9.3 stay closed as specified against poqeth.
