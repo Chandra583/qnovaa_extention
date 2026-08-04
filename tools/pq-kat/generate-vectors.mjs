@@ -128,3 +128,17 @@ console.log(
     ? "VERDICT: matches ZKNOX_dilithium.sol's mPrime = 0x00 ‖ len(ctx) ‖ ctx ‖ m."
     : 'VERDICT: domain separator MISMATCH — do not proceed to on-chain integration.',
 );
+
+/**
+ * `--json <path>` dumps the ML-DSA-44 vectors for `onchain/build-crosscheck.py`, which expands the
+ * public key and emits a Foundry test. Printing stays the default so the tool is still a one-shot
+ * human-readable check.
+ */
+const jsonFlag = process.argv.indexOf('--json');
+if (jsonFlag !== -1) {
+  const out = process.argv[jsonFlag + 1];
+  if (out === undefined) throw new Error('--json needs a path');
+  const { writeFileSync } = await import('node:fs');
+  writeFileSync(out, `${JSON.stringify({ publicKey: hex(mlKp.publicKey), message: hex(MESSAGE), signature: hex(mlSig) }, null, 1)}\n`);
+  console.log(`\nwrote ${out}`);
+}

@@ -12,7 +12,27 @@ tags: [qnovaa, crypto, ml-dsa, erc-4337, adr-021, adr-025]
 signing demo messages? On EVM the only route is an ERC-4337 account whose `validateUserOp` verifies
 a PQ signature on-chain — which needs a verifier that is *standards-conformant* and *licensed*.
 
-## Verdict: ✅ **PROCEED to on-chain testing** — the first credible candidate
+## Verdict: ✅ **WIRE COMPATIBILITY PROVEN ON-CHAIN**
+
+> **Updated 2026-08-04, later the same day.** The "not proven" gap below has been closed. Foundry
+> was installed and the cross-check run for real:
+>
+> ```
+> [PASS] testNobleSignatureVerifiesOnChain()   Gas used: 8,102,658
+> [PASS] testTamperedSignatureIsRejected()
+> ```
+>
+> A signature produced by **`@noble/post-quantum` `ml_dsa44`** — the exact library
+> `MlDsaSigner` uses — is **accepted by ZKNOX's NIST-standard Solidity verifier**. The tampered-
+> signature test is what makes that meaningful: flip one bit and it is rejected, so the pass is not
+> a verifier that returns `true` unconditionally. Reproduce with `tools/pq-kat/onchain/` (README +
+> generator committed; runs from a clean clone).
+>
+> Also confirmed independently: their own NIST KAT test passes at **8,125,860 gas**, matching the
+> README's 8.1M claim.
+>
+> 🔒 **This unblocks TESTNET work only.** It is still unaudited, still not on BSC, and the mainnet
+> audit gate is untouched. No claim about on-chain PQ may be made until an ADR supersedes ADR-025.
 
 Every gate that killed poqeth (`kat-result.md`) passes here. **This does not mean 1.9.2 is
 unblocked** — see *Not proven* and *Blockers* below. It means the route is worth the next step.
@@ -93,24 +113,34 @@ transaction — viable but not free, and mainnet is audit-gated anyway.)
 
 ---
 
-## Not proven — the honest gap
+## ✅ Proven — how, and what it cost to find out
 
-**We have not verified one of OUR signatures against THEIR deployed contract.** Everything above is
-specification-level: same parameter set, same layout, same hash, same domain separator. That is
-strong, and it is not the same as a green on-chain call.
+Done in a scratch clone, not the repo. Foundry 1.7.1 installed (binaries verified against the
+attestation file); ZKNOX's repo cloned with `InterfaceVerifier` + `sstore2`; their Python reference
+installed to expand the public key.
 
-It could not be done from here: `setKey` is state-changing, so it needs a funded account, and the
-repo has **no Solidity toolchain** (no Foundry, no `solc`, no `.sol` files — confirmed).
+**Three checks, all green:**
 
-The remaining step, for the founder or a follow-up session:
+| Check | Result |
+|---|---|
+| Their own NIST KAT test (`dilithiumKATS.t.sol`) | ✅ PASS — 8,125,860 gas |
+| **Our `@noble` signature → their Python** (`Dilithium2.verify`, SHAKE params) | ✅ PASS, incl. ctx and a tampered-signature rejection |
+| **Our `@noble` signature → their Solidity** (`ZKNOX_dilithium.verify`) | ✅ **PASS — 8,102,658 gas** |
 
-```bash
-curl -L https://foundry.paradigm.xyz | bash && foundryup
-git clone https://github.com/ZKNoxHQ/ETHDILITHIUM && cd ETHDILITHIUM && make install && make test
-# then: feed OUR vectors (tools/pq-kat/generate-vectors.mjs) through their test harness
-```
-🔒 Do that **before** writing any integration code. Wire-compat first is the discipline that caught
-poqeth after the ADR had already been written on the assumption it would work.
+Reproducible from `tools/pq-kat/onchain/` — README plus `build-crosscheck.py`, which asserts the
+Python cross-verify before emitting the Foundry test, so a mismatch stops there rather than
+surfacing as an unexplained on-chain `false`.
+
+### 🔒 Two things that would have silently broken this
+
+1. **`pk_for_eth()` defaults to `Keccak256PRNG`** — that prepares a key for **ETHDilithium**, the
+   non-standard variant. The NIST path needs `_xof=shake256, _xof2=shake128` passed explicitly.
+   Using the default produces a key that fails verification with no diagnostic at all. This is the
+   same class of trap as poqeth, one function-default away.
+2. **`compact_256(32)` returns `t1` as `[4][1][32]`**, while the Solidity side wants `[4][32]`. The
+   middle dimension must be flattened.
+
+Both are encoded in the committed script so the next person does not rediscover them.
 
 ## Blockers that remain, in order
 
@@ -131,10 +161,14 @@ poqeth after the ADR had already been written on the assumption it would work.
 
 ## Recommendation
 
-**Do step B1-final (the Foundry cross-check) next.** It is ~an hour once Foundry is installed and it
-is the last cheap question. If our vectors verify against their harness, the route is real and B2
-becomes an ordinary engineering project with a known shape. If they do not, we stop — and we will
-have spent an hour rather than weeks, exactly as the poqeth check did.
+**B1 is complete and the route is real.** The cryptography question is settled: our signatures
+verify on-chain. What remains is ordinary (if substantial) engineering with a known shape — B2's
+UserOp path and B3's dual-address account model — plus deploying the verifier to BSC testnet.
+
+🔒 **Before B2 starts it needs its own ADR**, because it reverses ADR-025's scope and lifts the
+ADR-024 PQ-account ban, which ADR-024 itself says may only happen *after* the 4337 path lands. The
+honest framing for that ADR: this makes PQ **authorise testnet transactions**. It does not make PQ
+secure mainnet funds, and the audit gate is unchanged.
 
 🔒 Nothing in this document changes what QNovaa may claim today. Until a PQ signature actually
 authorises a transaction on a public chain, the sanctioned claim remains **"ML-DSA-44 hybrid
