@@ -396,6 +396,13 @@ code**, and is what actually carries the security claim. Recompute it with:
 cd apps/extension/dist && find . -type f | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256
 ```
 
+✅ **Verified 2026-08-04, after 1.9.6.1 added `@noble/hashes` + `pq/mldsa-onchain.ts`:** the
+red-teamed commit `6ff391a` was rebuilt in a clean worktree and its dist digest is
+`7e47e95c1637af4849b7651b4ba60cf15d05a137f1c2ff409d795ef01d8d7e31` — **identical** to HEAD's.
+Tree-shaking excludes the new module and dependency because the extension does not reference them,
+so the shipped bundle is unchanged and this record still applies. That is a measurement, not an
+assumption; repeat it with `git worktree add --detach <dir> <commit>` before trusting it again.
+
 🔒 If the content digest is unchanged, the red-team result still holds no matter how many times the
 zip is rebuilt. If it changes, a new hour is owed — regardless of what the zip SHA says. Vite
 content-addresses its asset filenames, so a changed bundle is also visible as a renamed asset.
