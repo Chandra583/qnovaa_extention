@@ -173,9 +173,9 @@ Privacy-practices tab. Then:
 
 ## Phase 4 — after the ID is assigned (see trap 2)
 
-- [ ] Read the published extension ID from the developer console.
+- [x] ~~Read the published extension ID~~ — **`pkcolhaeejebibefhanbhdnhkpadcgln`** (assigned 2026-08-04).
 - [ ] Tighten `history-proxy/src/worker.ts` `corsHeaders()`:
-      `'Access-Control-Allow-Origin': 'chrome-extension://<published-id>'`
+      `'Access-Control-Allow-Origin': 'chrome-extension://pkcolhaeejebibefhanbhdnhkpadcgln'`
 - [ ] `wrangler deploy`
 - [ ] Reload the **store-installed** extension and confirm Activity still loads. If it breaks, the
       ID is wrong — recheck before rolling back, since a `*` rollback undoes the security fix.
