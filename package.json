@@ -9,6 +9,7 @@
     "lint": "eslint . --max-warnings 0",
     "test": "pnpm -r test",
     "gate": "node scripts/security-gate.mjs && knip",
+    "redteam": "node scripts/redteam.mjs",
     "knip:barrels": "knip --include-entry-exports",
     "e2e": "pnpm --filter extension e2e",
     "version:bump": "node scripts/version-bump.mjs",
