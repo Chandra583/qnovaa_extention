@@ -109,7 +109,30 @@ Read the whitepaper and the full honest-caveats list at https://qnovaa.com
 
 ---
 
-## 3. Screenshots — 5 required, 1280×800 PNG
+## 3. Screenshots — ✅ READY in `brand/store/screenshots/`
+
+**Five, all exactly 1280×800, upload in numbered order.** Captured 2026-08-04, composited onto a
+`#0a0d18` canvas (the popup's own background, so the padding is invisible).
+
+| File | Caption to paste |
+|---|---|
+| `1-overview.png` | `Built to change its cryptography without changing your address.` |
+| `2-pqlab-intro.png` | `A real post-quantum signature, produced and checked on your device.` |
+| `3-pqlab-result.png` | `ECDSA and ML-DSA-44 over the same message — both verified in-wallet.` |
+| `4-wallet.png` | `Your balances across BNB Chain, Ethereum and Polygon.` |
+| `5-send.png` | `Send BNB and BEP-20 tokens on BNB Smart Chain.` |
+
+⚠️ **Known imperfections — shippable, worth improving in the next version:**
+- `4-wallet.png` shows **Mainnet** selected with all balances at `0.0`. Honest, but a weak sell.
+  Re-shoot on testnet with a funded account.
+- `5-send.png` is the **empty** Send form. It does not show the preview, simulation verdict, or fee
+  breakdown — which is the strongest trust signal the wallet has. Re-shoot with the form filled and
+  Review clicked.
+- The unlimited-approval warning is **not** captured at all. That is the shot reviewers respond to.
+- A 6th shot (`Screenshot … 10.29.04`) was **excluded**: it shows `v0.0.1`, from the stale build
+  Chrome was holding before the reload.
+
+<details><summary>Original capture instructions (for re-shoots)</summary>
 
 Capture on a **clean profile** with the release build loaded, on **BNB testnet**, using a throwaway
 wallet. 🔒 Never screenshot a wallet holding real funds, and never capture a recovery phrase — the
@@ -125,6 +148,8 @@ onboarding shot must be the phrase screen with the words **blurred or a decoy**,
 
 Shot 3 is the differentiator — make it the one that reads best. Shot 5 is the one that signals
 *this team thinks about user safety*, which matters more to a reviewer than the crypto story.
+
+</details>
 
 Promo tiles are already built in `brand/store/` — upload the `-white-bg` or `-purple-bg` variants,
 **never** `-transparent` (see `brand/README.md`).
