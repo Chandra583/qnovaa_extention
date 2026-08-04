@@ -534,11 +534,18 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
       **Unblocked by evidence, not optimism** ([[zknox-eval]]): our `@noble` ml_dsa44 signature
       verifies against ZKNOX's NIST-standard `ZKNOX_dilithium.sol` at **8,102,658 gas**, with a
       tampered-signature test rejecting; BSC-testnet block limit measured at 100,195,405.
-  - [ ] 1.9.6.1 **ML-DSA public-key expansion in TypeScript.** 1,312-byte raw pk →
+  - [x] 1.9.6.1 **ML-DSA public-key expansion in TypeScript.** ✅ DONE 2026-08-04 —
+        `packages/core/src/pq/mldsa-onchain.ts` + 8 KAT tests. 1,312-byte raw pk →
         `PubKey{aHat, tr, t1}` (NTT-domain Â, `tr = SHAKE256(pk,64)`, `t1` scaled by 2^d then NTT).
-        `@noble` exposes none of this. KAT-tested against ZKNOX's Python reference.
+        Matches ZKNOX's Python **byte-for-byte**, and a key expanded by this TypeScript verifies
+        against their Solidity at **8,097,443 gas** with a tampered-signature test rejecting.
         🔒 NIST path only — SHAKE128/256. Their `pk_for_eth()` DEFAULTS to Keccak (ETHDilithium);
         a key expanded that way fails verification with **no diagnostic**.
+        ⚠️ Two encoding traps found and fixed here, both silent: `compact_256` packs
+        **LSB-first** (first coefficient in the LOW 32-bit lane — packing MSB-first yields a
+        well-formed key the verifier rejects with no explanation); and `ExpandA`'s seed is
+        `ρ ‖ byte(column) ‖ byte(row)`, column first.
+        Needed `@noble/hashes` 2.2.0 — no approved source has SHAKE ([[SECURITY]] §3).
   - [ ] 1.9.6.2 Deploy `ZKNOX_dilithium` to BSC testnet; **pin the address** and assert it in a
         test. 🔒 `ZKNOX_ethdilithium` is a non-standard-hash sibling — a silent swap would forfeit
         the FIPS-204 claim while still appearing to work.

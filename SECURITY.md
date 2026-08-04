@@ -234,6 +234,25 @@ an independent source, and never let a matching symbol stand in for that.
   context fails to verify without it, which round-3 SPHINCS+ cannot reproduce (it has no context
   concept). Reproduce with `node tools/pq-kat/generate-vectors.mjs`.
 
+### `@noble/hashes` — pinned **2.2.0** (SHAKE only, PUBLIC-key data only)
+- **Used for:** `SHAKE256` and `SHAKE128`, in `pq/mldsa-onchain.ts` — expanding an ML-DSA-44
+  **public** key into the form an on-chain verifier consumes (phases.md 1.9.6.1, ADR-026).
+  `tr = SHAKE256(pk, 64)`; `ExpandA` rejection-samples a `SHAKE128` stream.
+- **Why it was unavoidable:** no already-approved source provides SHAKE. WebCrypto has none;
+  `ethers` has none; **`hash-wasm` offers SHA3 and Keccak but not SHAKE** — different padding, so
+  not substitutable; and `@noble/post-quantum`'s `_crystals` XOF is nonce-domain-separated (tested:
+  its output does not equal `SHAKE256(pk,64)`). 🔒 [[rules]] §1 forbids hand-rolling the primitive,
+  correctly, so the remaining option was to declare this dependency. Founder-approved 2026-08-04.
+- **Supply-chain exposure: effectively zero.** It is **already in the tree** as a direct dependency
+  of the approved `@noble/post-quantum` 0.6.1, same vendor, same version line — its SHAKE code
+  executes today every time PQ Lab runs. Declaring it adds a line to `package.json`, not code to
+  `node_modules`. Pinned exact.
+- 🔒 **Scope limit:** used ONLY on public-key material. No seed, no secret, no signing goes through
+  it. This is why `pq/mldsa-onchain.ts` may live in core and be called from the main thread — see
+  its header.
+- **Audit status:** not independently audited. Same posture as `@noble/post-quantum`, and it falls
+  inside the same crypto Phase 1 audit scope ([[product]] §6).
+
 ### `knip` 6.29.0 — dev-only, never shipped
 - **Why:** ESLint cannot see dead **exports**. `no-unused-vars` reports unused *locals*, so five
   dead items passed `lint --max-warnings 0` for months and were only caught by a manual audit.
@@ -363,8 +382,23 @@ alongside the 1.3 Touch ID hardware matrix and the real BSC-testnet send.
 | **Run by** | Founder |
 | **Result** | **NOTHING FOUND** — all 8 checks above clean |
 | **Artefact** | `release/qnovaa-0.1.0.zip` |
-| **SHA-256** | `4134103cc98a163d996e24dbf1e4ecc9c28f164695dbcb56dcc4eff37b068c4b` |
+| **SHA-256 (as uploaded)** | `4134103cc98a163d996e24dbf1e4ecc9c28f164695dbcb56dcc4eff37b068c4b` |
+| **dist content digest** | `7e47e95c1637af4849b7651b4ba60cf15d05a137f1c2ff409d795ef01d8d7e31` |
 | **Source commit** | `6ff391a41035f79b3085388658405d61b4595d0d` (manifest v0.1.0) |
+
+⚠️ **Why there are two hashes now (added 2026-08-04).** Re-running `pnpm release:package` produces a
+**different zip SHA from identical code** — `zip` records timestamps, so the archive envelope
+changes even when nothing inside it does. That happened during 1.9.6.1 and briefly made the record
+above look stale. The **zip SHA identifies the upload**; the **dist content digest identifies the
+code**, and is what actually carries the security claim. Recompute it with:
+
+```bash
+cd apps/extension/dist && find . -type f | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256
+```
+
+🔒 If the content digest is unchanged, the red-team result still holds no matter how many times the
+zip is rebuilt. If it changes, a new hour is owed — regardless of what the zip SHA says. Vite
+content-addresses its asset filenames, so a changed bundle is also visible as a renamed asset.
 
 The extension was reloaded at `chrome://extensions` before testing, confirming the hour ran against
 v0.1.0 rather than a cached earlier snapshot.
