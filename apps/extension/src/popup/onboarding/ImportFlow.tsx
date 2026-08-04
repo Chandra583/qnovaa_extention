@@ -18,7 +18,8 @@ import { Button, Field, Notice, Screen } from '../ui';
 interface Props {
   readonly client: VaultClient;
   readonly enrolPasskey: (client: VaultClient) => Promise<PrfEnrollment | undefined>;
-  readonly onDone: (address: string) => void;
+  /** Address plus its 4-byte descriptor — see the note on CreateFlow's `onDone`. */
+  readonly onDone: (address: string, descriptor: string) => void;
   readonly onCancel: () => void;
 }
 
@@ -73,10 +74,10 @@ export function ImportFlow({ client, enrolPasskey, onDone, onCancel }: Props): R
       } catch {
         prf = undefined;
       }
-      const { address } = await client.importWallet(words.join(' '), passphrase, prf);
+      const { address, descriptor } = await client.importWallet(words.join(' '), passphrase, prf);
       setDraft(''); // 🔒 wipe the typed phrase
       setPassphrase('');
-      onDone(address);
+      onDone(address, descriptor);
     } catch {
       // 🔒 the worker rejects a bad checksum; never echo the phrase back
       setNotice('That recovery phrase is not valid.');

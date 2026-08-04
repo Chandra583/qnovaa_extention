@@ -16,6 +16,7 @@ import { useCallback, useState, type ReactElement } from 'react';
 import type { PrfEnrollment } from '@qnovaa/core';
 import type { CreatedWallet, VaultClient } from '../vault/client';
 import { Alert, Button, Field, Notice, PhraseList, Screen } from '../ui';
+import { DerivationRail } from './DerivationRail';
 import { QUIZ_WORDS, ordinal, pickQuizPositions } from './quiz';
 
 type Step = 'secure' | 'write-down' | 'quiz';
@@ -23,7 +24,12 @@ type Step = 'secure' | 'write-down' | 'quiz';
 interface Props {
   readonly client: VaultClient;
   readonly enrolPasskey: (client: VaultClient) => Promise<PrfEnrollment | undefined>;
-  readonly onDone: (address: string) => void;
+  /**
+   * Hands back the address AND its 4-byte descriptor. The descriptor was already on `wallet` and
+   * was being discarded here; the done screen needs it to name the scheme that derived the
+   * address, rather than hardcoding "ECDSA" and hoping that stays true.
+   */
+  readonly onDone: (address: string, descriptor: string) => void;
   readonly onCancel: () => void;
 }
 
@@ -97,9 +103,9 @@ export function CreateFlow({ client, enrolPasskey, onDone, onCancel }: Props): R
       }
       // 🔒 ONLY NOW does anything touch the disk (task 1.4.2.3).
       await client.commit(wallet.envelope);
-      const address = wallet.address;
+      const { address, descriptor } = wallet;
       forget();
-      onDone(address);
+      onDone(address, descriptor);
     } catch {
       setNotice('Verification failed.');
     } finally {
@@ -179,6 +185,13 @@ export function CreateFlow({ client, enrolPasskey, onDone, onCancel }: Props): R
           <PhraseList words={words} />
           {/* 🔒 There is deliberately NO copy button here (rules.md §1). Do not add one. */}
           <p className="faint">No copy button — other apps can read your clipboard.</p>
+          {/*
+            🔒 The rail sits BELOW the list and outside it. `e2e/helpers.ts` reads every word via
+            `getByTestId('mnemonic').locator('li').allInnerTexts()`, so anything rendered inside a
+            phrase <li> would corrupt the words read by every quiz in every spec. It also takes no
+            secret — see DerivationRail's header.
+          */}
+          <DerivationRail stage="phrase" wordCount={words.length} />
         </div>
       </Screen>
     );

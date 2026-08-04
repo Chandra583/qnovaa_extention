@@ -16,15 +16,17 @@
  * master seed derives every future scheme's keys, so today's twelve words already back up the
  * post-quantum accounts that don't exist yet (§6).
  */
-import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
-import type { PrfEnrollment } from '@qnovaa/core';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { type PrfEnrollment, decodeDescriptor, hexToBytes } from '@qnovaa/core';
 import { VaultClient } from '../popup/vault/client';
 import { ChromeStorageAdapter } from '../popup/vault/storage';
 import { enrolPasskey } from '../popup/auth/enrol';
 import { isPasskeyAvailable, type PasskeyMeta } from '../popup/auth/webauthn';
 import { CreateFlow } from '../popup/onboarding/CreateFlow';
+import { DerivationRail } from '../popup/onboarding/DerivationRail';
 import { ImportFlow } from '../popup/onboarding/ImportFlow';
-import { Button, Mark } from '../popup/ui';
+import { schemeLabel } from '../popup/schemes';
+import { Badge, Button, Mark } from '../popup/ui';
 
 type Route = 'welcome' | 'create' | 'import' | 'done';
 
@@ -51,6 +53,8 @@ export function Onboarding(): ReactElement {
   const [passkey, setPasskey] = useState<PasskeyMeta | null>(null);
   const [available, setAvailable] = useState(false);
   const [address, setAddress] = useState<string | null>(null);
+  /** The account's 4-byte descriptor, so the done screen can name the scheme rather than guess. */
+  const [descriptor, setDescriptor] = useState<string | null>(null);
 
   useEffect(() => {
     const client = new VaultClient(new ChromeStorageAdapter());
@@ -76,9 +80,42 @@ export function Onboarding(): ReactElement {
     [available, passkey],
   );
 
-  const onDone = useCallback((addr: string): void => {
+  const onDone = useCallback((addr: string, desc: string): void => {
     setAddress(addr);
+    setDescriptor(desc);
     setRoute('done');
+  }, []);
+
+  /**
+   * Names the scheme that derived the address. Same decode-with-fallback shape as
+   * `ReceiveScreen` — a malformed descriptor degrades to the truth we do know rather than to a
+   * blank or a lie.
+   */
+  const addressScheme = useMemo((): string => {
+    if (descriptor === null) return 'ECDSA';
+    try {
+      return schemeLabel(decodeDescriptor(hexToBytes(descriptor)).scheme);
+    } catch {
+      return 'ECDSA';
+    }
+  }, [descriptor]);
+
+  /**
+   * Opens the wallet popup, so the flow ends somewhere instead of at "you can close this tab".
+   *
+   * 🔒 `chrome.action.openPopup()` needs NO new permission — the manifest already declares
+   * `action`, and permissions stay `["storage"]`. It is nonetheless not guaranteed: it requires a
+   * user gesture and is unavailable in some Chrome builds, so a failure falls back to closing the
+   * tab, with the pin hint left on screen as the durable instruction.
+   */
+  const openWallet = useCallback((): void => {
+    void (async (): Promise<void> => {
+      try {
+        await chrome.action.openPopup();
+      } catch {
+        window.close();
+      }
+    })();
   }, []);
 
   const client = clientRef.current;
@@ -128,12 +165,37 @@ export function Onboarding(): ReactElement {
           <h1 className="display display--sm">You&apos;re set.</h1>
           <p className="lede">Your wallet lives in this browser. Nothing left this device.</p>
           <div className="card" style={{ marginTop: 20 }}>
-            <span className="label">Your first address</span>
+            <div className="done__addr-head">
+              <span className="label">Your first address</span>
+              {/*
+                🔒 The badge is a SIBLING of the address, never a child. `e2e/helpers.ts` returns
+                `getByTestId('address').textContent()` and four webauthn assertions compare that
+                string against the popup — any text inside this <p> breaks all of them. The testid
+                is `done-scheme`, NOT `scheme-badge`: receive.spec.ts owns that one.
+              */}
+              <Badge data-testid="done-scheme">{addressScheme}</Badge>
+            </div>
             <p data-testid="address" className="address">
               {address}
             </p>
           </div>
-          <p className="faint" style={{ marginTop: 20 }}>
+
+          <p className="faint" style={{ marginTop: 14 }}>
+            Derived with {addressScheme} — the same twelve words also derive your post-quantum keys.
+          </p>
+
+          {/* The branch: one seed, two algorithms. This is the answer to "which one made this?" */}
+          <div style={{ marginTop: 18 }}>
+            <DerivationRail stage="full" wordCount={12} />
+          </div>
+
+          <div style={{ marginTop: 22 }}>
+            <Button data-testid="open-wallet" onClick={openWallet}>
+              Open my wallet
+            </Button>
+          </div>
+
+          <p className="faint" style={{ marginTop: 14 }}>
             Pin QNovaa to your toolbar — click the puzzle-piece icon, then the pin. You can close
             this tab.
           </p>

@@ -426,6 +426,24 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
            gating needs PRIVATE visibility + a trusted-tester Google Group. RELEASE.md documents
            both and recommends private for a build that can move real money. -->
 
+- [x] 1.8.6 **Onboarding derivation rail + scheme on the done screen** — ✅ DONE 2026-08-04.
+      Answers the question a reasonable user asks at the twelve-word screen: *"is this the
+      post-quantum part?"* It is not — the words are BIP-39. The rail shows the real chain
+      (128 bits → 12 words → one seed → **ECDSA secp256k1** for the address **and ML-DSA-44** for
+      PQ Lab), which is [[product]]'s "one seed, every era" made visible at the one moment the user
+      is paying full attention. The done screen now names the scheme that actually derived the
+      address (decoded from the descriptor, not hardcoded) and ends on **Open my wallet** instead
+      of "you can close this tab".
+      🔒 No cryptographic change whatsoever — presentation only.
+      🔒 `DerivationRail` takes a stage name and a word count. Its bit pattern is DECORATIVE and
+      generated locally; it never receives the real entropy or seed. Do not "improve" that.
+      ⚠️ Three traps this had to route around, each of which fails silently:
+      the rail must live OUTSIDE the phrase `<ol>` (`helpers.ts` reads `<li>` inner text, so
+      anything inside corrupts every quiz in all 12 specs); the scheme badge must be a SIBLING of
+      `[data-testid="address"]` (four webauthn assertions compare its `textContent` against the
+      popup); and it persists nothing (two exact storage-key assertions plus a field allowlist).
+      +1 e2e case asserting all three, so the next person cannot undo them by accident.
+      Framer Motion 12.43.0, onboarding-tab only — popup bundle unchanged ([[SECURITY]] §3).
 - [x] 1.8.5 Network selection & mainnet opt-in — ⚠️ BUILD THIS FIRST of the 1.8 tasks. Added
       2026-07-16: the DONE-when below has ALWAYS required "an explicit opt-in switch for mainnet",
       [[rules]] §1 and [[prd]] FR-5.3 both mandate it, and NO task ever delivered it — 1.8 was

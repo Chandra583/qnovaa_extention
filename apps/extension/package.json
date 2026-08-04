@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@qnovaa/core": "workspace:*",
+    "framer-motion": "12.43.0",
     "qrcode": "1.5.4",
     "react": "19.2.7",
     "react-dom": "19.2.7",

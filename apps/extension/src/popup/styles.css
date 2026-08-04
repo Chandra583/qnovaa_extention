@@ -304,6 +304,94 @@ body.page-onboarding {
   grid-template-columns: repeat(3, 1fr);
 }
 
+/* ── the derivation rail: where the twelve words actually come from ── */
+
+/* Quiet by construction. It sits under the recovery phrase and must never compete with it —
+   the write-down screen has exactly one job. Tokens only; no new colours. */
+.rail {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  margin-top: 2px;
+}
+
+.rail__steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 9px;
+}
+
+/* The connecting spine — a hairline that makes the steps read as one derivation, not a list. */
+.rail__step {
+  position: relative;
+  padding-left: 15px;
+}
+
+.rail__step::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.rail__step:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 12px;
+  bottom: -9px;
+  width: 1px;
+  background: var(--border-strong);
+}
+
+.rail__label {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--text);
+}
+
+/* Decorative bits. 🔒 NOT the real entropy — see DerivationRail.tsx. Clipped so it reads as a
+   texture rather than as something a user might try to write down. */
+.rail__mono {
+  display: block;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-faint);
+  letter-spacing: 0.14em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.rail__detail {
+  display: block;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-dim);
+  margin-top: 2px;
+}
+
+/* The address and its scheme badge share a row: the badge answers "which algorithm made this?"
+   without ever entering the address element itself. */
+.done__addr-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 5px;
+}
+
+.done__addr-head .label {
+  margin-bottom: 0;
+}
+
 .ob__done-mark {
   margin-bottom: 16px;
 }

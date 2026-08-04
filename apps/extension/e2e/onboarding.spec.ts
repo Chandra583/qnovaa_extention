@@ -264,3 +264,49 @@ test('🔒 the mnemonic never reaches storage, and there is no copy button', asy
     await context.close();
   }
 });
+
+test('the derivation rail explains where the words came from, and the done screen names the scheme', async () => {
+  const { context, extensionId } = await launchExtension();
+  try {
+    const page = await openOnboarding(context, extensionId);
+    await addAuthenticator(page, true);
+    await page.reload();
+
+    // Walk to the write-down screen by hand — createWallet() blows past it.
+    await page.getByTestId('goto-create').click();
+    await page.getByTestId('passphrase').fill('correct horse battery');
+    await page.getByTestId('passphrase-confirm').fill('correct horse battery');
+    await page.getByTestId('create').click();
+    await expect(page.getByTestId('mnemonic')).toBeVisible({ timeout: 20_000 });
+
+    // The rail is present and OUTSIDE the phrase list — the words must stay clean, because
+    // helpers.readMnemonic reads <li> inner text and every quiz in every spec depends on it.
+    await expect(page.getByTestId('derivation-rail')).toBeVisible();
+    expect(await page.getByTestId('mnemonic').locator('[data-testid="derivation-rail"]').count()).toBe(0);
+    const words = await page.getByTestId('mnemonic').locator('li').allInnerTexts();
+    expect(words).toHaveLength(12);
+    for (const word of words) expect(word).toMatch(/^[a-z]+$/);
+
+    // 🔒 The rail must not leak anything writable-down. It names BIP-39, not a seed.
+    await expect(page.getByTestId('derivation-rail')).toContainText('BIP-39');
+
+    await page.getByTestId('wrote-it-down').click();
+    await completeQuiz(page, words);
+
+    // Done screen: the scheme that actually derived the address, from the descriptor.
+    await expect(page.getByTestId('address')).toHaveText(/^0x[0-9a-fA-F]{40}$/, { timeout: 20_000 });
+    await expect(page.getByTestId('done-scheme')).toHaveText('ECDSA');
+    await expect(page.getByTestId('open-wallet')).toBeVisible();
+
+    // 🔒 The badge is a SIBLING of the address, never inside it — four webauthn assertions
+    // compare that element's textContent against the popup.
+    expect(await page.getByTestId('address').locator('[data-testid="done-scheme"]').count()).toBe(0);
+    await expect(page.getByTestId('address')).toHaveText(/^0x[0-9a-fA-F]{40}$/);
+
+    // 🔒 And none of this persisted anything new.
+    const dump = await storageDump(page);
+    expect(Object.keys(dump).sort()).toEqual([PASSKEY_KEY, META_KEY, VAULT_KEY].sort());
+  } finally {
+    await context.close();
+  }
+});

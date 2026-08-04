@@ -119,6 +119,27 @@ Allowed crypto sources are **exhaustive**. Anything not listed here is banned un
   refuse raw bytes (`z.instanceof(CryptoKey)` — ADR-009).
 - **Audit status:** widely used; validation library, no key material.
 
+### `framer-motion` — pinned **12.43.0** — UI, NOT crypto (onboarding tab only)
+- **Used for:** the derivation rail on the create-wallet screens — the animation that explains
+  BIP-39 entropy → 12 words → one seed → ECDSA **and** ML-DSA-44 (phases.md 1.8.6).
+- **Why:** the product's central property — one seed covering both eras — was invisible at the
+  moment users most want it explained, and a reasonable person reading twelve words assumes they
+  are the post-quantum part. Founder-approved 2026-08-04 over a CSS-only build.
+- 🔒 **Touches no key material.** `DerivationRail` receives a stage name and a word count. The bit
+  pattern it renders is **decorative and generated locally** — never the real entropy, never the
+  seed. Passing the real values in to make it "authentic" would put key material in the DOM of the
+  highest-value screen in the product (PD-1). The component header says so.
+- 🔒 **Never in the popup bundle.** It is imported only by `CreateFlow`/`ImportFlow`, which only the
+  full-tab onboarding renders. Measured: popup 138.8 → 138.2 kB (unchanged); onboarding 10.4 →
+  130.9 kB raw / 42.2 kB gzip, paid once on install.
+- 🔒 **CSP-safe, verified empirically:** `grep -rE '\beval\(|new Function\(' apps/extension/dist`
+  is clean, so `script-src 'self' 'wasm-unsafe-eval'` is not relaxed.
+- ⚠️ **Reduced motion is NOT inherited.** `styles.css`'s `prefers-reduced-motion` block kills CSS
+  `animation`/`transition` with `!important`, but Framer writes inline styles and ignores it.
+  Every animated node calls `useReducedMotion()` and renders its resting state instead. Any future
+  Framer usage must do the same — the CSS safety net does not cover it.
+- **Audit status:** widely used; no independent audit. Acceptable because it touches no secret.
+
 ### `qrcode` — pinned **1.5.4** · `jsqr` — pinned **1.4.0** (dev-only) — UI, NOT crypto
 - **Used for:** rendering a wallet ADDRESS as a QR code on the receive screen (task 1.5.2). `jsqr`
   is dev-only, used solely to prove `decode(encode(address)) === address` in a unit test.
@@ -402,6 +423,12 @@ red-teamed commit `6ff391a` was rebuilt in a clean worktree and its dist digest 
 Tree-shaking excludes the new module and dependency because the extension does not reference them,
 so the shipped bundle is unchanged and this record still applies. That is a measurement, not an
 assumption; repeat it with `git worktree add --detach <dir> <commit>` before trusting it again.
+
+⚠️ **SUPERSEDED FOR v0.1.1 (2026-08-04).** phases.md 1.8.6 changed the onboarding UI, so the dist
+digest moved to `e8a7d1ffc2f6a3bac17768db184af6e09612b5ec58f3200093e8fa4f7020b037`. **The record
+above covers v0.1.0 ONLY** — the artefact already submitted to the Web Store. 🔒 A fresh red-team
+hour is owed before any v0.1.1 upload; the onboarding path is exactly where the mnemonic lives, so
+this is not a formality.
 
 🔒 If the content digest is unchanged, the red-team result still holds no matter how many times the
 zip is rebuilt. If it changes, a new hour is owed — regardless of what the zip SHA says. Vite
