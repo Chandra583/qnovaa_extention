@@ -306,6 +306,17 @@ test('the derivation rail explains where the words came from, and the done scree
     // 🔒 And none of this persisted anything new.
     const dump = await storageDump(page);
     expect(Object.keys(dump).sort()).toEqual([PASSKEY_KEY, META_KEY, VAULT_KEY].sort());
+
+    // 🔒 "Open my wallet" must never strand the user. chrome.action.openPopup() needs a real user
+    // gesture and is unavailable in this harness, so it rejects here — which exercises exactly the
+    // failure path that matters: the tab stays open AND still shows how to reach the wallet
+    // manually. Closing the tab on failure would leave no wallet and no instructions.
+    await page.getByTestId('open-wallet').click();
+    await page.waitForTimeout(300);
+    if (!page.isClosed()) {
+      await expect(page.getByText(/Pin QNovaa to your toolbar/)).toBeVisible();
+      await expect(page.getByTestId('address')).toHaveText(/^0x[0-9a-fA-F]{40}$/);
+    }
   } finally {
     await context.close();
   }

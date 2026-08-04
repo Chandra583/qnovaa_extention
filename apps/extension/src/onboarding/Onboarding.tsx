@@ -101,20 +101,38 @@ export function Onboarding(): ReactElement {
   }, [descriptor]);
 
   /**
-   * Opens the wallet popup, so the flow ends somewhere instead of at "you can close this tab".
+   * Opens the wallet popup and dismisses this tab, so the flow ends somewhere instead of leaving
+   * a finished setup page behind the popup.
    *
-   * 🔒 `chrome.action.openPopup()` needs NO new permission — the manifest already declares
-   * `action`, and permissions stay `["storage"]`. It is nonetheless not guaranteed: it requires a
-   * user gesture and is unavailable in some Chrome builds, so a failure falls back to closing the
-   * tab, with the pin hint left on screen as the durable instruction.
+   * 🔒 NO NEW PERMISSION. `chrome.action.openPopup()` works because the manifest declares `action`;
+   * `tabs.getCurrent`/`tabs.remove` need no permission either (only *reading* other tabs' URLs
+   * does). Permissions stay exactly `["storage"]` — same reasoning as `chrome.tabs.create` in the
+   * service worker.
+   *
+   * ⚠️ ORDER MATTERS, AND SO DOES THE FAILURE PATH. A Chrome action popup closes when it loses
+   * focus, and removing the active tab shifts focus — so the tab is removed only AFTER
+   * `openPopup()` has resolved, and only if it resolved. If the popup could not be opened (it
+   * needs a user gesture and is unavailable in some builds), the tab is deliberately LEFT OPEN:
+   * closing it would strand the user with no wallet and no instructions, whereas the page still
+   * carries the "pin QNovaa to your toolbar" hint.
    */
   const openWallet = useCallback((): void => {
     void (async (): Promise<void> => {
       try {
         await chrome.action.openPopup();
       } catch {
-        window.close();
+        return; // 🔒 leave the tab and its pin hint in place — see above
       }
+      try {
+        const tab = await chrome.tabs.getCurrent();
+        if (tab?.id !== undefined) {
+          await chrome.tabs.remove(tab.id);
+          return;
+        }
+      } catch {
+        // fall through to the plain-window close
+      }
+      window.close();
     })();
   }, []);
 
