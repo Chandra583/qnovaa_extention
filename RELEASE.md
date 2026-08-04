@@ -169,5 +169,11 @@ Owed by the founder, not by code:
 - **1.8.1** store listing — remaining: the **privacy policy page on qnovaa.com** (the store rejects
   a wallet without a reachable policy URL), screenshots, and the data-usage certification decision
   flagged in *Privacy practices* above. Assets, name, description and the justification text are done.
-- Set `VITE_SENTRY_DSN` and `VITE_FEEDBACK_URL` in the release build environment
+- ⚪ **OPTIONAL as of 2026-08-04** — `VITE_SENTRY_DSN` and `VITE_FEEDBACK_URL`. The founder chose to
+  ship without env vars to move faster; verified that a build with **no `.env` at all** passes
+  `release:package` with 0 warnings. See `deploy-runbook.md` §2.0 for what each costs.
+  ⚠️ **But note the knock-on:** the staged-rollout table above gates promotion on "crash-free
+  sessions ≥ 99.5% (Sentry)". With no DSN that number does not exist. Either set the DSN before
+  stage 2, or amend that criterion — do not leave a numeric gate that nothing feeds.
 - Confirm the Step 1.8 DONE-when: a thrown test error reaches Sentry with no PII
+  *(only applicable once a DSN is set — Step 1.8 cannot be marked DONE without it)*

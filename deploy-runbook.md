@@ -36,7 +36,7 @@ cohort.** Do not widen before tightening.
 
 ---
 
-## Phase 1 — the history proxy
+## Phase 1 — the history proxy *(OPTIONAL — see §2.0 before doing this)*
 
 ### 1.1 DNS (do this first — see trap 1)
 
@@ -83,7 +83,35 @@ general-purpose Etherscan key. That is the whole security property.
 
 ## Phase 2 — the release build
 
-### 2.1 Env vars — ⚠️ path matters, failure is silent
+### 2.0 🚀 Shipping WITHOUT env vars — a supported path (founder decision, 2026-08-04)
+
+**You can submit today with no `.env` at all.** Verified: build ✓, `pnpm release:package` 0
+warnings, valid zip. All three vars fail safe when absent. Phase 1 (the proxy) and §2.1 below are
+then **optional** — skip to §2.2.
+
+What each one costs you if you ship without it:
+
+| Unset | Cost | Severity |
+|---|---|---|
+| `VITE_FEEDBACK_URL` | The feedback entry point is hidden. Testers reach you some other way. | Low — collect feedback over the channel you already use |
+| `VITE_HISTORY_PROXY_URL` | **Incoming transfers do not appear.** Activity shows outbound only, with an honest "add your Etherscan API key" notice. Users *can* paste their own key. | Medium — the first tester who receives tBNB and sees nothing will report it as a bug |
+| `VITE_SENTRY_DSN` | **No crash reporting.** | ⚠️ **See below — this one has a hidden cost** |
+
+⚠️ **The Sentry one breaks a gate you already wrote.** The staged rollout in [[RELEASE]] promotes
+20 → 100 → 500 on "crash-free sessions ≥ 99.5% (Sentry)". With no DSN there is no such number, so
+that criterion is unmeasurable and the promotion decision becomes a guess. Two honest options —
+pick one deliberately rather than discovering it at stage 2:
+- Set the DSN (it is ~10 minutes: create a project, copy the Client Key), **or**
+- Amend the rollout criteria to something you *can* measure at this stage, and say so in
+  [[RELEASE]]. Do not leave a numeric gate in the plan that nothing feeds.
+
+🔒 Whichever you choose, none of this blocks **1.7.5** — the red-team hour is owed regardless, and
+it is the only true blocker to uploading.
+
+**Adding them later is cheap.** Set the var, rebuild, bump the patch version, upload a new version.
+Users auto-update. Nothing about shipping without them is a one-way door.
+
+### 2.1 Env vars — OPTIONAL. ⚠️ If you do set them, path matters and failure is silent
 
 Create **`apps/extension/.env`**. 🔒 **Not the repo root.** `vite.config.ts` sets no `envDir`, so
 Vite reads from its own directory; a repo-root `.env` is ignored *entirely*. Verified 2026-08-03 by
@@ -111,6 +139,8 @@ pnpm release:package        # must print 0 warnings
 ### 2.3 Verify the env vars actually landed
 
 Never trust that a `.env` was read — check the artifact:
+
+*(Skip if you chose §2.0 and set nothing — there is nothing to verify.)*
 
 ```bash
 grep -rc 'history.qnovaa.com' apps/extension/dist/assets/ | grep -v ':0'   # must match
