@@ -39,8 +39,14 @@ comparing the two is the cheapest possible red flag to avoid.
 ## 2. Detailed description — paste verbatim
 
 ```
-QNovaa is a self-custody crypto wallet built for the transition to post-quantum cryptography —
-without pretending that transition has already happened.
+QNovaa is a self-custody wallet that ships real post-quantum cryptography — the kind you can run
+yourself, today, and check with your own eyes.
+
+Open PQ Lab and produce a genuine ML-DSA-44 signature. That is NIST FIPS 204, a finalised
+post-quantum standard, running on your own device, keyed from your own recovery phrase. The wallet
+verifies it offline and shows you both it and a classical ECDSA signature over the same message,
+side by side — 2,420 bytes against 65. Most wallets contain no post-quantum code at all. This one
+runs it every time you open that screen.
 
 Your keys never leave your device. They are generated locally, encrypted with AES-256-GCM, and
 unlocked with your passkey. The decrypted vault lives only inside a dedicated Web Worker and is
@@ -60,28 +66,33 @@ WHAT YOU CAN DO TODAY
 • Optionally show incoming transfers, off by default until you turn it on
 
 
-THE POST-QUANTUM PART — STATED PRECISELY
+WHY THIS MATTERS
 
 A quantum computer capable of breaking today's signatures does not exist yet. When one does, every
-public key ever exposed on a blockchain becomes a target — and blockchains never forget. That is
-why the migration has to start before it is urgent.
+public key ever exposed on a blockchain becomes a target — and blockchains never forget. Funds
+sitting at an address whose public key is already published are exposed retroactively. That is why
+the migration has to start before it is urgent, and why the engineering has to be real before the
+marketing is.
 
-QNovaa ships PQ Lab: a screen where you produce a genuine ML-DSA-44 signature (NIST FIPS 204, a
-final standard) on your own device, derived from your own recovery phrase, and watch the wallet
-verify it offline. The same message is signed with classical ECDSA at the same time, so you can see
-both together. It runs on BNB testnet only.
+QNovaa is built so that adopting post-quantum signatures needs no rewrite and no user migration.
+Every account already carries a crypto-agility descriptor identifying its scheme. Your recovery
+phrase already derives post-quantum keys — the same twelve words, no new backup. The signing
+interface returns a bundle of signatures rather than one, so a second algorithm is an addition, not
+a redesign. PQ Lab is that machinery running end to end, in public, on testnet.
 
-Being direct about what that is and is not:
 
-• Your funds are secured by ECDSA today, not by post-quantum cryptography.
-• PQ Lab is a demonstration. It holds no funds, has no address, and cannot send a transaction.
+WHERE THE LINE IS
+
+We would rather be precise than sell you a word we cannot back:
+
+• Your funds are secured by ECDSA today. Post-quantum signing runs alongside it, not underneath it.
+• PQ Lab signs messages, not transactions. It holds no funds, has no address, and cannot send.
 • Nothing post-quantum is verified on any blockchain by QNovaa.
-• "Quantum-ready" means the architecture is built to adopt post-quantum signatures without a
-  rewrite or a user migration — every account already carries a crypto-agility descriptor, and your
-  recovery phrase already covers future post-quantum accounts.
+• It runs on BNB testnet only — enforced in the cryptographic core, not by a setting.
 
-We would rather tell you this plainly than sell you a word like "quantum-proof" that no wallet on
-earth can currently back.
+"Quantum-ready" is the honest word for this, and it is the one we use. Anyone selling you
+"quantum-proof" for a wallet holding real money on a public chain today is describing something
+that does not exist yet.
 
 
 PERMISSIONS

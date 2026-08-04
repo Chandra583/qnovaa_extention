@@ -28,9 +28,26 @@ A **self-custody** wallet. There is no server, no account, and no recovery desk.
 is the whole asset: whoever holds it holds the funds, and if the user loses it *and* every recovery
 path, the funds are gone. We reduce that risk; we cannot eliminate it ([[product]] §9.10).
 
-**The MVP ships ECDSA secp256k1 only.** There is **zero** post-quantum signing in this build. The
-architecture is PQ-*ready* (one seed, a scheme byte, a signer registry — [[architecture]] §4);
-production PQ waits on a third-party audit ([[product]] §6).
+**Every transaction is signed with ECDSA secp256k1.** Funds are ECDSA-secured, full stop —
+`tx/sign.ts:34` collapses the bundle into an `ethers.Signature` (65 B, secp256k1), which is what an
+EOA transaction structurally is (ADR-024).
+
+⚠️ **Corrected 2026-08-04.** This paragraph previously read *"There is **zero** post-quantum signing
+in this build."* That was written before ADR-022 and is **false**: `MlDsaSigner` (0x01) compiles
+into the shipped crypto worker and **PQ Lab performs real ML-DSA-44 signing in every build**,
+including the store build. What is true is narrower and must be stated precisely:
+
+- ✅ **Real PQ signing ships** — ML-DSA-44 (FIPS 204 final), key derived from the BIP-39 master seed,
+  signed and verified in-wallet. Not a mock, not a stub.
+- 🔒 **It signs MESSAGES, never transactions** — EIP-191 personal-sign, so the digest is
+  structurally incapable of being a transaction hash. No account, no address, nothing persisted.
+- 🔒 **Testnet only** — `mldsa.ts:52` refuses every chainId but 97, at the core level.
+- 🔒 **Nothing PQ is verified on-chain** (ADR-025), and no PQ path touches mainnet funds before the
+  third-party audit ([[product]] §6).
+
+The architecture is PQ-*ready* (one seed, a scheme byte, a signer registry — [[architecture]] §4).
+🔒 The distinction that keeps every claim honest: **PQ signing exists and works; PQ does not yet
+secure funds.** Understating the first is as much an integrity error as overstating the second.
 
 ---
 
