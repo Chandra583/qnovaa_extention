@@ -11,6 +11,31 @@ suffixes. `0.1.0-beta.1` is not a thing the Web Store will accept; use `0.1.0.1`
 
 ## [Unreleased]
 
+## [0.1.1] — 2026-08-04
+
+Onboarding now explains where your keys come from. No cryptographic change.
+
+### Added
+
+- **Derivation rail** (1.8.6): the create-wallet screens now show the real chain — 128 bits of
+  entropy → 12 words (BIP-39) → one 64-byte seed → **ECDSA secp256k1** for your address **and**
+  **ML-DSA-44** for PQ Lab. This answers the question the old screen invited: *"twelve words — is
+  that the post-quantum part?"* It is not, and the true answer is the better story: one seed
+  already covers both eras.
+  🔒 The bit pattern shown is **decorative and generated locally** — never the real entropy, never
+  the seed. Key material does not enter the DOM of the backup screen.
+- **The scheme on the final screen**: the address now carries the algorithm that derived it,
+  decoded from the account descriptor rather than hardcoded — so it stays true if that ever
+  changes.
+- **"Open my wallet"** ends onboarding by opening the popup and dismissing the setup tab, instead
+  of leaving a finished page behind. If the popup cannot be opened, the tab is deliberately left
+  in place with its pin instructions rather than stranding you with neither.
+
+### Changed
+
+- Nothing about signing, storage, permissions, or the vault format. Permissions remain `storage`
+  only; the wire protocol is untouched.
+
 ## [0.1.0] — 2026-07-31
 
 First Chrome Web Store release.

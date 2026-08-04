@@ -307,13 +307,18 @@ test('the derivation rail explains where the words came from, and the done scree
     const dump = await storageDump(page);
     expect(Object.keys(dump).sort()).toEqual([PASSKEY_KEY, META_KEY, VAULT_KEY].sort());
 
-    // 🔒 "Open my wallet" must never strand the user. chrome.action.openPopup() needs a real user
-    // gesture and is unavailable in this harness, so it rejects here — which exercises exactly the
-    // failure path that matters: the tab stays open AND still shows how to reach the wallet
-    // manually. Closing the tab on failure would leave no wallet and no instructions.
+    // 🔒 "Open my wallet" has TWO correct outcomes and one forbidden one.
+    //   - popup opened  → the tab dismisses itself (the point of the button)
+    //   - popup refused → the tab STAYS, still showing how to reach the wallet by hand
+    // The forbidden outcome is an open page with no way forward. Assert that, not one branch:
+    // whether openPopup() succeeds depends on the harness, and an earlier version of this test
+    // used a fixed 300ms wait and raced the close.
     await page.getByTestId('open-wallet').click();
-    await page.waitForTimeout(300);
-    if (!page.isClosed()) {
+    const dismissed = await page
+      .waitForEvent('close', { timeout: 5_000 })
+      .then(() => true)
+      .catch(() => false);
+    if (!dismissed) {
       await expect(page.getByText(/Pin QNovaa to your toolbar/)).toBeVisible();
       await expect(page.getByTestId('address')).toHaveText(/^0x[0-9a-fA-F]{40}$/);
     }
