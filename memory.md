@@ -101,7 +101,14 @@ discharged.
   deferred. Scheme `0x02` stays a reserved byte with no implementation and no scheduled work.
   🔒 **The complete PQ claim is now: "ML-DSA-44 hybrid signing, verified in-wallet."** Never
   "verified on-chain" for ANY scheme, in any material. Nothing shipping changed.
-- **Date:** 2026-08-03
+- **🏪 CHROME WEB STORE ITEM CREATED 2026-08-04** — status **Draft**, zip uploaded.
+  🔒 **Published extension ID: `pkcolhaeejebibefhanbhdnhkpadcgln`**
+  Publisher account: `pratulshekar@gmail.com` (⚠️ note this differs from the git commit identity —
+  the store item is owned by that Google account, and transferring an item later is painful).
+  This ID is what [[SECURITY]] A7's CORS follow-up needs: tighten the history proxy from `*` to
+  `chrome-extension://pkcolhaeejebibefhanbhdnhkpadcgln` when the proxy is deployed
+  ([[deploy-runbook]] Phase 4). Stable for the life of the item.
+- **Date:** 2026-08-04
 - **Suite:** 362 unit (221 core + 141 ext) · 53 e2e · lint 0 · gate ✓ (security-gate **+ knip**)
   · release packager 0 warnings · `release/qnovaa-0.1.0.zip` built
   ⚠️ e2e is flaky under a full run — see §4. Both observed failures pass in isolation.
