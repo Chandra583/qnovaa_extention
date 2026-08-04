@@ -360,9 +360,20 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
       each context yields, known accepted risks (e.g., compromised-renderer limits)  <!-- SECURITY.md §5/§5a/§5b -->
 - **DONE when:** all suites green in CI; [[SECURITY]] reviewed; a manual "red-team hour"
   (try to get a secret out via UI/devtools/storage) finds nothing.
-  <!-- Engineering complete (177 unit / 26 e2e green, gate + audit clean). OUTSTANDING (founder-owed):
-       the manual red-team hour — checklist in SECURITY.md §5b. -->
-- [ ] 1.7.5 Manual red-team hour (founder) — run SECURITY.md §5b checklist; record SHA + result
+  <!-- ✅ STEP 1.7 IS DONE, 2026-08-04. All three criteria met: suites green (362 unit / 53 e2e,
+       lint 0, gate ✓); SECURITY.md reviewed and corrected through the 2026-08 audit batch; and
+       the red-team hour ran against qnovaa-0.1.0.zip (SHA 4134103c…) finding NOTHING. The record
+       is in 1.7.5 below and in SECURITY.md §5b "Run record".
+       ⚠️ Counts in this comment were stale (said 177 unit / 26 e2e) — corrected. -->
+- [x] 1.7.5 Manual red-team hour (founder) — run SECURITY.md §5b checklist; record SHA + result
+      ✅ **RUN 2026-08-04 by the founder. Result: NOTHING FOUND** — all 8 §5b checks clean.
+      **Artefact:** `release/qnovaa-0.1.0.zip`
+      **SHA-256:** `4134103cc98a163d996e24dbf1e4ecc9c28f164695dbcb56dcc4eff37b068c4b`
+      **Source:** `6ff391a41035f79b3085388658405d61b4595d0d` · manifest v0.1.0
+      Extension was **reloaded** at `chrome://extensions` before testing, so the hour ran against
+      v0.1.0 and not the stale v0.0.1 snapshot Chrome had been holding earlier that morning.
+      🔒 This record is build-specific by design. It does **not** transfer to a later build: any
+      change to the worker, the vault protocol, or the popup's data flow requires a fresh hour.
 
 ## Step 1.8 — Closed beta distribution (decision G)
 **Blocked by:** 1.7

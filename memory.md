@@ -23,8 +23,11 @@ tags: [qnovaa, memory, state]
 **Done & committed:** 1.0–1.4 (scaffold → onboarding) · 1.5 send/receive (RPC, QR, BNB+BEP-20, simulation, activity) · 1.6 multi-chain balances · **1.7 hardening + security suite + CI** (this commit). Plus: full-tab onboarding (ADR-016), docs consolidated into the repo-vault + `SECURITY.md`, graphify tooling.
 
 **⚠️ THINGS STILL OWED (all need YOU — none blocks writing more code, but they block their DONE records):**
-1. **1.7.5 manual red-team hour** — run the SECURITY.md §5b checklist against a loaded build; record
-   the SHA + "nothing found". This is the ONLY item blocking Step 1.7 DONE.
+1. ~~**1.7.5 manual red-team hour**~~ — ✅ **DONE 2026-08-04. Nothing found**, all 8 §5b checks
+   clean, against `qnovaa-0.1.0.zip` SHA `4134103cc98a163d996e24dbf1e4ecc9c28f164695dbcb56dcc4eff37b068c4b`
+   (source `6ff391a`, reloaded first so it tested v0.1.0, not a cached snapshot).
+   **Step 1.7 is therefore DONE.** 🔒 The record is bound to that SHA — a new hour is owed if the
+   crypto worker, `vault/protocol.ts`, or the popup's data flow changes.
 2. **1.3 manual Touch ID matrix** — automated matrix green, but real-hardware biometric UX unproven.
 3. **1.5.3 real testnet send** — the phases.md DONE record. Fund the address from a BSC-testnet faucet,
    send → preview → confirm → BscScan link. (Automated anvil e2e deferred until `foundryup` runs.)
@@ -75,10 +78,17 @@ discharged.
 
 ## 1. Current state
 
-- **Current step:** **v0.1.0 is code-ready for the Chrome Web Store.** Remaining is all
-  founder/deployment work, no code: **1.7.5** red-team hour (result/SHA unrecorded), **1.8.1**
-  store listing (privacy policy page on qnovaa.com, screenshots, data-usage certification),
-  deploy the history proxy, and set the three `VITE_*` release env vars.
+- **Current step:** **v0.1.0 is SUBMISSION-READY.** ✅ 1.7.5 red-team hour done (2026-08-04,
+  nothing found) → **Step 1.7 is DONE**. ✅ `https://qnovaa.com/privacy` is live (200). ✅ Env vars
+  are all OPTIONAL — a build with no `.env` passes `release:package` with 0 warnings.
+  **Remaining before upload, all founder-owed, no code:** (a) **screenshots** — 7 were captured
+  2026-08-04 but are the wrong dimensions (store needs exactly 1280×800 or 640×400) and were shot
+  against a stale v0.0.1 snapshot; the two PQ Lab shots are excellent and worth re-taking, (b) make
+  `privacy@qnovaa.com` a real mailbox, (c) decide visibility — private+group is a control, unlisted
+  is only a convention.
+  ⚠️ Deferred by choice, not blocked: the history proxy and `VITE_SENTRY_DSN`. **Note the Sentry
+  knock-on** — the staged-rollout gate "crash-free ≥ 99.5%" is unmeasurable without a DSN
+  ([[RELEASE]]), and Step 1.8 cannot be marked DONE without one.
 - **Last completed:** **the 2026-08-03 post-audit fix batch** (8 commits) — closed every code-level
   finding from `progress-report.md`: the `descriptor.ts` cast, the missing L1 ADR (ADR-023), the
   undocumented bundle collapse (ADR-024), 1.9.4, dead code + `knip` in the gate, and the poqeth

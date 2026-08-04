@@ -338,6 +338,26 @@ any route, and record the result. **Task 1.7 is not DONE until this is run and f
 Record the date run, the build SHA, and "nothing found" (or file a P0). This hour is founder-owed,
 alongside the 1.3 Touch ID hardware matrix and the real BSC-testnet send.
 
+### ✅ Run record
+
+| Field | Value |
+|---|---|
+| **Date** | 2026-08-04 |
+| **Run by** | Founder |
+| **Result** | **NOTHING FOUND** — all 8 checks above clean |
+| **Artefact** | `release/qnovaa-0.1.0.zip` |
+| **SHA-256** | `4134103cc98a163d996e24dbf1e4ecc9c28f164695dbcb56dcc4eff37b068c4b` |
+| **Source commit** | `6ff391a41035f79b3085388658405d61b4595d0d` (manifest v0.1.0) |
+
+The extension was reloaded at `chrome://extensions` before testing, confirming the hour ran against
+v0.1.0 rather than a cached earlier snapshot.
+
+🔒 **This record is bound to that SHA and does not roll forward.** Chrome keeps a loaded unpacked
+extension until you explicitly Reload, so "I rebuilt" is not the same as "I tested the rebuild" —
+verify the version in the popup footer matches before trusting any future run. A new hour is owed
+whenever the crypto worker, `vault/protocol.ts`, or the popup's data flow changes; a cosmetic or
+docs-only change does not invalidate it.
+
 ## 6. Reporting a vulnerability
 
 Pre-beta, this is a private repository with no public disclosure channel. Before the closed beta
