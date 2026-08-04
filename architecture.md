@@ -696,3 +696,53 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   poqeth. 🔒 It is still **unaudited** ("DO NOT USE IN PRODUCTION"), so it can only ever serve
   **testnet** until the third-party audit. Superseding this ADR requires an on-chain cross-check of
   our own vectors first ([[zknox-eval]] "Not proven").
+
+- **ADR-026 (2026-08, ⏳ PROPOSED — requires founder ratification):** Build the **ERC-4337
+  post-quantum transaction path on BSC testnet**, using ZKNOX's **NIST-standard** ML-DSA verifier
+  (`ZKNOX_dilithium`, MIT). This supersedes the **scope** of ADR-025, not its decision: v0.1.0 still
+  ships with no on-chain PQ claim, and 1.9.2/1.9.3 stay closed as specified against poqeth.
+  **Why now — both of ADR-021's gating questions are answered with evidence** ([[zknox-eval]]):
+  (1) **Wire compat: PROVEN.** A signature from `@noble/post-quantum` `ml_dsa44` — the exact library
+  `MlDsaSigner` uses — verifies against `ZKNOX_dilithium.sol` at **8,102,658 gas**, with a
+  tampered-signature test rejecting, so the pass is not a verifier returning `true` unconditionally.
+  (2) **Gas: MEASURED.** ~8.1M against a live BSC-testnet block limit of 100,195,405 (~8%).
+  The licence gate that killed poqeth also passes: MIT in `LICENSE` *and* in every source header.
+  **What this changes, precisely:** post-quantum moves from *signing messages* (PQ Lab, ADR-022) to
+  **authorising transactions on testnet**. That is the first time a PQ signature will control value
+  in this product, and it is why this ADR is written before any code.
+  🔒 **It does NOT lift ADR-024's PQ-account ban.** ADR-024 says the 4337 path must land **first**,
+  and that ordering holds. This ADR authorises the *work*; the ban lifts in its own later commit,
+  only when ALL of the following are true and tested:
+  (a) the verifier is deployed to BSC testnet and **pinned by address**, with a test asserting the
+  pinned address — 🔒 ZKNOX ships a second verifier, `ZKNOX_ethdilithium`, which uses a cheaper
+  **non-standard hash**; our signatures do **not** verify against it, and a silent swap would
+  forfeit the FIPS-204 claim while still appearing to work;
+  (b) a UserOp signed with ML-DSA moves real testnet value, with a BscScan link;
+  (c) chainId 97 is enforced **structurally** in the core, as `mldsa.ts:52` already does — never a
+  build flag or a UI setting;
+  (d) the account is **deployed before its address is ever displayed as a receive target**.
+  **🔒 The new fund-loss risk, and it is not the old one.** ADR-024 guarded against an account that
+  can *receive but never spend*. A 4337 account can spend — but only while its factory, verifier and
+  a willing bundler all exist. A **counterfactual** address (CREATE2, valid before deployment) shown
+  on the receive screen is a trap of the same family: funds arrive at a contract that does not yet
+  exist, and if the factory or salt is lost they are unreachable. Hence (d). Note also that
+  restore-from-phrase stops being self-contained — the address depends on factory ‖ salt ‖ EntryPoint,
+  none of which derive from the mnemonic, so they become part of the envelope's compatibility
+  contract (§3.1) and need a version bump + migration.
+  **Accepted costs, stated up front:** ~8.1M gas per verification (fine on testnet, expensive
+  anywhere else); a **22,400-byte** expanded public key written once per account via SSTORE2 —
+  a 17× blowup from the 1,312-byte raw key, uncomfortably close to the 24,576-byte contract size
+  limit; `ExpandA` + NTT + `tr = SHAKE256(pk,64)` ported to TypeScript, since `@noble` does not
+  expose them; and a parallel UserOp path (2D EntryPoint nonce, bundler RPC,
+  `eth_getUserOperationReceipt`) because the EOA assumptions in `tx/`, `ledger.ts`, `simulate.ts`
+  and `activity.ts` do not carry over. ⚠️ With 4337 the on-chain `tx.from` is the **bundler's** EOA,
+  so `deriveDirection` would render every send as an incoming transfer from a stranger unless fixed.
+  **🔒 What this does NOT license.** Mainnet: unchanged and untouched — ZKNOX states *"not audited:
+  DO NOT USE IN PRODUCTION, LOSS OF FUND WILL OCCUR"*, and the third-party audit ([[prd]] §7) still
+  gates any PQ path near real funds. Claim language: unchanged **until this ships and works**. When
+  it does, the sanctioned claim becomes **"post-quantum transaction signing on BNB testnet, verified
+  on-chain"** — and never "quantum-proof", and never anything implying mainnet funds are PQ-secured.
+  **Open:** which bundler (Pimlico testnet is acceptable, §9); whether we deploy ZKNOX's verifier
+  verbatim or vendor it (vendoring means we own the audit story for it); and whether the smart
+  account is offered alongside the EOA or replaces it for new accounts — the latter is a much larger
+  UX and restore-compatibility change and should not be assumed.
