@@ -77,7 +77,7 @@ our own architecture document and must be corrected there, not just recorded her
 
 ### What IS confirmed good: `@noble/post-quantum` 0.6.1 is final FIPS-205
 
-Run `node tools/poqeth-kat/generate-vectors.mjs`:
+Run `node tools/pq-kat/generate-vectors.mjs`:
 
 ```
 lengths  {"publicKey":32,"secretKey":64,"signature":7856,"seed":48,"signRand":16}
@@ -140,7 +140,7 @@ scheme, in any material, permanently for the MVP. Never "quantum-proof".
 
 ```bash
 # The wallet half — runs today, no extra toolchain, fully deterministic:
-node tools/poqeth-kat/generate-vectors.mjs
+node tools/pq-kat/generate-vectors.mjs
 
 # The poqeth half — evidence gathered by direct source inspection, no Foundry needed:
 curl -sSL https://raw.githubusercontent.com/ruslan-ilesik/poqeth/main/src/sphincsPlus/sphincsPlus.sol \

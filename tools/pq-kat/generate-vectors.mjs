@@ -1,6 +1,10 @@
 /**
- * FIPS-205 SLH-DSA-128s known-answer vector generator — the wallet side of the 1.9.2 compat check
- * (ADR-021 open question 1).
+ * FIPS-204 ML-DSA-44 and FIPS-205 SLH-DSA-128s known-answer vector generator — the wallet side of
+ * the on-chain verifier compatibility checks.
+ *
+ * History: written for the poqeth SLH-DSA check (ADR-021 q1), which came back INCOMPATIBLE and
+ * killed that route (ADR-025, `kat-result.md`). Now also emits **ML-DSA-44** vectors for the
+ * ZKNOX ETHDILITHIUM evaluation (`zknox-eval.md`) — hence the directory rename off `poqeth-kat`.
  *
  * 🔒 NOT PRODUCT CODE. This lives outside `packages/` and `apps/`, so it is not a pnpm workspace
  * member, is never bundled, and cannot reach `apps/extension/dist` (which is what
@@ -22,6 +26,9 @@ import { pathToFileURL } from 'node:url';
 const requireFromCore = createRequire(new URL('../../packages/core/package.json', import.meta.url));
 const { slh_dsa_sha2_128s, slh_dsa_shake_128s } = await import(
   pathToFileURL(requireFromCore.resolve('@noble/post-quantum/slh-dsa.js')).href
+);
+const { ml_dsa44 } = await import(
+  pathToFileURL(requireFromCore.resolve('@noble/post-quantum/ml-dsa.js')).href
 );
 
 const hex = (bytes) => Buffer.from(bytes).toString('hex');
@@ -71,4 +78,53 @@ console.log(
   withCtx && !withoutCtx
     ? 'VERDICT: context is honoured → final FIPS-205, not round-3 SPHINCS+.'
     : 'VERDICT: context NOT honoured → this is NOT final FIPS-205. Stop and re-check the library.',
+);
+
+/* =============================================================================
+ * ML-DSA-44 (FIPS 204) — for the ZKNOX ETHDILITHIUM verifier (`zknox-eval.md`).
+ *
+ * 🔒 Asserts the exact shape `ZKNOX_dilithium.sol` parses, so a @noble upgrade that changed the
+ * encoding would fail HERE rather than as an opaque on-chain `false`:
+ *     require(signature.length == 2420)
+ *     cTilde = slice(sig, 0, 32) · z = slice(sig, 32, 2304) · h = slice(sig, 2336, 84)
+ * ========================================================================== */
+const MLDSA_SEED = new Uint8Array(32);
+for (let i = 0; i < MLDSA_SEED.length; i++) MLDSA_SEED[i] = i;
+
+const mlKp = ml_dsa44.keygen(MLDSA_SEED);
+const mlSig = ml_dsa44.sign(MESSAGE, mlKp.secretKey);
+
+if (mlSig.length !== 2420) throw new Error(`ML-DSA-44 signature must be 2420 B, got ${String(mlSig.length)}`);
+if (mlKp.publicKey.length !== 1312) throw new Error(`ML-DSA-44 pk must be 1312 B, got ${String(mlKp.publicKey.length)}`);
+if (!ml_dsa44.verify(mlSig, MESSAGE, mlKp.publicKey)) throw new Error('ML-DSA-44 self-verification failed');
+
+console.log('## ml_dsa44 (FIPS 204) — ZKNOX ETHDILITHIUM candidate');
+console.log(`lengths      ${JSON.stringify(ml_dsa44.lengths)}`);
+console.log(`seed         ${hex(MLDSA_SEED)}`);
+console.log(`message      ${hex(MESSAGE)}`);
+console.log(`publicKey    ${hex(mlKp.publicKey)}`);
+console.log(`  rho  [0,32)   ${hex(mlKp.publicKey.slice(0, 32))}`);
+console.log(`  t1   [32,1312) ${String(mlKp.publicKey.length - 32)} bytes`);
+console.log(`signature    ${hex(mlSig)}`);
+console.log(`  cTilde [0,32)      ${hex(mlSig.slice(0, 32))}`);
+console.log(`  z      [32,2336)   ${String(mlSig.slice(32, 2336).length)} bytes`);
+console.log(`  h      [2336,2420) ${hex(mlSig.slice(2336, 2420))}`);
+console.log('');
+
+/**
+ * 🔒 The same FIPS-204 §5.2 domain separator ZKNOX_dilithium.sol builds:
+ *     bytes memory mPrime = abi.encodePacked(bytes1(0), bytes1(uint8(ctx.length)), ctx, m);
+ * If @noble honours ctx and the contract prefixes it identically, the two agree on what is signed.
+ */
+const mlCtx = new Uint8Array([0xaa, 0xbb, 0xcc]);
+const mlSigCtx = ml_dsa44.sign(MESSAGE, mlKp.secretKey, { context: mlCtx });
+const mlWith = ml_dsa44.verify(mlSigCtx, MESSAGE, mlKp.publicKey, { context: mlCtx });
+const mlWithout = ml_dsa44.verify(mlSigCtx, MESSAGE, mlKp.publicKey);
+
+console.log('## ML-DSA-44 FIPS-204 domain-separator probe');
+console.log(`ctx = 0xaabbcc  → verify with ctx: ${String(mlWith)} (expect true) · without: ${String(mlWithout)} (expect false)`);
+console.log(
+  mlWith && !mlWithout
+    ? "VERDICT: matches ZKNOX_dilithium.sol's mPrime = 0x00 ‖ len(ctx) ‖ ctx ‖ m."
+    : 'VERDICT: domain separator MISMATCH — do not proceed to on-chain integration.',
 );

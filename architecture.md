@@ -684,3 +684,15 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   🔒 **Claim guardrail, unchanged and now permanent for the MVP:** never "verified on-chain" for
   ANY post-quantum scheme, in any material — store listing, site, whitepaper, or deck. Reversing
   this needs a new ADR and a verifier that is both standards-conformant and licensed.
+  ⚠️ **Amended 2026-08-04 — one sentence above was over-broad.** This ADR reached its verdict by
+  evaluating **poqeth only**, then wrote the conclusion as though no viable verifier existed
+  anywhere. A same-day evaluation of **ZKNOX ETHDILITHIUM** ([[zknox-eval]]) found the opposite:
+  MIT-licensed, real SHAKE (not keccak), `require(sig.length == 2420)` with a FIPS-204 §5.2 domain
+  separator identical to `@noble`'s, NIST ML-DSA KAT passing, already deployed on Sepolia for the
+  Ethereum Foundation's Kohaku — with a hybrid ECDSA+ML-DSA account factory. Gas measured at 8.1M
+  against a 100,195,405 BSC-testnet block limit, closing ADR-021's open question (2).
+  **The DECISION here stands** — v0.1.0 ships with no on-chain PQ claim, and the claim guardrail is
+  untouched. What changes is that "no verifier exists" was never true as stated; it was true of
+  poqeth. 🔒 It is still **unaudited** ("DO NOT USE IN PRODUCTION"), so it can only ever serve
+  **testnet** until the third-party audit. Superseding this ADR requires an on-chain cross-check of
+  our own vectors first ([[zknox-eval]] "Not proven").

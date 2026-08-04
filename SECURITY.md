@@ -232,7 +232,7 @@ an independent source, and never let a matching symbol stand in for that.
   **This library itself is fine and confirmed final FIPS-205**: 7,856 B signature, 32 B public key,
   48 B seed, and the FIPS-205 §10.2 context/domain separator is honoured — a signature made with a
   context fails to verify without it, which round-3 SPHINCS+ cannot reproduce (it has no context
-  concept). Reproduce with `node tools/poqeth-kat/generate-vectors.mjs`.
+  concept). Reproduce with `node tools/pq-kat/generate-vectors.mjs`.
 
 ### `knip` 6.29.0 — dev-only, never shipped
 - **Why:** ESLint cannot see dead **exports**. `no-unused-vars` reports unused *locals*, so five
