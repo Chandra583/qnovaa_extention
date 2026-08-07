@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "QNovaa Wallet",
   "description": "Self-custody multi-chain wallet with passkey unlock. Quantum-ready: sign with real ML-DSA-44 post-quantum crypto on testnet.",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "action": {
     "default_popup": "popup.html",
     "default_icon": {

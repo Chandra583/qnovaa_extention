@@ -117,6 +117,24 @@ if (description !== '' && !listing.includes(description)) {
   );
 }
 
+// 🔒 The version is declared TWICE — apps/extension/{package.json,manifest.json} — and nothing
+// synced them. package-release.mjs compares dist/ against source manifest.json only, so bumping one
+// and forgetting the other passes every existing check. manifest.json is what the store reads;
+// package.json is what every human reads. A silent disagreement between them is how you upload a
+// build believing it is a different version than it is.
+const pkgVersion = String(readJson(join(ROOT, 'apps/extension/package.json')).version ?? '');
+if (pkgVersion !== String(manifest.version ?? '')) {
+  findings.push(
+    finding({
+      id: 'P1-VERSION',
+      severity: 'HIGH',
+      rule: 'apps/extension/package.json and manifest.json must declare the same version',
+      evidence: `package.json = ${pkgVersion}, manifest.json = ${String(manifest.version)}`,
+      fix: 'Set both to the same value. The store reads manifest.json; humans read package.json.',
+    }),
+  );
+}
+
 if (/\(dev\)|\bdev\b/i.test(String(manifest.name ?? ''))) {
   findings.push(
     finding({
