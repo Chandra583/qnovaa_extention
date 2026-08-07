@@ -79,7 +79,10 @@ discharged.
 ## 1. Current state
 
 - **Current step:** **v0.1.0 is SUBMISSION-READY.** ✅ 1.7.5 red-team hour done (2026-08-04,
-  nothing found) → **Step 1.7 is DONE**. ✅ `https://qnovaa.com/privacy` is live (200). ✅ Env vars
+  nothing found) → **Step 1.7 is DONE**. 🔴 `https://qnovaa.com` is **DOWN** — HTTP 402
+  DEPLOYMENT_DISABLED (Vercel billing), which caused the 2026-08-07 store rejection. This line
+  previously claimed the policy was "live (200)"; that was true only in the sense that the SPA
+  catch-all returns 200 for anything. ✅ Env vars
   are all OPTIONAL — a build with no `.env` passes `release:package` with 0 warnings.
   **Remaining before upload, all founder-owed, no code:** (a) **screenshots** — 7 were captured
   2026-08-04 but are the wrong dimensions (store needs exactly 1280×800 or 640×400) and were shot

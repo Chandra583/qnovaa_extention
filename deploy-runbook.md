@@ -30,8 +30,10 @@ cohort.** Do not widen before tightening.
 
 - [ ] **1.7.5 red-team hour.** `SECURITY.md` §5b against a loaded build. Record the build SHA and
       the result. 🔒 Do not upload before this — mainnet is one click away in this build.
-- [ ] **Deploy qnovaa.com** so `https://qnovaa.com/privacy` returns 200. The store rejects a wallet
-      without a reachable policy URL.
+- [ ] **Deploy qnovaa.com**, then verify with `node scripts/check-privacy.mjs` in the site repo.
+      🔒 A 200 is necessary and NOT sufficient — the SPA catch-all returns 200 for every path, which
+      is exactly how a blank `/privacy` passed our checks and still got the item rejected on
+      2026-08-07. The script fetches without JavaScript and asserts the body.
 - [ ] **Make `privacy@qnovaa.com` a real mailbox** — the privacy page publishes it.
 
 ---

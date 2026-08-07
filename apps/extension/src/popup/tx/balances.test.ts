@@ -1,3 +1,4 @@
+
 /**
  * Multi-chain balance service (phases.md 1.6.2).
  * Cache-first reads, and 🔒 a transient RPC failure keeps the last-known value (never blanks the

@@ -39,19 +39,31 @@ comparing the two is the cheapest possible red flag to avoid.
 ## 2. Detailed description — paste verbatim
 
 ```
-QNovaa is a self-custody wallet that ships real post-quantum cryptography — the kind you can run
-yourself, today, and check with your own eyes.
+Most crypto wallets contain no post-quantum code at all. QNovaa runs it.
 
-Open PQ Lab and produce a genuine ML-DSA-44 signature. That is NIST FIPS 204, a finalised
-post-quantum standard, running on your own device, keyed from your own recovery phrase. The wallet
-verifies it offline and shows you both it and a classical ECDSA signature over the same message,
-side by side — 2,420 bytes against 65. Most wallets contain no post-quantum code at all. This one
-runs it every time you open that screen.
+Open PQ Lab and produce a real ML-DSA-44 signature — NIST FIPS 204, a finalised post-quantum
+standard — on your own device, keyed from your own recovery phrase. The wallet verifies it offline
+and shows it beside a classical ECDSA signature over the same message: 2,420 bytes against 65. Not
+a roadmap. Not a screenshot. Cryptography you run yourself and check with your own eyes.
 
-Your keys never leave your device. They are generated locally, encrypted with AES-256-GCM, and
-unlocked with your passkey. The decrypted vault lives only inside a dedicated Web Worker and is
-destroyed the moment you close the popup. There is no account, no sign-up, and no server that
-could hold your funds.
+
+ONE SEED, EVERY ERA
+
+The twelve words you write down today already derive post-quantum keys. Same phrase, no new backup,
+no migration waiting for you later.
+
+That is not a slogan — it is the architecture. Every account carries a crypto-agility descriptor
+naming its scheme. The signing interface returns a bundle of signatures rather than a single one,
+so adding an algorithm is an addition, not a rewrite. Setup shows you the whole derivation as it
+happens: 128 bits of entropy, twelve words, one seed, then both keys.
+
+
+WHY IT MATTERS NOW
+
+A quantum computer that breaks today's signatures does not exist yet. When one does, every public
+key ever exposed on a blockchain becomes a target — and blockchains never forget. Coins sitting at
+an address whose public key is already published are exposed retroactively. The migration has to
+start before it is urgent, which means the engineering has to be real before the marketing is.
 
 
 WHAT YOU CAN DO TODAY
@@ -61,54 +73,40 @@ WHAT YOU CAN DO TODAY
 • Send BNB and BEP-20 tokens on BNB Smart Chain
 • View balances across BNB Chain, Ethereum and Polygon
 • Preview every transaction before you sign: the decoded action in plain language, the recipient,
-  the amount, the maximum fee, and a simulation that tells you if it would revert
-• See a clear warning before granting any unlimited token approval
-• Optionally show incoming transfers, off by default until you turn it on
+  the amount, the maximum fee, and a simulation that tells you whether it would revert
+• A clear warning before granting any unlimited token approval
+• Incoming transfers, off by default until you turn them on
+
+Your keys never leave your device. Generated locally, encrypted with AES-256-GCM, unlocked with
+your passkey. The decrypted vault lives only inside a dedicated Web Worker and is destroyed the
+moment you close the popup. No account, no sign-up, no server that could hold your funds.
 
 
-WHY THIS MATTERS
+PRECISELY WHAT SHIPS
 
-A quantum computer capable of breaking today's signatures does not exist yet. When one does, every
-public key ever exposed on a blockchain becomes a target — and blockchains never forget. Funds
-sitting at an address whose public key is already published are exposed retroactively. That is why
-the migration has to start before it is urgent, and why the engineering has to be real before the
-marketing is.
+Post-quantum signing runs alongside ECDSA, not underneath it. Your funds are ECDSA-secured today.
+PQ Lab signs messages, not transactions — it holds no funds and has no address. Nothing
+post-quantum is verified on any blockchain by QNovaa, and it runs on BNB testnet only, enforced in
+the cryptographic core rather than by a setting.
 
-QNovaa is built so that adopting post-quantum signatures needs no rewrite and no user migration.
-Every account already carries a crypto-agility descriptor identifying its scheme. Your recovery
-phrase already derives post-quantum keys — the same twelve words, no new backup. The signing
-interface returns a bundle of signatures rather than one, so a second algorithm is an addition, not
-a redesign. PQ Lab is that machinery running end to end, in public, on testnet.
-
-
-WHERE THE LINE IS
-
-We would rather be precise than sell you a word we cannot back:
-
-• Your funds are secured by ECDSA today. Post-quantum signing runs alongside it, not underneath it.
-• PQ Lab signs messages, not transactions. It holds no funds, has no address, and cannot send.
-• Nothing post-quantum is verified on any blockchain by QNovaa.
-• It runs on BNB testnet only — enforced in the cryptographic core, not by a setting.
-
-"Quantum-ready" is the honest word for this, and it is the one we use. Anyone selling you
-"quantum-proof" for a wallet holding real money on a public chain today is describing something
-that does not exist yet.
+So we say quantum-READY, and we mean it literally. Anyone selling you "quantum-proof" for a wallet
+holding real money on a public chain today is describing something that does not exist.
 
 
 PERMISSIONS
 
-QNovaa requests exactly one permission: storage, so your encrypted vault survives a browser
-restart. It requests no host permissions, injects no content scripts, reads no web page, and
-exposes nothing to the sites you visit. There is no analytics and no telemetry enabled by default.
+One permission: storage, so your encrypted vault survives a browser restart. No host permissions,
+no content scripts, no reading web pages, nothing exposed to the sites you visit. No analytics and
+no telemetry enabled by default.
 
 
-OPEN ABOUT WHERE IT IS
+EARLY RELEASE
 
-This is an early release. The security review by an independent third party has not happened yet —
-it is the gate before any post-quantum path touches real funds. Treat mainnet accordingly, and
-please do not store more than you would be comfortable losing while the wallet is this young.
+The independent third-party security review has not happened yet — it is the gate before any
+post-quantum path touches real funds. Treat mainnet accordingly, and please do not store more than
+you would be comfortable losing while the wallet is this young.
 
-Read the whitepaper and the full honest-caveats list at https://qnovaa.com
+Full technical detail and the complete caveats list: https://qnovaa.com
 ```
 
 **Word choices that are load-bearing — do not "tighten" them:**

@@ -164,7 +164,9 @@ shipped code.
 
 1. **1.7.5 red-team hour** (S, ~1 hr) — run `SECURITY.md` §5b, record the SHA. *The single most
    important item.* A **public** listing was chosen while mainnet is reachable by opt-in
-2. Verify `https://qnovaa.com/privacy` returns **200** (S) — hard store rejection without it
+2. Verify the privacy policy with `node scripts/check-privacy.mjs` (site repo) — 🔒 NOT a 200
+   check. The SPA catch-all returns 200 for every path, so status alone proved nothing and the
+   store rejected us anyway on 2026-08-07. The script asserts real policy text with JS disabled.
 3. Screenshots, ≥1 at 1280×800 (S) — none exist. Include PQ Lab
 4. Data-usage certification (S) — 🔒 **cannot** claim "does not collect user data"; the history proxy
    receives address + IP by default

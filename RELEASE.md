@@ -33,9 +33,14 @@ satisfied as of the brand-asset work** — if any warning reappears, the manifes
    — upload the `-white-bg` or `-purple-bg` tiles, never `-transparent`), screenshots (≥1 at
    1280×800), and the **privacy policy URL: `https://qnovaa.com/privacy`**. `name` and
    `description` ship in the manifest and need no re-entry.
-   ⚠️ Confirm the policy URL returns 200 in a logged-out browser AFTER the site deploys. It is a
-   Vite SPA on Vercel, so `/privacy` resolves via `vercel.json`'s SPA rewrite (already configured)
-   rather than a real file — worth one curl, because a reviewer hitting a 404 there is an
+   🔒 **Verify with `node scripts/check-privacy.mjs` in the SITE repo — never with a status code.**
+   ⚠️ This paragraph previously said `/privacy` "resolves via `vercel.json`'s SPA rewrite (already
+   configured)". That was the load-bearing wrong assumption behind the 2026-08-07 rejection: the
+   rewrite resolves the **route**, never the **content**. It returns 200 for *every* path while
+   serving the homepage shell, so a curl for 200 can never fail. `/privacy` is now a REAL prerendered
+   file (`dist/privacy/index.html`) with an explicit rewrite ahead of the catch-all. The check
+   asserts on the body — title, contact address, policy prose — because a reviewer hitting a blank
+   page there is an
    automatic rejection.
 3. Fill the **Privacy practices** tab — copy verbatim from the next section.
 4. Submit. Review typically takes hours to a few days; a wallet may draw extra scrutiny.
