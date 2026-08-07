@@ -1,0 +1,125 @@
+/**
+ * PASS 4 — deceptive behaviour & remote code.
+ *
+ * `security-gate.mjs` now enforces eval / new Function / remote import in SOURCE. This pass asserts
+ * the same properties on the BUILT BUNDLE, which is what Google actually receives — source can be
+ * clean while a dependency ships `new Function` into the artefact.
+ *
+ * 🔒 THE TRAP: `wasm-unsafe-eval` legitimately contains the substring "unsafe-eval", and it is in
+ * our CSP on purpose (hash-wasm's Argon2id). RELEASE.md:99 documents the quote-anchored grep that
+ * gets this right. A bare /unsafe-eval/ here would fail every single run and get the pass ignored.
+ */
+import { join } from 'node:path';
+import { DIST, ROOT, finding, readIf, readJson, walk, writePass } from './lib.mjs';
+
+const findings = [];
+
+// ── remote code in the shipped artefact ─────────────────────────────────────
+// Minified vendor code legitimately contains the *word* eval in error strings, so match calls.
+const BUNDLE_RULES = [
+  { re: /(^|[^.\w$])eval\s*\(/, label: 'eval(' },
+  { re: /\bnew\s+Function\s*\(/, label: 'new Function(' },
+  { re: /\bimport\s*\(\s*[`'"]https?:\/\//, label: "import('https://…')" },
+];
+
+for (const file of walk(DIST)) {
+  if (!/\.(js|html)$/.test(file)) continue;
+  const code = readIf(file) ?? '';
+  const rel = `dist/${file.split('/dist/')[1] ?? file}`;
+  for (const { re, label } of BUNDLE_RULES) {
+    const m = re.exec(code);
+    if (m === null) continue;
+    const line = code.slice(0, m.index).split('\n').length;
+    findings.push(
+      finding({
+        id: `P4-REMOTE-${label.replace(/\W/g, '')}`,
+        severity: 'BLOCKER',
+        rule: '🔒 rules.md §1 + Web Store remote-code policy: the Privacy tab answers "No" to remote code',
+        evidence: `${rel}:${String(line)} contains ${label} — "${code.slice(Math.max(0, m.index - 30), m.index + 50).replace(/\s+/g, ' ')}"`,
+        fix: 'Remove it, or — if a dependency introduced it — replace the dependency. The store answer '
+          + 'is a flat No and must stay true of the uploaded bytes.',
+      }),
+    );
+  }
+}
+
+// ── CSP cross-check on the SHIPPED manifest ─────────────────────────────────
+const manifest = readJson(join(DIST, 'manifest.json'));
+const csp = manifest.content_security_policy?.extension_pages ?? '';
+
+// 🔒 Quote-anchored, per RELEASE.md:99. `'wasm-unsafe-eval'` must NOT match; a bare `'unsafe-eval'`
+// (or `'unsafe-inline'`) must.
+for (const bad of ["'unsafe-inline'", "'unsafe-eval'"]) {
+  const withoutWasm = csp.replace(/'wasm-unsafe-eval'/g, '');
+  if (withoutWasm.includes(bad)) {
+    findings.push(
+      finding({
+        id: 'P4-CSP',
+        severity: 'BLOCKER',
+        rule: '🔒 rules.md §1: the CSP may never be relaxed with unsafe-inline or bare unsafe-eval',
+        evidence: `dist/manifest.json CSP contains ${bad}: "${csp}"`,
+        fix: "Restore: script-src 'self' 'wasm-unsafe-eval'; object-src 'none'",
+      }),
+    );
+  }
+}
+
+// A remote script origin in the CSP would permit exactly what "No remote code" denies.
+const remoteOrigin = /script-src[^;]*\bhttps?:\/\//.exec(csp);
+if (remoteOrigin !== null) {
+  findings.push(
+    finding({
+      id: 'P4-CSP-ORIGIN',
+      severity: 'BLOCKER',
+      rule: 'script-src must be self-only — a remote origin contradicts the remote-code answer',
+      evidence: `CSP: "${csp}"`,
+      fix: "Remove the remote origin from script-src.",
+    }),
+  );
+}
+
+// ── a .wasm emitted separately would be fetched at runtime ──────────────────
+// RELEASE.md's remote-code justification states the WASM is INLINED. Verify that claim.
+const wasmFiles = [...walk(DIST)].filter((f) => f.endsWith('.wasm'));
+if (wasmFiles.length > 0) {
+  findings.push(
+    finding({
+      id: 'P4-WASM',
+      severity: 'BLOCKER',
+      rule: 'the remote-code justification states the WASM is inlined, not fetched',
+      evidence: wasmFiles.map((f) => `dist/${f.split('/dist/')[1]}`).join(', '),
+      fix: 'Re-inline the WASM, or correct the Privacy-tab answer in RELEASE.md — it currently '
+        + 'claims "no .wasm file is even emitted separately".',
+    }),
+  );
+}
+
+// ── testnet default honestly represented ────────────────────────────────────
+// 🔒 rules.md §1: testnet is the default, mainnet is an explicit opt-in. If the UI ever implies
+// otherwise, the listing's safety story stops being true.
+const registry = readIf(join(ROOT, 'packages/core/src/chains/registry.ts')) ?? '';
+const chains = readIf(join(ROOT, 'apps/extension/src/config/chains.ts')) ?? '';
+if (!/DEFAULT_CHAIN_ID[^=]*=\s*(97|.*\b97\b)/.test(chains)) {
+  findings.push(
+    finding({
+      id: 'P4-TESTNET',
+      severity: 'BLOCKER',
+      rule: '🔒 rules.md §1: testnet (97) is the default; mainnet is an explicit user opt-in',
+      evidence: 'config/chains.ts does not set DEFAULT_CHAIN_ID to 97',
+      fix: 'Restore the testnet default, or this is a materially different product than described.',
+    }),
+  );
+}
+if (!/SIGN_CAPABLE[\s\S]{0,120}\b56\b[\s\S]{0,20}\b97\b|SIGN_CAPABLE[\s\S]{0,120}\b97\b/.test(registry)) {
+  findings.push(
+    finding({
+      id: 'P4-ALLOWLIST',
+      severity: 'HIGH',
+      rule: 'the sign-capable chain allowlist must remain explicit and narrow',
+      evidence: 'chains/registry.ts SIGN_CAPABLE not found in the expected shape',
+      fix: 'Verify the allowlist by hand; the worker refuses non-allowlisted chains.',
+    }),
+  );
+}
+
+writePass('pass4-behaviour', findings);

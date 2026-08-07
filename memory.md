@@ -92,6 +92,14 @@ discharged.
   ⚠️ Deferred by choice, not blocked: the history proxy and `VITE_SENTRY_DSN`. **Note the Sentry
   knock-on** — the staged-rollout gate "crash-free ≥ 99.5%" is unmeasurable without a DSN
   ([[RELEASE]]), and Step 1.8 cannot be marked DONE without one.
+- **🏪 STORE REJECTED 2026-08-07** — "Privacy policy link is broken or unavailable." Accurate:
+  `qnovaa.com` is **402 DEPLOYMENT_DISABLED** (Vercel billing). 🔒 **Do NOT appeal** — appeals are
+  one-shot and the violation is real; resubmit a new draft. Two fixes landed: `/privacy` is now
+  prerendered static HTML readable without JS (site repo), and **`pnpm compliance`** — a six-pass
+  audit of the BUILT artefact, exit 1 on any BLOCKER. Current verdict **BLOCKED, 3 blockers**:
+  the policy URL is down, `api.coingecko.com` is undisclosed in the policy, and **v0.1.1 has no
+  red-team hour bound to its digest**.
+  ⚠️ The rejected submission was **v0.1.1**. Target **0.1.2** + a fresh `pnpm redteam`.
 - **Last completed:** **the 2026-08-03 post-audit fix batch** (8 commits) — closed every code-level
   finding from `progress-report.md`: the `descriptor.ts` cast, the missing L1 ADR (ADR-023), the
   undocumented bundle collapse (ADR-024), 1.9.4, dead code + `knip` in the gate, and the poqeth
@@ -606,3 +614,32 @@ message, `build && typecheck && lint && test` + gate green before every commit.
   Foundry scaffold written: it would only have produced a red test for an already-visible fact.
 **Outcome:** 358 → 362 unit tests, 0 → 1 new ADR pair (023/024), 5 → 0 open audit findings.
 **New, open:** ~40 dead barrel re-exports (`pnpm knip:barrels`), and a flaky e2e suite (§4).
+
+### 2026-08-07 — store rejection + compliance suite · BLOCKED (correctly)
+Rejected for "Privacy policy link is broken or unavailable". The violation was accurate and the
+cause was two-fold: `qnovaa.com` is 402 DEPLOYMENT_DISABLED (Vercel billing), and `/privacy` had
+NEVER been readable without JavaScript — a lazy React route behind the SPA catch-all, so a non-JS
+fetch got 200, the homepage `<title>`, and `<div id="root"></div>`.
+🔒 **The lesson is the checks, not the page.** `HANDOFF.md:167`, `deploy-runbook.md:33` and
+`progress-report.md:291` all defined success as "returns 200" — and the catch-all returns 200 for
+*every* path. Three documents told us to verify it, we did, it passed, and we were rejected for
+exactly the thing we thought we had verified. **A check that cannot fail is not a check.**
+- **Site fix:** `/privacy` prerendered to real HTML from the existing `Privacy.jsx` (one source of
+  truth). ⚠️ Two traps: `Reveal` emits `opacity:0` under SSR, so the text would have been present
+  in the HTML and INVISIBLE to a human — caught only because the prerender asserts on it; and
+  `/privacy` without a trailing slash fell through to the shell, fixed with an explicit rewrite
+  ahead of the catch-all.
+- **`pnpm compliance`** — six passes, `compliance/REPORT.md`, exit 1 on BLOCKER. It orchestrates
+  `package-release.mjs`, `security-gate.mjs`, `knip`, the e2e suites and `check-privacy.mjs` rather
+  than duplicating them. Flaky e2e is re-run once in isolation: passes → FLAKE, fails twice →
+  BLOCKER (§4 protocol), so the verdict stays trustworthy.
+- **🔒 `rules.md:79` bans `eval`, `new Function` and remote `import()` — and NOTHING enforced any of
+  them.** Only `dangerouslySetInnerHTML` was checked. Now three rules in `security-gate.mjs` with
+  self-test fixtures, plus Pass 4 asserting the same on the built bundle. ⚠️ `wasm-unsafe-eval`
+  contains the substring `unsafe-eval`, so the rule is anchored on the call `eval(`; a bare
+  `/eval/` was tried and the self-test caught it firing on `evaluate` and `retrieval`.
+- **New finding:** `api.coingecko.com` (`prices.ts:18`) is absent from the policy's "three network
+  paths". Off by default and e2e-asserted (`balances.spec.ts:67`), so MED — but undisclosed.
+**Every pass was verified by breaking it**: injected an extra permission, a banned phrase, a
+"collects no data" claim, and a neutered regex — each was caught. Two false-positive classes were
+found and fixed this way (markdown emphasis hiding a disclaimer; `placeholder=` attributes).

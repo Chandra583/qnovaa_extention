@@ -14,7 +14,10 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     ".": {
-      "entry": ["scripts/*.mjs"],
+      // Each script is its own CLI entry point. `scripts/compliance/*.mjs` are listed explicitly
+      // because they are invoked by run.mjs via `node <path>`, which knip cannot follow — without
+      // this, lib.mjs's exports look dead and the gate fails on its own tooling.
+      "entry": ["scripts/*.mjs", "scripts/compliance/*.mjs"],
       "project": ["scripts/**/*.mjs"]
     },
     "packages/core": {
