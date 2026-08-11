@@ -4,9 +4,9 @@
 
 ## Verdict: 🔴 BLOCKED
 
-**3 blocker(s)**, 5 finding(s) total.
+**1 blocker(s)**, 2 finding(s) total.
 
-**Next action:** P2-UNDISCLOSED-api.coingecko.com — Add api.coingecko.com's data flow to qnovaa-site/src/pages/Privacy.jsx.
+**Next action:** P6-REDTEAM — Run `pnpm redteam`, then `pnpm redteam --record` and paste the table into SECURITY.md §5b. A hour recorded against a different digest does not transfer to this build.
 
 🔒 Do not resubmit while a BLOCKER stands. Each one is a documented rejection cause.
 
@@ -14,49 +14,23 @@
 
 ## BLOCKER
 
-### `P2-UNDISCLOSED-api.coingecko.com` — User-data privacy
-
-**Rule:** an allowlisted destination must actually appear in the published policy
-
-**Evidence:** `api.coingecko.com (fiat price display — OFF by default (balances.spec.ts:67 asserts zero requests)) — policy has no text matching /price/i`
-
-**Fix:** Add api.coingecko.com's data flow to qnovaa-site/src/pages/Privacy.jsx.
-
-### `P2-POLICY-LIVE` — User-data privacy
-
-**Rule:** the published privacy policy must be reachable and readable WITHOUT JavaScript
-
-**Evidence:** `  ✗ policy prose in body |   ✗ body is substantial — 78 bytes | FAILED — 5 check(s). Do not submit to the Chrome Web Store. | A 200 alone means nothing here: the SPA rewrite returns 200 for any path.`
-
-**Fix:** Restore the qnovaa.com deployment, then re-run. This is the exact clause of the 2026-08-07 rejection.
-
 ### `P6-REDTEAM` — Packaging & provenance
 
 **Rule:** 🔒 SECURITY.md §5b: no build ships without a red-team hour bound to ITS content digest
 
-**Evidence:** `current dist digest b0f44b6e2beb2880128877b21ec65937e8f5fc75184729b4db49f94dcfb8aa0b appears nowhere in SECURITY.md`
+**Evidence:** `current dist digest 43fef078c360025767ef407792172ce9c4d3e8415d4173757f327ae6ade3fc68 appears nowhere in SECURITY.md`
 
 **Fix:** Run `pnpm redteam`, then `pnpm redteam --record` and paste the table into SECURITY.md §5b. A hour recorded against a different digest does not transfer to this build.
 
-## HIGH
+## LOW
 
-### `P6-BRANCH` — Packaging & provenance
+### `P5-FLAKE-e2e/network.spec.ts` — Project 🔒 guardrails
 
-**Rule:** 🔒 a release should be cut from main, so the shipped commit is the reviewed one
+**Rule:** known flake: failed in a full run, passed in isolation (memory.md §4) — not a compliance defect
 
-**Evidence:** `on "docs/adr-021-slh-dsa-onchain" — 44 ahead of main, 0 behind`
+**Evidence:** `e2e/network.spec.ts failed in the full run, passed alone on re-run`
 
-**Fix:** git checkout main && git merge --ff-only docs/adr-021-slh-dsa-onchain   # then rebuild. 🔒 The founder pushes.
-
-## MED
-
-### `P6-DIRTY` — Packaging & provenance
-
-**Rule:** a release built from a dirty tree cannot be reproduced from a commit
-
-**Evidence:** `6 uncommitted change(s)`
-
-**Fix:** Commit or stash before packaging.
+**Fix:** No action for compliance. The underlying flake is tracked in memory.md §4 and still deserves a fix.
 
 ---
 
