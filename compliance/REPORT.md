@@ -4,22 +4,14 @@
 
 ## Verdict: ✅ SAFE-TO-RESUBMIT
 
-**0 blocker(s)**, 1 finding(s) total.
+**0 blocker(s)**, 0 finding(s) total.
 
 **Next action:** Resubmit a new draft in the Chrome Web Store dashboard.
 
 
 ---
 
-## MED
-
-### `P6-DIRTY` — Packaging & provenance
-
-**Rule:** a release built from a dirty tree cannot be reproduced from a commit
-
-**Evidence:** `1 uncommitted change(s)`
-
-**Fix:** Commit or stash before packaging.
+_No findings._
 
 ---
 
