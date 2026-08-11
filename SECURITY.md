@@ -443,6 +443,29 @@ verify the version in the popup footer matches before trusting any future run. A
 whenever the crypto worker, `vault/protocol.ts`, or the popup's data flow changes; a cosmetic or
 docs-only change does not invalidate it.
 
+### ✅ Run record — v0.1.2 (current)
+
+| Field | Value |
+|---|---|
+| **Date** | 2026-08-11 |
+| **Run by** | Founder |
+| **Result** | **NOTHING FOUND** — all 8 checks above clean |
+| **Artefact** | `release/qnovaa-0.1.2.zip` |
+| **SHA-256 (as uploaded)** | `c49969a1de394eb28b48a002d1a513491fd2281d5a8cd859b2cfcd1b5fa48683` |
+| **dist content digest** | `43fef078c360025767ef407792172ce9c4d3e8415d4173757f327ae6ade3fc68` |
+| **Source commit** | `2e704bb22071b852584490a456ccc75bc1cb27ab` (manifest v0.1.2) |
+
+🔒 **v0.1.1 SHIPPED WITHOUT AN HOUR, and this is the record of that.** The note above states plainly
+that a fresh hour was owed before any v0.1.1 upload — "the onboarding path is exactly where the
+mnemonic lives, so this is not a formality" — and v0.1.1 was submitted to the Web Store anyway. It
+was rejected for an unrelated reason, which is luck, not process. The prose asked for the hour and
+nothing refused to proceed without it.
+
+That is now enforced: `pnpm compliance` Pass 6 fails unless a record in this section carries the
+**current** dist digest, and it blocked on exactly this until the hour above was run. A digest
+recorded against a different build does not transfer, so the check cannot be satisfied by an older
+record — which is the failure mode that let v0.1.1 through.
+
 ## 6. Reporting a vulnerability
 
 Pre-beta, this is a private repository with no public disclosure channel. Before the closed beta
