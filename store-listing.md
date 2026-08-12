@@ -8,6 +8,19 @@ tags: [qnovaa, release, store, 1.8.1]
 
 # Chrome Web Store listing (task 1.8.1)
 
+> 🔒 **THE LIVE ITEM IS `jdgfohjnjiablckckellpcjnkoopkplm`** (publisher `pratulshekar@gmail.com`),
+> submitted 2026-08-12 as **v0.1.2**. There are **two** items in the dashboard and only this one is
+> real. The other, `aiodihjedkfllakfkncmlpbdilfbbpbb`, is the **abandoned v0.1.1** rejected on
+> 2026-08-07 — do not upload to it, do not appeal it.
+>
+> ⚠️ The new item means a **new extension ID**. Nothing referenced the old one (verified across
+> both repos), and the site's install CTA is `constants.js` `chromeStore: null`, which renders a
+> disabled "coming to the Chrome Web Store" state rather than a dead link. Set it to this item's
+> URL once Google approves — not before.
+>
+> ⚠️ A new item also means **nothing carries over**. Every listing and privacy field was re-entered
+> from scratch, including the privacy-policy URL — the exact field the v0.1.1 rejection was about.
+
 Companion to [[RELEASE]]. That file owns the **Privacy practices** tab (single purpose, permission
 justification, host permissions, remote code) — do not duplicate it here. This file owns the
 **Store listing** tab: the public-facing copy, the screenshots, and the certification answers.

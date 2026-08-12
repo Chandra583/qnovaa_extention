@@ -92,6 +92,12 @@ discharged.
   ⚠️ Deferred by choice, not blocked: the history proxy and `VITE_SENTRY_DSN`. **Note the Sentry
   knock-on** — the staged-rollout gate "crash-free ≥ 99.5%" is unmeasurable without a DSN
   ([[RELEASE]]), and Step 1.8 cannot be marked DONE without one.
+- **🏪 v0.1.2 SUBMITTED FOR REVIEW 2026-08-12** under a **NEW item**,
+  `jdgfohjnjiablckckellpcjnkoopkplm`. 🔒 The old `aiodihjedkfllakfkncmlpbdilfbbpbb` is the abandoned
+  rejected v0.1.1 — two items exist and only the new one is real. `pnpm compliance` was
+  SAFE-TO-RESUBMIT, 0 blockers, against digest `43fef078…`. **Awaiting Google's verdict.**
+  Next action on approval: set `chromeStore` in the SITE repo's `src/lib/constants.js` to the
+  listing URL (it is `null` today, which renders a disabled CTA rather than a dead link).
 - **🏪 STORE REJECTED 2026-08-07** — "Privacy policy link is broken or unavailable." Accurate:
   `qnovaa.com` is **402 DEPLOYMENT_DISABLED** (Vercel billing). 🔒 **Do NOT appeal** — appeals are
   one-shot and the violation is real; resubmit a new draft. Two fixes landed: `/privacy` is now
@@ -643,3 +649,30 @@ exactly the thing we thought we had verified. **A check that cannot fail is not 
 **Every pass was verified by breaking it**: injected an extra permission, a banned phrase, a
 "collects no data" claim, and a neutered regex — each was caught. Two false-positive classes were
 found and fixed this way (markdown emphasis hiding a disclaimer; `placeholder=` attributes).
+
+### 2026-08-12 — v0.1.2 submitted · new item, all three blockers cleared
+`pnpm compliance` went SAFE-TO-RESUBMIT and v0.1.2 was submitted. The three blockers closed in
+order: the CoinGecko disclosure (site), the live policy URL, and the red-team hour.
+- **The 402 was only half the privacy failure.** Restoring Vercel billing brought the site back —
+  and `/privacy` still served the SPA shell, because the prerender fix had **never been pushed**.
+  The site repo was 4 commits ahead of origin, so Vercel was building a commit that predated the
+  fix entirely. ⚠️ A browser showed the correct page throughout; only `check-privacy.mjs`, which
+  asserts on the **body**, caught it. Live now: 14,519 bytes, real `<title>`, no JS required.
+- **CoinGecko turned out to be a better story than expected.** `refreshPrices()` asks for a FIXED
+  id list covering every supported coin, never the user's holdings — so the request is identical
+  for every wallet and reveals nothing. Off by default, and testnet has no price entry at all, so a
+  default install never contacts it. All of that is now in the policy and in `RELEASE.md`'s table,
+  which had listed three paths since 1.8.1.
+- **🔒 v0.1.1 shipped with NO red-team hour.** `SECURITY.md` §5b said in writing that one was owed
+  before any v0.1.1 upload — "the onboarding path is exactly where the mnemonic lives, so this is
+  not a formality" — and it was uploaded anyway. It was rejected for an unrelated reason, which is
+  luck rather than process. Pass 6 now fails unless a §5b record carries the CURRENT dist digest;
+  an older record cannot satisfy it. That is the identical failure shape as `/privacy`: the prose
+  asked for the check, and nothing refused to proceed without it.
+- **New gap found mid-batch:** the version was declared in BOTH `apps/extension/package.json` and
+  `manifest.json` with nothing syncing them — `package-release.mjs` only compares dist against
+  source manifest. Bumping one and forgetting the other passed every check. Pass 1 now fails on
+  disagreement; verified by injecting 0.1.9 and watching it fire.
+🔒 **Submitted under a NEW item** (founder decision), so every field was re-entered from scratch —
+including the privacy-policy URL, the exact field v0.1.1 was rejected for. Nothing carries over
+from a rejected item; that is the trap to remember if this ever repeats.

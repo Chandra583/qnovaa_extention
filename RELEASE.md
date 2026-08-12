@@ -105,15 +105,22 @@ grep -o "'unsafe-inline'\|'unsafe-eval'" apps/extension/dist/manifest.json   # e
 
 ⚠ **Founder decision, and the one place a careless "we collect nothing" would be false.**
 
-The wallet itself has no accounts, no analytics, and no telemetry on by default. But two outbound
-paths send data to servers, and the disclosure has to account for both:
+The wallet itself has no accounts, no analytics, and no telemetry on by default. But several
+outbound paths send data to servers, and the disclosure has to account for every one:
 
 | Path | What leaves the device | On by default? |
 |---|---|---|
 | Public RPC endpoints (BSC/ETH/Polygon) | Wallet address, in ordinary chain queries | Yes — unavoidable for any wallet |
 | QNovaa history proxy (Cloudflare Worker) | Wallet address + IP, so the proxy can inject the shared Etherscan key server-side | **Yes** (ADR-020) |
 | Etherscan directly | Address + the user's own API key | Only if the user supplies a key |
+| CoinGecko (`popup/tx/prices.ts`) | IP only — a FIXED id list covering every supported coin, never the user's holdings, so the request is identical for every wallet | No — off by default (`fiat-settings.ts`) |
 | Sentry | Scrubbed error reports, no addresses or tx hashes, no session replay | Only if `VITE_SENTRY_DSN` is set |
+
+⚠️ **CoinGecko was missing from this table until 2026-08-11**, when compliance Pass 2 flagged it as
+an undisclosed destination — the policy said "three network paths" and the wallet had four. The
+omission was a year of prose drift, not a code change. This table is now generated-checked: Pass 2
+scans the built bundle for literal hostnames and fails on any that the published policy does not
+mention, so a new destination cannot be added without either disclosing it or failing the gate.
 
 The honest reading: because the QNovaa proxy is **our** server and it receives wallet addresses
 correlated with IP addresses, we do transmit user data to a first-party server by default. Disclose
