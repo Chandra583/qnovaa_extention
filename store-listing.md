@@ -16,9 +16,9 @@ tags: [qnovaa, release, store, 1.8.1]
 > 2026-08-07 — do not upload to it, do not appeal it.
 >
 > ⚠️ The new item means a **new extension ID**. Nothing referenced the old one (verified across
-> both repos), and the site's install CTA is `constants.js` `chromeStore: null`, which renders a
-> disabled "coming to the Chrome Web Store" state rather than a dead link. Set it to this item's
-> URL once Google approves — not before.
+> both repos). The site's `constants.js` `chromeStore` is now **set to the URL above**, so every
+> InstallCta is a real "Add to Chrome" button; it was `null` until approval, which rendered a
+> disabled "coming to the Chrome Web Store" chip rather than a dead link.
 >
 > ⚠️ A new item also means **nothing carries over**. Every listing and privacy field was re-entered
 > from scratch, including the privacy-policy URL — the exact field the v0.1.1 rejection was about.
