@@ -92,7 +92,13 @@ discharged.
   ⚠️ Deferred by choice, not blocked: the history proxy and `VITE_SENTRY_DSN`. **Note the Sentry
   knock-on** — the staged-rollout gate "crash-free ≥ 99.5%" is unmeasurable without a DSN
   ([[RELEASE]]), and Step 1.8 cannot be marked DONE without one.
-- **🏪 v0.1.2 SUBMITTED FOR REVIEW 2026-08-12** under a **NEW item**,
+- **✅ LIVE ON THE CHROME WEB STORE — v0.1.2 approved 2026-08-17.**
+  `https://chromewebstore.google.com/detail/qnovaa-wallet/jdgfohjnjiablckckellpcjnkoopkplm`
+  The site's install CTA is wired to it (`constants.js` `chromeStore`), so every "Add to Chrome"
+  button is real. 🔒 Real users can now install this. Every future upload goes through
+  `pnpm compliance` + a fresh red-team hour bound to that build's digest — no exceptions, and the
+  v0.1.1 history below is why.
+- **🏪 v0.1.2 submitted for review 2026-08-12** under a **NEW item**,
   `jdgfohjnjiablckckellpcjnkoopkplm`. 🔒 The old `aiodihjedkfllakfkncmlpbdilfbbpbb` is the abandoned
   rejected v0.1.1 — two items exist and only the new one is real. `pnpm compliance` was
   SAFE-TO-RESUBMIT, 0 blockers, against digest `43fef078…`. **Awaiting Google's verdict.**
@@ -676,3 +682,18 @@ order: the CoinGecko disclosure (site), the live policy URL, and the red-team ho
 🔒 **Submitted under a NEW item** (founder decision), so every field was re-entered from scratch —
 including the privacy-policy URL, the exact field v0.1.1 was rejected for. Nothing carries over
 from a rejected item; that is the trap to remember if this ever repeats.
+
+### 2026-08-17 — ✅ PUBLISHED. v0.1.2 is live on the Chrome Web Store
+`https://chromewebstore.google.com/detail/qnovaa-wallet/jdgfohjnjiablckckellpcjnkoopkplm`
+Approved on the first submission after the rebuild. The site's `LINKS.chromeStore` is set, so every
+InstallCta is a real "Add to Chrome" button — Rollup folds the null branch out entirely, so the
+"coming soon" chip no longer ships.
+🔒 **The bar changes now: strangers can install this and put money in it.** The two failures that
+produced the v0.1.1 rejection were both the same shape — a documented check that could not fail
+(`/privacy` "returns 200" against an SPA catch-all) and a documented obligation nothing enforced
+(the §5b red-team hour). Both are executable gates today. Every future upload:
+`pnpm compliance` green + `pnpm redteam` recorded against THAT build's digest, in that order,
+with no rebuild in between.
+⚠️ Still owed, unchanged by shipping: the independent third-party security review (the gate before
+any PQ path touches real funds), the 1.3 Touch ID hardware matrix, and a real BSC-testnet send.
+The listing says the review has not happened — keep it saying that until it has.

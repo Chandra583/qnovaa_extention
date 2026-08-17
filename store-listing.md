@@ -8,8 +8,10 @@ tags: [qnovaa, release, store, 1.8.1]
 
 # Chrome Web Store listing (task 1.8.1)
 
-> 🔒 **THE LIVE ITEM IS `jdgfohjnjiablckckellpcjnkoopkplm`** (publisher `pratulshekar@gmail.com`),
-> submitted 2026-08-12 as **v0.1.2**. There are **two** items in the dashboard and only this one is
+> ✅ **PUBLISHED 2026-08-17 — v0.1.2 is LIVE.**
+> `https://chromewebstore.google.com/detail/qnovaa-wallet/jdgfohjnjiablckckellpcjnkoopkplm`
+>
+> 🔒 **THE LIVE ITEM IS `jdgfohjnjiablckckellpcjnkoopkplm`** (publisher `pratulshekar@gmail.com`). There are **two** items in the dashboard and only this one is
 > real. The other, `aiodihjedkfllakfkncmlpbdilfbbpbb`, is the **abandoned v0.1.1** rejected on
 > 2026-08-07 — do not upload to it, do not appeal it.
 >
