@@ -810,12 +810,22 @@ remote images ever · no account switcher · tabs reuse the existing `goto-*` te
       unreachable chain as "this is not a token" sends someone looking in entirely the wrong place.
       `findSymbolCollision` runs before the add is offered; on a hit the confirm becomes "Add anyway"
       at danger weight.
-- [ ] **1.11.6 e2e + the image-egress proof.** ← NEXT. Import by address, spoof warning, Send picks
-      an imported token — and the load-bearing one: a `context.route` counter asserting **zero**
-      requests with `resourceType() === 'image'`.
-      🔒 This is the ONLY thing in the repo that can prove the no-remote-images claim. Compliance
-      Pass 2 regexes `https?://` out of **dist JS only** — not HTML, CSS, PNG or JSON — and MV3 CSP
-      has no `img-src`, so a remote `<img>` is caught by neither. A green Pass 2 is not evidence here.
+- [x] **1.11.6 e2e + the image-egress proof.** ✅ DONE 2026-08-18. `e2e/tokens.spec.ts`, 5 specs:
+      import by address, the spoof warning naming BOTH contracts, the typed no-contract error, Send
+      picking an imported token, and the image-request counter.
+      🔒 The counter is the ONLY thing in this repo that can prove the no-remote-images claim.
+      Compliance Pass 2 regexes `https?://` out of **dist JS only** — not HTML, CSS, PNG or JSON —
+      and MV3 CSP accepts only `script-src`/`object-src`/`worker-src`, so it has no `img-src`. A
+      remote `<img>` is caught by neither, and a green Pass 2 is not evidence.
+      ⚠️ **The first version of this test was VACUOUS and passed anyway.** It aborted every request,
+      so the token list was empty, `TokenMark` never mounted, and no artwork was ever rendered — it
+      would have stayed green with remote images everywhere. Caught by deliberately injecting a
+      remote `<img>` into `TokenMark` and watching the test NOT fail. It now stubs the chain so rows
+      actually render, imports a token so a user-added mark is on screen, and **asserts marks are
+      present before asserting the count** — a precondition, because a count over nothing is zero.
+      Re-verified with the probe: it fails and names the URL. A test never seen to fail is not known
+      to work.
+      Bundle delta: none. No asset was added; identicons are inline SVG.
 - [x] **1.11.7 Claims, docs, and this section.** ✅ `claims.md` created as the claims authority, with
       `pass3-claims.mjs` amended (it previously said "there is no claims.md — do not invent one", a
       🔒 note reversed in the open rather than routed around) and a **drift check** proving the doc
