@@ -29,6 +29,7 @@ import {
   type PreparedSend,
 } from '../tx/send';
 import { addToken, readTokens } from '../settings/tokens';
+import { tokenIconFor } from '../settings/token-icons';
 import { Alert, Badge, Button, Card, Field, Notice, Screen } from '../ui';
 
 interface Props {
@@ -299,6 +300,18 @@ export function SendFlow({
                 className={`chip${asset?.address === t.address ? ' chip--on' : ''}`}
                 onClick={() => setAsset(t)}
               >
+                {/* Artwork is optional and address-keyed; a token without one keeps the
+                    text-only chip it has always had. See settings/token-icons.ts. */}
+                {tokenIconFor(t.address) !== null && (
+                  <img
+                    className="chip__icon"
+                    src={tokenIconFor(t.address) ?? undefined}
+                    alt=""
+                    aria-hidden="true"
+                    width={16}
+                    height={16}
+                  />
+                )}
                 {t.symbol}
               </button>
             ))}
