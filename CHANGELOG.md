@@ -17,8 +17,8 @@ Onboarding now explains where your keys come from. No cryptographic change.
 
 ### Added
 
-- **Derivation rail** (1.8.6): the create-wallet screens now show the real chain — 128 bits of
-  entropy → 12 words (BIP-39) → one 64-byte seed → **ECDSA secp256k1** for your address **and**
+- **Derivation rail** (1.8.6): the create-wallet screens now show the real chain — entropy →
+  words (BIP-39) → one 64-byte seed → **ECDSA secp256k1** for your address **and**
   **ML-DSA-44** for PQ Lab. This answers the question the old screen invited: *"twelve words — is
   that the post-quantum part?"* It is not, and the true answer is the better story: one seed
   already covers both eras.

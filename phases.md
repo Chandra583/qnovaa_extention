@@ -429,7 +429,7 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
 - [x] 1.8.6 **Onboarding derivation rail + scheme on the done screen** — ✅ DONE 2026-08-04.
       Answers the question a reasonable user asks at the twelve-word screen: *"is this the
       post-quantum part?"* It is not — the words are BIP-39. The rail shows the real chain
-      (128 bits → 12 words → one seed → **ECDSA secp256k1** for the address **and ML-DSA-44** for
+      (entropy → words → one seed → **ECDSA secp256k1** for the address **and ML-DSA-44** for
       PQ Lab), which is [[product]]'s "one seed, every era" made visible at the one moment the user
       is paying full attention. The done screen now names the scheme that actually derived the
       address (decoded from the descriptor, not hardcoded) and ends on **Open my wallet** instead
@@ -664,11 +664,33 @@ the loss.
       instant, no confirm" leg was rehomed to a new Settings-driven spec rather than dropped.
       The "DEFAULT IS TESTNET" spec was renamed — it exercises the FALLBACK (its wallet exists), and
       the fresh-install→mainnet leg is a unit concern (`network.test.ts:28`).
-- [ ] **1.10.4 Seed entropy: 24-word default.** ← NEXT. `Keyring.generate` default 128 → 256;
-      import accepts 12 and 24 (checksum-validated); backup laid out for 24; quiz 3-of-24; KAT
-      vector for a standard 24-word test mnemonic. 🔒 Prove by test that existing 12-word wallets
-      restore unchanged and the `VaultEnvelope` format is untouched. Never offer < 12; entropy only
-      from `crypto.getRandomValues`.
+- [x] **1.10.4 Seed entropy: 24-word default.** ✅ DONE 2026-08-18. `Keyring.generate` default
+      128 → 256 — one token, because `createVault` already called it with no argument and
+      `checkPhrase` already accepted 12 **or** 24. `protocol.ts` needed no change at all: `GENERATE`
+      carries no strength field and the bounds were already written `.max(24)` / `index.max(23)` /
+      `MNEMONIC words.min(12).max(24)`.
+      🔒 **Creating a 12-word wallet is not offered** — no toggle, no advanced option (founder
+      decision 2026-08-18). An irreversible entropy downgrade behind a friendly label is a trap,
+      and it would have required a new `GENERATE` field nothing else needs. Import still takes 12
+      and 24, so no existing wallet is locked out.
+      ⚠️ **Quiz raised 3 → 6 words.** Holding it at 3 while the phrase doubled would have halved
+      the check — 3-of-12 samples a quarter, 3-of-24 an eighth — and this is the one gate between a
+      user and an unbacked-up wallet. ADR-029 names "the 3-word quiz", so an amendment is recorded
+      under it in [[architecture]] §12, and [[rules]] §3 + `CLAUDE.md` §3 were re-synced.
+      **Proved by test, not asserted:** 24-word KAT (`abandon ×23 art` →
+      `0xF278cF59F82eDcf871d630F28EcC8056f25C1cdb`, BIP-39's canonical all-zero vector); an existing
+      12-word wallet still restores to its reference address; and the `VaultEnvelope` format is
+      byte-for-byte identical in shape between 12- and 24-word wallets, only `ct` being longer.
+      The explicit `generate(128)` path is kept under test rather than deleted.
+      ⚠️ Two latent bugs surfaced and were fixed: the per-word entrance stagger in `styles.css`
+      stopped at `:nth-child(12)`, so words 13–24 would have popped in BEFORE words 1–12, inverting
+      the one animation whose whole purpose is to slow the eye down; and `e2e/helpers.ts`'s
+      `completeQuiz` filled `''` for a missing word, which left the submit button disabled and
+      turned a caller's mistake into a Playwright TIMEOUT rather than a failure. It now fails loudly.
+      `Onboarding.tsx` also hardcoded `wordCount={12}` on the done screen — now reported by whichever
+      flow ran, so a 12-word *import* is described correctly too.
+      🔒 `store-listing.md` said "a standard 12-word recovery phrase" — a **public** claim scanned by
+      compliance Pass 3, corrected in the same commit.
 - [ ] **1.10.1b Guard the latent PQ address hazard.** `signers/mldsa.ts:45-48` `getAddress()`
       computes a well-formed EIP-55 address from an ML-DSA pubkey. It has ZERO call sites today but
       is a required `Signer` member with no guard — it returns something that looks exactly like a

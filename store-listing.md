@@ -64,13 +64,13 @@ a roadmap. Not a screenshot. Cryptography you run yourself and check with your o
 
 ONE SEED, EVERY ERA
 
-The twelve words you write down today already derive post-quantum keys. Same phrase, no new backup,
+The words you write down today already derive post-quantum keys. Same phrase, no new backup,
 no migration waiting for you later.
 
 That is not a slogan — it is the architecture. Every account carries a crypto-agility descriptor
 naming its scheme. The signing interface returns a bundle of signatures rather than a single one,
 so adding an algorithm is an addition, not a rewrite. Setup shows you the whole derivation as it
-happens: 128 bits of entropy, twelve words, one seed, then both keys.
+happens: 256 bits of entropy, twenty-four words, one seed, then both keys.
 
 
 WHY IT MATTERS NOW
@@ -83,7 +83,7 @@ start before it is urgent, which means the engineering has to be real before the
 
 WHAT YOU CAN DO TODAY
 
-• Create or import a wallet with a standard 12-word recovery phrase
+• Create a wallet with a 24-word recovery phrase, or import a 12- or 24-word one
 • Unlock with Touch ID / Windows Hello / a security key, backed by a passphrase you always set
 • Send BNB and BEP-20 tokens on BNB Smart Chain
 • View balances across BNB Chain, Ethereum and Polygon

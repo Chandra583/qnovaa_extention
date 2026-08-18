@@ -19,7 +19,7 @@ interface Props {
   readonly client: VaultClient;
   readonly enrolPasskey: (client: VaultClient) => Promise<PrfEnrollment | undefined>;
   /** Address plus its 4-byte descriptor — see the note on CreateFlow's `onDone`. */
-  readonly onDone: (address: string, descriptor: string) => void;
+  readonly onDone: (address: string, descriptor: string, wordCount: number) => void;
   readonly onCancel: () => void;
 }
 
@@ -77,7 +77,9 @@ export function ImportFlow({ client, enrolPasskey, onDone, onCancel }: Props): R
       const { address, descriptor } = await client.importWallet(words.join(' '), passphrase, prf);
       setDraft(''); // 🔒 wipe the typed phrase
       setPassphrase('');
-      onDone(address, descriptor);
+      // An import may legitimately be 12 words — the done screen must say what the user
+      // actually typed, not what a new wallet would have had.
+      onDone(address, descriptor, words.length);
     } catch {
       // 🔒 the worker rejects a bad checksum; never echo the phrase back
       setNotice('That recovery phrase is not valid.');

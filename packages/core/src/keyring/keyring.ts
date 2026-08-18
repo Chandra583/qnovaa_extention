@@ -66,8 +66,23 @@ export class Keyring {
     this.#mnemonic = mnemonic;
   }
 
-  /** Generates a fresh keyring from CSPRNG entropy (128-bit = 12 words by default). */
-  static generate(strengthBits: 128 | 256 = 128): Keyring {
+  /**
+   * Generates a fresh keyring from CSPRNG entropy — 🔒 **256-bit = 24 words by default** (ADR-029).
+   *
+   * 🔒 THIS DEFAULT IS A ONE-WAY DOOR, which is why it is 256 and not 128. The master seed is the
+   * entropy CEILING for every key this wallet will ever derive: every scheme comes from this one
+   * seed through HKDF (`#schemeSeed` below), and HKDF cannot manufacture entropy that was never
+   * there. It is fixed at creation and can never be raised afterwards — not by an update, not by
+   * the user. 128-bit is NIST Level 1 and remains quantum-acceptable; 256-bit is Level 5 at zero
+   * cryptographic cost. The only cost is human: twelve more words to write down.
+   *
+   * ⚠️ `128` is still accepted as an explicit argument so the lower-entropy path stays testable and
+   * so nothing silently changes meaning — but no caller passes it. `createVault` takes the default,
+   * and there is deliberately NO user-facing option to create a 12-word wallet (founder decision
+   * 2026-08-18): an irreversible downgrade behind a friendly label is a trap, not a choice. Import
+   * still accepts 12 words, so every existing wallet keeps working.
+   */
+  static generate(strengthBits: 128 | 256 = 256): Keyring {
     return new Keyring(Mnemonic.fromEntropy(randomBytes(strengthBits / 8)));
   }
 

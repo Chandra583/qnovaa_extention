@@ -7,7 +7,13 @@
  * Screens compose these; screens do not write styles. See styles.css for the tokens and for why
  * addresses and recovery words are monospace (a misread character here costs money).
  */
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactElement, ReactNode } from 'react';
+import type {
+  ButtonHTMLAttributes,
+  CSSProperties,
+  InputHTMLAttributes,
+  ReactElement,
+  ReactNode,
+} from 'react';
 
 /* ── brand ──────────────────────────────────────────────────────────────── */
 
@@ -242,7 +248,13 @@ export function PhraseList({ words }: { words: readonly string[] }): ReactElemen
   return (
     <ol data-testid="mnemonic" className="phrase">
       {words.map((word, i) => (
-        <li key={`${String(i)}-${word}`}>{word}</li>
+        // `--i` drives the entrance stagger in CSS. Doing it here rather than with a ladder of
+        // :nth-child rules means it is correct at ANY phrase length — the ladder stopped at 12 and
+        // silently broke when phrases became 24 words. A cast is needed because custom properties
+        // are not part of React's CSSProperties.
+        <li key={`${String(i)}-${word}`} style={{ '--i': i } as CSSProperties}>
+          {word}
+        </li>
       ))}
     </ol>
   );

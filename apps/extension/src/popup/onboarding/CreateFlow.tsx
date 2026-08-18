@@ -29,7 +29,13 @@ interface Props {
    * was being discarded here; the done screen needs it to name the scheme that derived the
    * address, rather than hardcoding "ECDSA" and hoping that stays true.
    */
-  readonly onDone: (address: string, descriptor: string) => void;
+  /**
+   * 🔒 `wordCount` is a NUMBER, never the words. The done screen has to state how many words the
+   * phrase had, and hardcoding it there was already wrong once — it said 12 for every wallet,
+   * including imported 24-word ones. A count discloses nothing: it is derivable from the entropy
+   * policy anyway, and PD-1 is about key material, which this is not.
+   */
+  readonly onDone: (address: string, descriptor: string, wordCount: number) => void;
   readonly onCancel: () => void;
 }
 
@@ -104,8 +110,10 @@ export function CreateFlow({ client, enrolPasskey, onDone, onCancel }: Props): R
       // 🔒 ONLY NOW does anything touch the disk (task 1.4.2.3).
       await client.commit(wallet.envelope);
       const { address, descriptor } = wallet;
+      // Capture the COUNT before `forget()` clears the words — a number, never the words.
+      const count = words.length;
       forget();
-      onDone(address, descriptor);
+      onDone(address, descriptor, count);
     } catch {
       setNotice('Verification failed.');
     } finally {

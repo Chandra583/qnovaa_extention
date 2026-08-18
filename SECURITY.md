@@ -121,7 +121,8 @@ Allowed crypto sources are **exhaustive**. Anything not listed here is banned un
 
 ### `framer-motion` — pinned **12.43.0** — UI, NOT crypto (onboarding tab only)
 - **Used for:** the derivation rail on the create-wallet screens — the animation that explains
-  BIP-39 entropy → 12 words → one seed → ECDSA **and** ML-DSA-44 (phases.md 1.8.6).
+  BIP-39 entropy → words → one seed → ECDSA **and** ML-DSA-44 (phases.md 1.8.6). 🔒 New wallets
+  are 24 words / 256-bit since ADR-029; the seed is the entropy ceiling for every derived scheme.
 - **Why:** the product's central property — one seed covering both eras — was invisible at the
   moment users most want it explained, and a reasonable person reading twelve words assumes they
   are the post-quantum part. Founder-approved 2026-08-04 over a CSS-only build.

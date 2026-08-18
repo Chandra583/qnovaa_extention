@@ -51,7 +51,7 @@ test('🔒 1.7.2.2 — no fragment of the real mnemonic, seed, or private key is
     await page.reload();
 
     const { words } = await createWalletCapturingWords(page);
-    expect(words).toHaveLength(12); // sanity: we captured a real phrase, not an empty read
+    expect(words).toHaveLength(24); // sanity: we captured a real phrase, not an empty read
 
     // The entire persisted state, serialized. Values are base64 strings inside JSON.
     const dump = await storageDump(page);

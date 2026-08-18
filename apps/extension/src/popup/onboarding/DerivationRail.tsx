@@ -1,8 +1,9 @@
 /**
  * The derivation rail — what actually happens when a wallet is created.
  *
- * WHY THIS EXISTS: a reasonable person looks at twelve words and asks "is that the post-quantum
- * part?". It is not. The words are BIP-39 — 128 bits of entropy encoded against a 2048-word list.
+ * WHY THIS EXISTS: a reasonable person looks at a wall of words and asks "is that the post-quantum
+ * part?". It is not. The words are BIP-39 — entropy encoded against a 2048-word list (256 bits for
+ * a 24-word phrase, 128 for a legacy 12-word one; the figure is derived, never hardcoded).
  * What makes them interesting is what comes *after*: one seed derives BOTH the ECDSA account that
  * holds funds today AND the ML-DSA-44 key PQ Lab uses. That is the product's whole thesis, and
  * until now onboarding never said it.
@@ -83,7 +84,7 @@ export function DerivationRail({ stage, wordCount }: Props): ReactElement {
           still={still}
           label="Random bits"
           mono={bits}
-          detail="128 bits from your browser's cryptographic random source."
+          detail={`${wordCount === 24 ? '256' : '128'} bits from your browser's cryptographic random source.`}
         />
         <Step
           index={1}

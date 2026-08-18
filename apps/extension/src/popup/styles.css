@@ -299,12 +299,14 @@ body.page-onboarding {
   box-shadow: 0 24px 60px -30px rgb(0 0 0 / 55%);
 }
 
-/* The recovery phrase gets three columns of room it never had in the popup. */
+/* The recovery phrase gets four columns of room it never had in the popup — at 24 words (1.10.4)
+   that is 6 rows rather than the 8 three columns would give, keeping the block scannable at a
+   glance instead of turning it into a wall. */
 .ob--flow .phrase {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
 }
 
-/* ── the derivation rail: where the twelve words actually come from ── */
+/* ── the derivation rail: where the recovery words actually come from ── */
 
 /* Quiet by construction. It sits under the recovery phrase and must never compete with it —
    the write-down screen has exactly one job. Tokens only; no new colours. */
@@ -810,18 +812,12 @@ textarea {
   animation: rise 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
-.phrase li:nth-child(1) { animation-delay: 0.02s; }
-.phrase li:nth-child(2) { animation-delay: 0.04s; }
-.phrase li:nth-child(3) { animation-delay: 0.06s; }
-.phrase li:nth-child(4) { animation-delay: 0.08s; }
-.phrase li:nth-child(5) { animation-delay: 0.1s; }
-.phrase li:nth-child(6) { animation-delay: 0.12s; }
-.phrase li:nth-child(7) { animation-delay: 0.14s; }
-.phrase li:nth-child(8) { animation-delay: 0.16s; }
-.phrase li:nth-child(9) { animation-delay: 0.18s; }
-.phrase li:nth-child(10) { animation-delay: 0.2s; }
-.phrase li:nth-child(11) { animation-delay: 0.22s; }
-.phrase li:nth-child(12) { animation-delay: 0.24s; }
+/* 🔒 The delay is driven by an index custom property set in `PhraseList`, not by a hand-written
+   ladder of :nth-child rules. The ladder stopped at 12, so when phrases became 24 words (1.10.4)
+   words 13-24 inherited `animation-delay: 0` and popped in BEFORE words 1-12 — inverting the very
+   effect this animation exists to create on the highest-stakes screen in the product.
+   Step halved to 0.01s so 24 words still settle in ~0.24s rather than making the user wait. */
+.phrase li { animation-delay: calc(var(--i, 0) * 0.01s); }
 
 .btn:not(:disabled):active {
   transform: translateY(1px);

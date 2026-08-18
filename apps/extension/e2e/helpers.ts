@@ -93,7 +93,7 @@ export async function unlockPopup(
   await page.getByTestId('address').waitFor({ timeout: 20_000 });
 }
 
-/** Reads the 12 words off the "write these down" screen. */
+/** Reads the words off the "write these down" screen — 24 for a new wallet since 1.10.4. */
 export async function readMnemonic(page: Page): Promise<string[]> {
   await page.getByTestId('mnemonic').waitFor({ timeout: 20_000 });
   return page.getByTestId('mnemonic').locator('li').allInnerTexts();
@@ -106,12 +106,21 @@ export async function readMnemonic(page: Page): Promise<string[]> {
 export async function completeQuiz(page: Page, words: readonly string[]): Promise<void> {
   const inputs = page.locator('[data-testid^="quiz-"]');
   const count = await inputs.count();
-  expect(count).toBe(3); // 🔒 three words, always — there is no skip path
+  // 🔒 Six words, always — there is no skip path. Raised from three alongside 24-word seeds so the
+  // check still samples a quarter of the phrase (ADR-029 amendment).
+  expect(count).toBe(6);
   for (let i = 0; i < count; i++) {
     const input = inputs.nth(i);
     const testId = (await input.getAttribute('data-testid')) ?? '';
     const index = Number(testId.replace('quiz-', ''));
-    await input.fill(words[index] ?? '');
+    // ⚠️ FAIL LOUDLY on a short `words` array. This used to be `words[index] ?? ''`, which filled
+    // an empty string — leaving `verify-backup` disabled, so Playwright hung on actionability
+    // until timeout instead of failing. A caller passing a 12-element array against a 24-word
+    // phrase saw a mysterious timeout rather than the mistake it actually made.
+    const word = words[index];
+    expect(word, `no word at index ${String(index)} — caller passed ${String(words.length)} words`)
+      .toBeDefined();
+    await input.fill(word ?? '');
   }
   await page.getByTestId('verify-backup').click();
 }

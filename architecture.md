@@ -383,7 +383,8 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   the crypto worker — and during the recovery-phrase step nothing is persisted yet (ADR-013), so
   **a stray click destroyed the wallet outright**. A tab cannot be dismissed that way. It also stops
   Chrome clipping the passkey dialog inside a 380px box (Bitwarden clients#4365 — the reason the
-  popup carries a hardcoded 540px min-height), and gives the 12-word screen room to be read.
+  popup carries a hardcoded 540px min-height), and gives the recovery-phrase screen room to be
+  read — which matters more since ADR-029 made that screen 24 words.
   🔒 `chrome.tabs.create` requires NO permission — the manifest stays `["storage"]` ([[rules]] §1).
   ADR-001's reasoning is unchanged: the worker is owned by its HOST PAGE and keys die with it.
   Consequence: the flows (`CreateFlow`/`ImportFlow`) are reused verbatim; only the host changed.
@@ -790,3 +791,13 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   Consequences: existing 12-word wallets are NOT migrated and the `VaultEnvelope` format does not
   change — both proved by test, not asserted. Backup display and quiz re-lay out for 24; a 24-word
   KAT vector is added using a standard-style test mnemonic, never a realistic one.
+  > ⚠️ **AMENDED 2026-08-18 during implementation (1.10.4), founder-approved.** This ADR names
+  > *"the 3-word quiz"* as the mitigation for the human cost of 24 words. Holding that number fixed
+  > while the phrase doubled would have quietly halved the check: 3-of-12 samples a quarter of the
+  > phrase, 3-of-24 samples an eighth — and this quiz is the one gate standing between a user and an
+  > unbacked-up wallet. **`QUIZ_WORDS` is 6**, restoring the original proportion. Nothing else in
+  > the decision changes; `pickQuizPositions` already scaled to any phrase length.
+  > 🔒 Also settled here, having been left open by this ADR: **creating** a 12-word wallet is not
+  > offered — no toggle, no advanced option. Import still accepts 12 and 24. An irreversible
+  > entropy downgrade behind a friendly label is a trap rather than a choice, and it would have
+  > required a new `GENERATE` protocol field that nothing else needs.
