@@ -19,6 +19,7 @@ import { useCallback, useState, type ReactElement } from 'react';
 import type { PqLabDemo, PqLabDemoEntry } from '../vault/client';
 import { schemeLabel } from '../schemes';
 import { Alert, Badge, Button, Card, Notice, Screen } from '../ui';
+import { TabBar } from '../wallet/TabBar';
 
 /**
  * 🔒 The approved claim (phases.md 1.9.1), pinned as a constant and asserted by exact match in
@@ -29,6 +30,9 @@ export const PQ_LAB_CLAIM = 'ML-DSA-44 hybrid signing, verified in-wallet.';
 interface Props {
   readonly onRun: () => Promise<PqLabDemo>;
   readonly onBack: () => void;
+  /** Tab-bar navigation (spec §5.2) — the bar renders here too so it never vanishes on use. */
+  readonly onTokens: () => void;
+  readonly onActivity: () => void;
 }
 
 /** Head and tail of a long hex string — enough to compare on screen, short enough to read. */
@@ -69,7 +73,7 @@ function EntryCard({ entry }: { readonly entry: PqLabDemoEntry }): ReactElement 
   );
 }
 
-export function PqLabScreen({ onRun, onBack }: Props): ReactElement {
+export function PqLabScreen({ onRun, onBack, onTokens, onActivity }: Props): ReactElement {
   const [result, setResult] = useState<PqLabDemo | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -97,6 +101,14 @@ export function PqLabScreen({ onRun, onBack }: Props): ReactElement {
         </Button>
       }
     >
+      {/* spec §5.2: the bar renders here too, so navigation is never one-way. */}
+      <TabBar
+        current="pqlab"
+        backupVerified
+        onTokens={onTokens}
+        onActivity={onActivity}
+        onPqLab={() => undefined}
+      />
       <div className="stack">
         <div className="row">
           <Badge tone="warn">Testnet demonstration</Badge>

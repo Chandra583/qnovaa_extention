@@ -25,10 +25,11 @@ import {
 import {
   fetchTokenBalances,
   tokensFor,
-  visibleBalances,
   type TokenBalance,
 } from '../tx/token-balances';
 import { readFiatSettings } from '../settings/fiat-settings';
+import { removeToken } from '../settings/tokens';
+import { TokenRow } from './TokenRow';
 import type { ActiveChainId } from '../settings/network';
 import { Badge } from '../ui';
 
@@ -61,6 +62,8 @@ export function BalancesPanel({
   const [balances, setBalances] = useState<ChainBalance[]>([]);
   const [prices, setPrices] = useState<UsdPrices>({});
   const [tokens, setTokens] = useState<TokenBalance[]>([]);
+  const [showZero, setShowZero] = useState(false);
+  const [removedSymbol, setRemovedSymbol] = useState<string | null>(null);
 
   /**
    * 🔒 STALE-RESPONSE GUARD. `load` re-runs whenever `activeChainId` changes, and the run it
@@ -101,7 +104,10 @@ export function BalancesPanel({
       if (!isCurrent()) {
         return;
       }
-      setTokens(visibleBalances(balances));
+      // 🔒 NOT `visibleBalances()` here. It filters `userAdded || raw > 0n`, which drops a
+      // pinned curated token at a zero balance — exactly the row that must always be visible.
+      // Home applies its own predicate below, where the pinned set is known.
+      setTokens(balances);
     } catch {
       /* leave the previous token rows in place */
     }
@@ -149,6 +155,34 @@ export function BalancesPanel({
   const active = balances.find((b) => b.chainId === activeChainId);
   const activeCfg = chainConfig(activeChainId);
 
+  /**
+   * What the list shows (spec §6.2). Deliberately NOT `visibleBalances()`.
+   *
+   * 🔒 Order is deterministic and never depends on value: pinned curated first in registry order,
+   * then other curated, then user-added oldest-first. A list that reorders itself as balances move
+   * is disorienting and makes a row's position untrustworthy.
+   */
+  const show = (t: TokenBalance): boolean =>
+    t.userAdded || t.token.pinned === true || BigInt(t.raw) > 0n || showZero;
+
+  const rank = (t: TokenBalance): number => (t.userAdded ? 2 : t.token.pinned === true ? 0 : 1);
+  const shown = tokens.filter(show).sort((a, b) => rank(a) - rank(b));
+  /** How many rows the toggle is currently withholding: curated, unpinned, and at zero. */
+  const hiddenZeroCount = tokens.filter(
+    (t) => !t.userAdded && t.token.pinned !== true && BigInt(t.raw) === 0n,
+  ).length;
+
+  const onRemoveToken = useCallback(
+    (addr: string): void => {
+      const gone = tokens.find((t) => t.token.address.toLowerCase() === addr.toLowerCase());
+      void removeToken(storage, activeChainId, addr).then(() => {
+        setTokens((prev) => prev.filter((t) => t.token.address.toLowerCase() !== addr.toLowerCase()));
+        setRemovedSymbol(gone?.token.symbol ?? null);
+      });
+    },
+    [storage, activeChainId, tokens],
+  );
+
   return (
     <div className="stack">
       {/* active chain — the one you can spend on */}
@@ -167,41 +201,58 @@ export function BalancesPanel({
         </span>
       </div>
 
-      {/* BEP-20 tokens on the ACTIVE chain (1.6.5). Hidden entirely when there are none, so an
-          account holding only the native coin looks exactly as it did before. */}
-      {tokens.length > 0 && (
-        <ul className="balances" data-testid="token-list">
-          {tokens.map((t) => {
+      {/* ── Tokens on the active chain (spec §6) ────────────────────────────────────────── */}
+      {shown.length > 0 ? (
+        <ul className="balances" data-testid="token-list" aria-label={`Tokens on ${activeCfg.name}`}>
+          {shown.map((t) => {
             const priceId = tokenPriceIdFor(activeChainId, t.token.address);
             const price = priceId === undefined ? undefined : prices[priceId];
             const value =
               price === undefined ? undefined : usdFromUnits(BigInt(t.raw), t.token.decimals, price);
             return (
-              <li
+              <TokenRow
                 key={t.token.address}
-                className="balances__row"
-                data-testid={`token-${t.token.address.toLowerCase()}`}
-              >
-                {/* 🔒 The symbol is UNTRUSTED (a user-added contract returns whatever it likes).
-                    React escapes it on render, and it is never used to look up a price — that keys
-                    off the contract address. See `tokenPriceIdFor`. */}
-                <span className="balances__chain">{t.token.symbol}</span>
-                <span className="mono">
-                  {/* 🔒 The TOKEN'S OWN decimals, never NATIVE_DECIMALS. */}
-                  {formatAmount(BigInt(t.raw), t.token.decimals)} {t.token.symbol}
-                  {value !== undefined && (
-                    <span className="faint" style={{ display: 'block' }} data-testid={`token-usd-${t.token.symbol}`}>
-                      ≈ {value}
-                    </span>
-                  )}
-                </span>
-              </li>
+                entry={t}
+                chainId={activeChainId}
+                chainName={activeCfg.name}
+                fiat={value}
+                onRemove={t.userAdded ? onRemoveToken : undefined}
+              />
             );
           })}
         </ul>
+      ) : (
+        <p className="faint" data-testid="token-empty">
+          None of the curated tokens for {activeCfg.name} have a balance on this account.
+        </p>
       )}
 
-      {/* every other chain — read-only, because you can only send on the active one */}
+      {/* A removed row simply disappears, which is silent to a screen reader. */}
+      <span className="sr-only" role="status" aria-live="polite">
+        {removedSymbol === null ? '' : `${removedSymbol} removed from your list.`}
+      </span>
+
+      {/* Zero-balance toggle (spec §6.5). 🔒 Session state, never persisted — a new storage key
+          would break webauthn.spec's exact at-rest key-set assertion, and a preference this cheap
+          to re-set is not worth a storage contract. */}
+      {(hiddenZeroCount > 0 || showZero) && (
+        <button
+          type="button"
+          className="linkbtn"
+          data-testid="zero-toggle"
+          aria-pressed={!showZero}
+          onClick={() => { setShowZero((v) => !v); }}
+        >
+          {showZero ? 'Hide zero balances' : `Show zero balances (${String(hiddenZeroCount)})`}
+        </button>
+      )}
+
+      {/* ── Other networks (spec §6.4) ──────────────────────────────────────────────────────
+          The fix for "every chain stacked into one list": the ACTIVE chain's assets come first,
+          the other chains' native balances are a labelled group beneath.
+          🔒 Row structure and text are preserved exactly — `balance-{id}` with the chain name, the
+          `Read-only` badge and the amount are asserted by balances.spec and network.spec. */}
+      <span className="label netgroup">Other networks</span>
       <ul className="balances" data-testid="balances-list">
         {balances
           .filter((b) => b.chainId !== activeChainId)

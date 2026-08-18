@@ -78,7 +78,10 @@ export function Mark({ size = 24 }: { size?: number | undefined }): ReactElement
   );
 }
 
-export function Brand({ meta }: { meta?: string | undefined }): ReactElement {
+// `meta` is a ReactNode, not a string, so the Home header can pass the network pill into this
+// existing right-aligned slot rather than growing a new element. Callers passing a string
+// (App.tsx's welcome passes `v${version}`) are unaffected.
+export function Brand({ meta }: { meta?: ReactNode | undefined }): ReactElement {
   return (
     <header className="brand">
       <Mark size={22} />
@@ -107,7 +110,7 @@ export function Screen({
   title?: string | undefined;
   subtitle?: string | undefined;
   eyebrow?: string | undefined;
-  meta?: string | undefined;
+  meta?: ReactNode | undefined;
   /** Centres the body. Used for the popup welcome — one message, one action, nothing competing. */
   center?: boolean | undefined;
   children: ReactNode;
