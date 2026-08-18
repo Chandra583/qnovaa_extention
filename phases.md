@@ -691,11 +691,24 @@ the loss.
       flow ran, so a 12-word *import* is described correctly too.
       🔒 `store-listing.md` said "a standard 12-word recovery phrase" — a **public** claim scanned by
       compliance Pass 3, corrected in the same commit.
-- [ ] **1.10.1b Guard the latent PQ address hazard.** `signers/mldsa.ts:45-48` `getAddress()`
-      computes a well-formed EIP-55 address from an ML-DSA pubkey. It has ZERO call sites today but
-      is a required `Signer` member with no guard — it returns something that looks exactly like a
-      fundable BSC address but has no key that can ever spend from it. Make it throw, with a test.
-      Free now; a one-call-site fund-loss bug once 1.9.6 starts adding PQ call sites.
+- [x] **1.10.1b Guard the latent PQ address hazard.** ✅ DONE 2026-08-18.
+      `signers/mldsa.ts` `getAddress()` returned the EIP-55 checksum of `keccak256(publicKey)` — a
+      string indistinguishable from a fundable BSC address (`0x`, twenty bytes, correct checksum)
+      for which **no spending key can exist**, because the EVM verifies secp256k1 and nothing else.
+      Anything sent there is unrecoverable by anyone, permanently. It had ZERO call sites, which is
+      exactly why it was cheap to fix now and would have been archaeology after 1.9.6 starts adding
+      PQ call sites. It now rejects.
+      🔒 It could not simply be deleted: `getAddress` is required by the `Signer` interface, which is
+      uniform across schemes on purpose (ADR-005). Throwing is how a scheme says "I have no address"
+      without breaking the seam — and a test asserts the seam still holds.
+      ⚠️ The error message names where a PQ account address actually comes from — the **ERC-4337
+      contract** (factory ‖ salt ‖ EntryPoint, ADR-026) — so a 1.9.6.4 implementer who hits it
+      learns the answer instead of deleting the throw to make a call site compile.
+      ⚠️ `mldsa.test.ts` pinned the old fingerprint behaviour; that test was REPLACED rather than
+      extended, because the behaviour it guarded is the hazard being removed. Recorded here because
+      [[rules]] §2 forbids rewriting a security test to make new code pass — this rewrite moves
+      toward the guard, not around it. ADR-024's consequence paragraph updated from "never called"
+      to "cannot be called".
 - [ ] **1.10.3 PQ Lab → PQ Readiness.** Deferred until AFTER 1.9.6 lands, where it can point at a
       real PQ account instead of a demo. Fingerprint `PQ-FP: xxxx xxxx xxxx xxxx` (first 8 bytes of
       SHA-256(pubkey)) — 🔒 deliberately un-address-like: no `0x`, not 40 hex, no copy button,

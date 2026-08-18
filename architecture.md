@@ -580,7 +580,8 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   address, nothing persisted, and **no popup-supplied input** — the worker composes the message, so
   the feature is not a blind-signing oracle. The EIP-191 prefix means its digest can never be a
   transaction hash, so its output is structurally incapable of moving funds. 🔒 `deriveAccount()`
-  stays hardcoded to `SchemeByte.Ecdsa`; `MlDsaSigner.getAddress()` is never called; the response
+  stays hardcoded to `SchemeByte.Ecdsa`; `MlDsaSigner.getAddress()` throws rather than minting a
+  plausible-looking address (1.10.1b); the response
   schema has **no address field**, making a PQ deposit target unrepresentable on the wire. This
   matters because `tx/sign.ts:33` collapses a bundle through `ethers.Signature.from` (64/65 bytes),
   so a 2,420-byte ML-DSA signature cannot produce a spendable transaction — a PQ *account* would
@@ -660,7 +661,11 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   reintroduces the trap.
   **Consequence:** PQ Lab signs an EIP-191 personal-signed message, whose digest can never be a
   transaction hash (ADR-022). That is not a limitation of the demo — it is the demo's safety
-  property. 🔒 `MlDsaSigner.getAddress()` is never called anywhere in the codebase.
+  property. 🔒 `MlDsaSigner.getAddress()` **throws** (task 1.10.1b) — it is not merely uncalled, it
+  cannot be called. It previously returned the EIP-55 checksum of `keccak256(publicKey)`: a string
+  indistinguishable from a fundable BSC address, for which no spending key can exist. That is this
+  ADR's trap in miniature, and it sat one call site away. The PQ account address comes from the
+  ERC-4337 contract (ADR-026), never from a hash of a public key.
 
 - **ADR-025 (2026-08, accepted, FOUNDER DECISION):** The **on-chain post-quantum verification leg
   is dropped**. [[phases]] 1.9.2 and 1.9.3 are closed as **DROPPED**, not deferred. QNovaa's

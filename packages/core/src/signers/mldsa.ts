@@ -12,7 +12,6 @@
  * 🔒 ML-DSA is STATELESS — no counter/OTS index (Prime Directive 4; XMSS-class ban).
  */
 import { ml_dsa44 } from '@noble/post-quantum/ml-dsa.js';
-import { keccak256, getAddress } from 'ethers';
 import type { AccountRef, SignatureBundle, SchemeId, Signer } from './signer';
 import type { SignRequest } from '../tx/types';
 import { SchemeByte } from '../descriptor/descriptor';
@@ -38,13 +37,31 @@ export class MlDsaSigner implements Signer {
   }
 
   /**
-   * ML-DSA has no EVM-recoverable address. Returns a deterministic keypair FINGERPRINT —
-   * the EIP-55 checksum of the last 20 bytes of keccak256(publicKey). 🔒 This is NOT an
-   * on-chain account: the real PQ account is the ERC-4337 contract deployed in 1.9.2.
+   * 🔒 ALWAYS THROWS. ML-DSA has no EVM-recoverable address, and this method must not invent one.
+   *
+   * ⚠️ IT USED TO RETURN THE EIP-55 CHECKSUM OF keccak256(publicKey), and that was a fund-loss bug
+   * waiting for its first caller. The string it produced was indistinguishable from a real BSC
+   * address — `0x`-prefixed, twenty bytes, correctly checksummed — while no key existed that could
+   * ever spend from it, because the EVM verifies secp256k1 and nothing else. Anything sent there is
+   * unrecoverable, by anyone, permanently. That is the exact trap ADR-024's PQ-account ban exists to
+   * prevent, and it sat one call site away the whole time (task 1.10.1b).
+   *
+   * 🔒 The method cannot simply be deleted: `getAddress` is required by the `Signer` interface, and
+   * that interface is deliberately uniform across schemes (ADR-005). Throwing is how a scheme says
+   * "I have no address" without breaking the seam.
+   *
+   * ⚠️ IF YOU ARE HERE FOR 1.9.6.4 — the post-quantum account address does NOT come from this
+   * method and never will. It is the **ERC-4337 contract account**, determined by factory ‖ salt ‖
+   * EntryPoint (ADR-026), and it must be DEPLOYED before it is ever shown as a receive target. A
+   * hash of a public key is not an account. Do not remove this throw to make a call site compile.
    */
   getAddress(_account: AccountRef): Promise<string> {
-    const hash = keccak256(this.publicKey); // 0x + 64 hex chars
-    return Promise.resolve(getAddress('0x' + hash.slice(-40)));
+    return Promise.reject(
+      new Error(
+        'ML-DSA has no EVM address — a hash of its public key would be unspendable. ' +
+          'The post-quantum account is the ERC-4337 contract (ADR-026), not this scheme.',
+      ),
+    );
   }
 
   sign(req: SignRequest): Promise<SignatureBundle> {

@@ -18,7 +18,7 @@
 
 **Rule:** 🔒 SECURITY.md §5b: no build ships without a red-team hour bound to ITS content digest
 
-**Evidence:** `current dist digest 90bb4367c7983b5fc23b9df281128c0ccfc49f51b53e8e3e5fb379bcd56700d6 appears nowhere in SECURITY.md`
+**Evidence:** `current dist digest 2ecff60046de352805b5f9fd9a5db29ecf32fb30a349f3c2186c3ee5a71f2e9b appears nowhere in SECURITY.md`
 
 **Fix:** Run `pnpm redteam`, then `pnpm redteam --record` and paste the table into SECURITY.md §5b. A hour recorded against a different digest does not transfer to this build.
 
@@ -28,7 +28,7 @@
 
 **Rule:** 🔒 a release should be cut from main, so the shipped commit is the reviewed one
 
-**Evidence:** `on "v0.2-step-1.10" — 10 ahead of main, 0 behind`
+**Evidence:** `on "v0.2-step-1.10" — 11 ahead of main, 0 behind`
 
 **Fix:** git checkout main && git merge --ff-only v0.2-step-1.10   # then rebuild. 🔒 The founder pushes.
 
@@ -38,7 +38,7 @@
 
 **Rule:** a release built from a dirty tree cannot be reproduced from a commit
 
-**Evidence:** `21 uncommitted change(s)`
+**Evidence:** `4 uncommitted change(s)`
 
 **Fix:** Commit or stash before packaging.
 
