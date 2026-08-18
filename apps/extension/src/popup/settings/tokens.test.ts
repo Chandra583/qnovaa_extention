@@ -5,7 +5,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { StorageAdapter, TokenInfo } from '@qnovaa/core';
-import { addToken, clearTokens, readTokens } from './tokens';
+import { addToken, clearTokens, readTokens, removeToken } from './tokens';
 
 function memStorage(seed?: Record<string, string>) {
   const map = new Map<string, string>(Object.entries(seed ?? {}));
@@ -105,5 +105,62 @@ describe('persisted token list', () => {
     expect(map.has(KEY)).toBe(false);
     expect(await readTokens(storage, 97)).toEqual([]);
     expect(await readTokens(storage, 56)).toEqual([]);
+  });
+});
+
+describe('removeToken (1.11.2)', () => {
+  const A: TokenInfo = {
+    address: '0x55d398326f99059fF775485246999027B3197955',
+    symbol: 'USDT',
+    name: 'Tether USD',
+    decimals: 18,
+  };
+  const B: TokenInfo = {
+    address: '0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d',
+    symbol: 'USDC',
+    name: 'USD Coin',
+    decimals: 18,
+  };
+
+  it('🔒 un-imports a token — wiping the wallet must not be the only escape', async () => {
+    // Without a single-token delete, the only way out of a scam token sitting next to real
+    // holdings was clearTokens (all chains) or a full wipe. Neither is a remedy.
+    const { storage } = memStorage();
+    await addToken(storage, 56, A);
+    await addToken(storage, 56, B);
+    await removeToken(storage, 56, A.address);
+    expect((await readTokens(storage, 56)).map((t) => t.symbol)).toEqual(['USDC']);
+  });
+
+  it('matches case-insensitively — the stored form is checksummed', async () => {
+    const { storage } = memStorage();
+    await addToken(storage, 56, A);
+    await removeToken(storage, 56, A.address.toLowerCase());
+    expect(await readTokens(storage, 56)).toEqual([]);
+  });
+
+  it('is idempotent — removing something absent is a no-op, so a double-tap cannot fail', async () => {
+    const { storage } = memStorage();
+    await addToken(storage, 56, A);
+    await removeToken(storage, 56, B.address);
+    await removeToken(storage, 56, A.address);
+    await removeToken(storage, 56, A.address);
+    expect(await readTokens(storage, 56)).toEqual([]);
+  });
+
+  it('🔒 does not touch another chain\'s list', async () => {
+    const { storage } = memStorage();
+    await addToken(storage, 56, A);
+    await addToken(storage, 97, A);
+    await removeToken(storage, 56, A.address);
+    expect(await readTokens(storage, 56)).toEqual([]);
+    expect((await readTokens(storage, 97)).map((t) => t.symbol)).toEqual(['USDT']);
+  });
+
+  it('🔒 never writes when there is no store at all', async () => {
+    const { storage, map } = memStorage();
+    await removeToken(storage, 56, A.address);
+    expect(storage.set).not.toHaveBeenCalled();
+    expect(map.size).toBe(0);
   });
 });

@@ -134,6 +134,13 @@ export class FailoverRpcProvider implements RpcProvider {
     return typeof result === 'string' ? result : '0x';
   }
 
+  async getCode(address: string, block: BlockTag = 'latest'): Promise<string> {
+    const result = await this.#send('eth_getCode', [address, block]);
+    // 🔒 The lenient fallback is CORRECT here rather than papering over a fault: an address with
+    // no contract legitimately answers `'0x'`, and that is precisely the signal callers want.
+    return typeof result === 'string' ? result : '0x';
+  }
+
   async estimateGas(request: CallRequest): Promise<bigint> {
     return toBigInt(await this.#send('eth_estimateGas', [encodeCall(request)]));
   }

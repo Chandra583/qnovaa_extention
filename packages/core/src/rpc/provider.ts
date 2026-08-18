@@ -58,6 +58,15 @@ export interface RpcProvider {
   getTransactionCount(address: string, block?: BlockTag): Promise<number>;
   /** Read-only execution. Throws `RpcRevertError` (with the decoded reason) when it reverts. */
   call(request: CallRequest, block?: BlockTag): Promise<string>;
+  /**
+   * Deployed bytecode at `address`, or `'0x'` when there is none.
+   *
+   * 🔒 `'0x'` is the load-bearing answer, not an error case: it is how an EOA — or a
+   * self-destructed contract — is told apart from a real token before we trust anything it
+   * "returns". A call to an address with no code SUCCEEDS and yields empty data, so without this
+   * check a plain wallet address decodes as a token with garbage metadata.
+   */
+  getCode(address: string, block?: BlockTag): Promise<string>;
   /** Gas estimate. Also throws `RpcRevertError` when the transaction would revert. */
   estimateGas(request: CallRequest): Promise<bigint>;
   /** Current fee data (EIP-1559 where available, else legacy gasPrice). */

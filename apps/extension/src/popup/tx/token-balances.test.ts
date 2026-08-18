@@ -39,6 +39,7 @@ function rpc(balances: Record<string, bigint>): RpcProvider {
       }
       return `0x${value.toString(16).padStart(64, '0')}`;
     },
+    getCode: async () => '0xdeadbeef',
     estimateGas: async () => 21_000n,
     getFeeData: async () => ({ gasPrice: 1n, maxFeePerGas: null, maxPriorityFeePerGas: null }),
     sendRawTransaction: async () => '0x',

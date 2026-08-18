@@ -96,7 +96,7 @@ test('🔒 ADR-014: the crypto worker has NO network client — it has nowhere t
   // only public values. If a JSON-RPC client ever lands in the vault, the vault gains an
   // exfiltration channel. It must not.
   const worker = workerCode();
-  for (const method of ['eth_sendRawTransaction', 'eth_getBalance', 'eth_call', 'eth_estimateGas']) {
+  for (const method of ['eth_sendRawTransaction', 'eth_getBalance', 'eth_call', 'eth_estimateGas', 'eth_getCode']) {
     expect(worker.includes(method), `worker must not contain a ${method} client`).toBe(false);
   }
 });

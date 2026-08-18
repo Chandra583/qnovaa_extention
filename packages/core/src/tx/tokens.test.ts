@@ -125,6 +125,7 @@ function tokenRpc(values: { decimals: number; symbol: string; name: string; bala
     getBalance: async () => 0n,
     getTransactionCount: async () => 0,
     call: async (r: CallRequest) => bySelector[(r.data ?? '').slice(0, 10)] ?? '0x',
+    getCode: async () => '0xdeadbeef',
     estimateGas: async () => 0n,
     getFeeData: async () => ({ gasPrice: 1n, maxFeePerGas: null, maxPriorityFeePerGas: null }),
     sendRawTransaction: async () => '0x',

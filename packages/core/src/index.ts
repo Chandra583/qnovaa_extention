@@ -66,11 +66,21 @@ export {
 } from './tx/simulate';
 export {
   curatedTokens,
+  pinnedTokens,
   fetchToken,
+  isContract,
+  findSymbolCollision,
+  TokenImportError,
   tokenBalance,
   CURATED_TOKENS,
   type TokenInfo,
 } from './tx/tokens';
+export {
+  MAX_DECIMALS,
+  MAX_SYMBOL_LENGTH,
+  MAX_NAME_LENGTH,
+  isValidDecimals,
+} from './tx/bounds';
 
 // Byte codecs — PURE ENCODING (TextEncoder/btoa), zero crypto dependencies. Safe on the main
 // thread: the popup needs them to move public base64 (credentialId, prfSalt) across the WebAuthn
