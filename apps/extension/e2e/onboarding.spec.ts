@@ -30,7 +30,10 @@ test('create → forced backup quiz → receive unlocks', async () => {
 
     const address = await createWallet(page);
     expect(address).toMatch(/^0x[0-9a-fA-F]{40}$/);
-    expect((await storageDump(page))[META_KEY]).toBe(JSON.stringify({ backupVerified: true }));
+    // 🔒 `netEra` records the default-network regime this wallet was set up under (ADR-027).
+    expect((await storageDump(page))[META_KEY]).toBe(
+      JSON.stringify({ backupVerified: true, netEra: 'v2' }),
+    );
 
     // 🔒 FR-1.2: receive is gated on backup verification, and only the quiz opens it.
     await unlockPopup(page, extensionId);
@@ -85,7 +88,10 @@ test('🔒 a wrong quiz answer does NOT unlock or persist — and the quiz can b
     await page.getByTestId('wrote-it-down').click();
 
     // Answer with deliberately wrong words.
-    await completeQuiz(page, Array<string>(12).fill('abandon'));
+    // Sized from the real phrase, not a literal: a short array used to make `completeQuiz` fill
+    // blanks, which left the submit button disabled and turned this into a timeout rather than an
+    // assertion failure.
+    await completeQuiz(page, Array<string>(words.length).fill('abandon'));
     await expect(page.getByTestId('notice')).toContainText('not right');
     expect((await storageDump(page))[VAULT_KEY]).toBeUndefined(); // 🔒 still nothing on disk
 
@@ -226,7 +232,7 @@ test('🔒 the mnemonic never reaches storage, and there is no copy button', asy
     await page.getByTestId('passphrase-confirm').fill('e2e-pass-123');
     await page.getByTestId('create').click();
     const words = await readMnemonic(page);
-    expect(words).toHaveLength(12);
+    expect(words).toHaveLength(24); // 🔒 ADR-029: new wallets are 24 words
 
     // 🔒 rules.md §1: copy-to-clipboard for the mnemonic is forbidden. Assert it is ABSENT.
     const copyButtons = page.getByRole('button', { name: /copy/i });
@@ -284,7 +290,7 @@ test('the derivation rail explains where the words came from, and the done scree
     await expect(page.getByTestId('derivation-rail')).toBeVisible();
     expect(await page.getByTestId('mnemonic').locator('[data-testid="derivation-rail"]').count()).toBe(0);
     const words = await page.getByTestId('mnemonic').locator('li').allInnerTexts();
-    expect(words).toHaveLength(12);
+    expect(words).toHaveLength(24); // 🔒 ADR-029: new wallets are 24 words
     for (const word of words) expect(word).toMatch(/^[a-z]+$/);
 
     // 🔒 The rail must not leak anything writable-down. It names BIP-39, not a seed.

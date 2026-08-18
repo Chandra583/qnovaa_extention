@@ -144,6 +144,11 @@ guardian network, not as custody).
 - [MVP] Self-custody HD wallet: BIP-39/32/44, one master seed, ECDSA secp256k1 (scheme 0x00)
 - [MVP] Crypto-agile account descriptor [version|scheme|params|flags] on every account
 - [MVP] Signer interface returning SignatureBundle (array) — the hybrid seam
+- [MVP] 24-word / 256-bit recovery phrases by default (ADR-029); import accepts 12 and 24. 🔒 The
+  seed is the entropy ceiling for every key derived from it and is fixed at creation
+- [MVP] Curated token list per chain with import-by-address, address-keyed artwork, and a
+  duplicate-symbol warning. 🔒 No remote images and no token-detection API: a per-token logo or
+  balance lookup would disclose which tokens a wallet holds
 - [MVP] Web Worker vault: keys exist only in an isolated worker; die on popup close
 - [MVP] AES-256-GCM VaultEnvelope at rest; Argon2id + HKDF (SHAKE256-ready labels)
 - [MVP] WebAuthn passkeys day one: PRF passwordless unlock where supported, passphrase

@@ -106,7 +106,17 @@ Restate (≤1 paragraph) which task you're building and its 🔒 constraints fir
 - ❌ Removing or softening the unlimited-approval warning, or auto-approving anything.
 - ❌ Hardcoding RPC URLs in components. All RPC access goes through the `RpcProvider`
   abstraction in `packages/core/src/rpc/`.
-- ❌ Mainnet by default. Testnet is default; mainnet is an explicit user opt-in.
+- ❌ Resolving an UNREADABLE network preference toward mainnet. A missing or corrupt preference on a
+  wallet that already exists must land on testnet — unreadable state never resolves toward spending
+  real money (`popup/settings/network.ts`).
+  > ⚠️ **AMENDED 2026-08-17 (ADR-027, founder-approved).** This rule used to read *"Mainnet by
+  > default. Testnet is default; mainnet is an explicit user opt-in."* It was written when the
+  > wallet had no users, where a mis-send was pure downside. v0.1.2 shipped and the dominant failure
+  > inverted: real people funded what they believed was their wallet, saw `0.0`, and had no way to
+  > tell they were on a network whose coins are worthless by construction. **Fresh installs now
+  > default to BSC mainnet (56)**; testnet lives behind Settings › Advanced. What survives unchanged
+  > is the part that protects funds — mainnet is never reached by *failure*, only by being a fresh
+  > install or an explicit choice, and no existing user is ever silently moved onto it.
 
 ### Extension / platform
 - ❌ Adding manifest permissions beyond `storage` in MVP (no `tabs`, `scripting`,
@@ -182,6 +192,12 @@ Restate (≤1 paragraph) which task you're building and its 🔒 constraints fir
 
 ## 3. DECISIONS ALREADY MADE — do not relitigate or "improve"
 
+> 📄 **Claims live in [[claims]] as of 2026-08-18 (task 1.11.7).** This table stays canonical for
+> DECISIONS; what may and may not be *said* — banned phrases, sanctioned claims, and the trust copy
+> that tells a user what QNovaa vouches for — moved to `claims.md`, which `pass3-claims.mjs` now
+> checks itself against in both directions. The rows below that name banned phrasing are kept
+> deliberately: they are the decision, and `claims.md` carries the reason.
+
 | Topic | Decision | Do NOT |
 |---|---|---|
 | Auth | WebAuthn hybrid-PRF; passphrase always set as recovery | invent password-only or PRF-only modes |
@@ -191,7 +207,7 @@ Restate (≤1 paragraph) which task you're building and its 🔒 constraints fir
 | dApp provider | OUT of MVP | inject window.ethereum |
 | PQ in production MVP | None. ECDSA only | wire @noble/liboqs into beta builds |
 | PQ demo | Testnet only, ALWAYS present (no demo flag — ADR-022), confined to PQ Lab: no tx path, no account, no address. 0x01 ML-DSA = **local-verify, in-wallet**. 0x02 SLH-DSA = **NOT BUILT, no scheduled work** (ADR-025 dropped the on-chain leg) | let a PQ signer near mainnet, a transaction, an account, or popup-supplied input; claim **any** PQ scheme is "verified on-chain" — ML-DSA or SLH-DSA, anywhere, in any material |
-| Mnemonic backup | Mandatory 3-word verification before receive unlocks | add a "skip" button |
+| Mnemonic backup | Mandatory **6-word** verification before receive unlocks (was 3; raised with 24-word seeds so the check still samples a quarter of the phrase — ADR-029 amendment 2026-08-18) | add a "skip" button; lower the count without raising the sample proportion |
 | Hybrid signatures | SignatureBundle array from day one | collapse to single-signature returns |
 | Stateful signing | Banned permanently | anything XMSS/LMS-shaped — incl. poqeth's W-OTS+/XMSS verifiers, which sit in the same repo as the sanctioned SPHINCS+ one |
 | Naming | QNovaa product, QNC token | reintroduce QWallet/NovaWallet in code or docs |

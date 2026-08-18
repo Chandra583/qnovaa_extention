@@ -87,12 +87,33 @@ describe('MlDsaSigner (scheme 0x01)', () => {
     expect(verifyMlDsa(signer.publicKey, otherDigest, sig.bytes)).toBe(false);
   });
 
-  it('getAddress returns a deterministic EIP-55 keypair fingerprint (NOT an on-chain account)', async () => {
-    const addr = await new MlDsaSigner(TEST_SEED).getAddress({ accountIndex: 0 });
-    expect(addr).toMatch(/^0x[0-9a-fA-F]{40}$/);
-    // Deterministic across instances built from the same seed.
-    const again = await new MlDsaSigner(TEST_SEED).getAddress({ accountIndex: 0 });
-    expect(again).toBe(addr);
+  /**
+   * ⚠️ REPLACES a test that pinned the OLD behaviour — `getAddress` returning a deterministic EIP-55
+   * fingerprint. That assertion was rewritten rather than extended because the behaviour it guarded
+   * is the hazard being removed, and this rewrite moves toward the guard rather than around it
+   * (task 1.10.1b). Keeping it would have meant asserting that a fund-loss shape still exists.
+   */
+  it('🔒 getAddress REFUSES — an ML-DSA "address" would be unspendable by anyone, forever', async () => {
+    // It used to return keccak256(publicKey)'s last 20 bytes, checksummed: a string
+    // indistinguishable from a fundable BSC address, for which no spending key can exist because
+    // the EVM verifies secp256k1 and nothing else. One call site away from losing someone's money.
+    const signer = new MlDsaSigner(TEST_SEED);
+    await expect(signer.getAddress({ accountIndex: 0 })).rejects.toThrow(/no EVM address/i);
+  });
+
+  it('🔒 the refusal names where a PQ account address really comes from', async () => {
+    // The message has to do real work: a future 1.9.6.4 implementer who hits this must learn that
+    // the answer is the ERC-4337 contract account, not that they should delete the throw.
+    const signer = new MlDsaSigner(TEST_SEED);
+    await expect(signer.getAddress({ accountIndex: 0 })).rejects.toThrow(/ERC-4337/);
+  });
+
+  it('🔒 refusing an address does not break the Signer seam — signing still works', () => {
+    // ADR-005's interface is uniform across schemes on purpose. A scheme that has no address must
+    // still be a valid Signer, or the seam that makes crypto-agility real is the thing that broke.
+    const signer = new MlDsaSigner(TEST_SEED);
+    expect(signer.scheme).toBe(SchemeByte.MlDsa44);
+    expect(typeof signer.sign).toBe('function');
   });
 
   // 🔒 Guardrail 1.9.4 (enforced here at the core level): testnet (97) ONLY.

@@ -28,6 +28,25 @@ import type {
 /** Per-endpoint request deadline. Public endpoints are slow; be patient but not indefinite. */
 const DEFAULT_TIMEOUT_MS = 10_000;
 
+/**
+ * 🔒 Base delay before rotating to the next endpoint after a transport fault (1.11.3).
+ *
+ * The rotation loop used to retry instantly, which is the wrong response to the fault it hits most:
+ * a 429. Hammering a keyless public endpoint the microsecond it rate-limits us burns the whole URL
+ * ring in milliseconds and then reports the chain as unavailable — turning a brief throttle into a
+ * blank dashboard. Multicall makes this likelier, not less: fewer, larger requests are exactly what
+ * a rate limiter notices.
+ *
+ * Deliberately small. This is politeness between retries, not a stall — worst case it adds ~450 ms
+ * across a three-endpoint ring, against a 10 s per-endpoint timeout.
+ */
+const DEFAULT_BACKOFF_MS = 150;
+
+/** Resolves after `ms`. Not exported: the only caller is the rotation loop below. */
+async function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 /** JSON-RPC QUANTITY: minimal hex, no leading zeros, `0x0` for zero. */
 function toQuantity(value: bigint): string {
   return `0x${value.toString(16)}`;
@@ -66,12 +85,15 @@ function encodeCall(request: CallRequest): Record<string, string> {
 export interface FailoverOptions {
   readonly fetchImpl?: FetchLike;
   readonly timeoutMs?: number;
+  /** Base delay between endpoint rotations. 0 disables backoff (tests). */
+  readonly backoffMs?: number;
 }
 
 export class FailoverRpcProvider implements RpcProvider {
   readonly #urls: readonly string[];
   readonly #fetch: FetchLike;
   readonly #timeoutMs: number;
+  readonly #backoffMs: number;
   /** Index of the last endpoint that worked — tried first next time. */
   #healthy = 0;
 
@@ -86,6 +108,7 @@ export class FailoverRpcProvider implements RpcProvider {
     this.#urls = urls;
     this.#fetch = options.fetchImpl ?? ((url, init) => fetch(url, init));
     this.#timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.#backoffMs = options.backoffMs ?? DEFAULT_BACKOFF_MS;
   }
 
   /** The endpoint currently believed healthy (exposed for tests/diagnostics, never logged). */
@@ -114,7 +137,12 @@ export class FailoverRpcProvider implements RpcProvider {
           this.#healthy = index; // the endpoint is fine; the ANSWER was an error
           throw err;
         }
-        // transport fault (network / timeout / HTTP / malformed) → rotate
+        // Transport fault (network / timeout / HTTP / malformed) → rotate, but not instantly.
+        // 🔒 Backoff grows per attempt and is skipped after the LAST one: waiting before giving up
+        // would delay the failure without ever changing it.
+        if (this.#backoffMs > 0 && attempt < count - 1) {
+          await delay(this.#backoffMs * 2 ** attempt);
+        }
       }
     }
     // 🔒 typed, and carries no request payload (rules.md §2)
@@ -131,6 +159,13 @@ export class FailoverRpcProvider implements RpcProvider {
 
   async call(request: CallRequest, block: BlockTag = 'latest'): Promise<string> {
     const result = await this.#send('eth_call', [encodeCall(request), block]);
+    return typeof result === 'string' ? result : '0x';
+  }
+
+  async getCode(address: string, block: BlockTag = 'latest'): Promise<string> {
+    const result = await this.#send('eth_getCode', [address, block]);
+    // 🔒 The lenient fallback is CORRECT here rather than papering over a fault: an address with
+    // no contract legitimately answers `'0x'`, and that is precisely the signal callers want.
     return typeof result === 'string' ? result : '0x';
   }
 

@@ -121,7 +121,8 @@ Allowed crypto sources are **exhaustive**. Anything not listed here is banned un
 
 ### `framer-motion` — pinned **12.43.0** — UI, NOT crypto (onboarding tab only)
 - **Used for:** the derivation rail on the create-wallet screens — the animation that explains
-  BIP-39 entropy → 12 words → one seed → ECDSA **and** ML-DSA-44 (phases.md 1.8.6).
+  BIP-39 entropy → words → one seed → ECDSA **and** ML-DSA-44 (phases.md 1.8.6). 🔒 New wallets
+  are 24 words / 256-bit since ADR-029; the seed is the entropy ceiling for every derived scheme.
 - **Why:** the product's central property — one seed covering both eras — was invisible at the
   moment users most want it explained, and a reasonable person reading twelve words assumes they
   are the post-quantum part. Founder-approved 2026-08-04 over a CSS-only build.
@@ -156,20 +157,48 @@ Allowed crypto sources are **exhaustive**. Anything not listed here is banned un
 ### ✅ Curated token addresses (task 1.5.4) — VERIFIED 2026-07-16 (was: founder must verify)
 `core/tx/tokens.ts` ships a per-chain curated list. 🔒 Testnet (97) is EMPTY — no invented
 addresses; testnet tokens are added by address with an on-chain symbol/decimals fetch + user
-confirm. Mainnet (56) ships QNC (from product.md §7.5) + USDT/USDC/BUSD at their canonical BSC
-addresses (all 18-decimal on BSC). A wrong token address is a fund-loss bug. Custom tokens read
-decimals from chain, never assumed.
+confirm. Mainnet (56) ships QNC (from product.md §7.5) + USDT/USDC at their canonical BSC addresses
+(both 18-decimal on BSC); Ethereum (1) and Polygon (137) ship USDT/USDC as read-only holdings. A
+wrong token address is a fund-loss bug. Custom tokens read decimals from chain, never assumed.
 
 **Verification (2026-07-16, before mainnet became reachable via 1.8.5):** every mainnet entry was
 read back from BSC mainnet with `eth_call` — `symbol()`, `name()`, `decimals()` — and all four
-match what the constant claims:
+matched what the constant claimed.
 
-| Claims | On-chain `symbol()` | `name()` | `decimals()` |
+**⚠️ RE-VERIFIED 2026-08-18 (task 1.11.1), and the list changed.** BUSD was **dropped** from the
+defaults (sunset — a dead stablecoin must not look live), and Ethereum + Polygon entries were added.
+Every address below was read back from its own chain: `getCode` non-empty, `symbol()` and
+`decimals()` matching the registry exactly.
+
+| Chain | Claims | On-chain `symbol()` | `decimals()` |
 |---|---|---|---|
-| QNC `0xaB97…9d25` | `QNC` | `QNC` | 18 |
-| USDT `0x55d3…7955` | `USDT` | `Tether USD` | 18 |
-| USDC `0x8AC7…580d` | `USDC` | `USD Coin` | 18 |
-| BUSD `0xe9e7…7D56` | `BUSD` | `BUSD Token` | 18 |
+| BSC 56 | QNC `0xaB97…9d25` | `QNC` | 18 |
+| BSC 56 | USDT `0x55d3…7955` | `USDT` | 18 |
+| BSC 56 | USDC `0x8AC7…580d` | `USDC` | 18 |
+| ETH 1 | USDT `0xdAC1…1ec7` | `USDT` | **6** |
+| ETH 1 | USDC `0xA0b8…eB48` | `USDC` | **6** |
+| Polygon 137 | USDT `0xc213…8e8F` | **`USDT0`** | 6 |
+| Polygon 137 | USDC `0x3c49…3359` | `USDC` | 6 |
+| Polygon 137 | USDC.e `0x2791…4174` | `USDC` | 6 |
+
+🔒 **Decimals are not uniform across chains.** USDT is 18 on BSC and 6 on Ethereum and Polygon.
+Assuming 18 for a 6-decimal token overstates a balance a trillionfold and mis-scales a transfer, so
+every entry carries its own value and nothing defaults.
+
+⚠️ **Polygon's Tether contract reports `USDT0`, not `USDT`.** The registry stores the symbol the
+contract actually returns; `pnpm tokens:verify` asserts equality, so a "nicer" label would fail its
+own verifier. The human-readable name lives in the `name` field.
+
+⚠️ **Polygon carries two live contracts that both report `USDC`** — Circle-native (`0x3c49…`) and
+bridged USDC.e (`0x2791…`). This is a real same-chain symbol collision, and the reason nothing
+trust-bearing in this product may key on `symbol()`. Both are curated so a holder of either sees a
+balance rather than a wrong `0.0`; only the native one is pinned, so someone holding neither is not
+shown two identical-looking rows.
+
+**This table is now machine-checkable.** `pnpm tokens:verify` re-reads every entry from chain and
+fails on any disagreement. It deliberately sits outside `pnpm test` — a mocked RPC returns whatever
+the mock was told to return, so only a real chain read can catch a typo'd-but-valid address, and CI
+must not depend on public RPC availability.
 
 The three stablecoin addresses additionally match the canonical BSC deployments. QNC was confirmed
 by the founder in-session (it is our token; only the founder can attest to that, so this row rests

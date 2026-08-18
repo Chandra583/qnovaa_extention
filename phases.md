@@ -302,8 +302,13 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
 **Blocked by:** 1.5
 
 - [x] 1.6.1 Chain registry in core: chainId, RPC failover list, native symbol, explorer URL
-- [x] 1.6.2 Balance service: native + ERC-20 balances via multicall3 where available;
-      polling with backoff; cached last-known in storage (public data)
+- [x] 1.6.2 Balance service: native + ERC-20 balances; polling with backoff; cached last-known in
+      storage (public data)
+      ⚠️ **CORRECTED 2026-08-18.** This line read "via multicall3 where available" from the day it
+      was ticked, and that was never true — there was no multicall anywhere in the repo until
+      **1.11.3** built it, one `eth_call` per token until then. Recorded rather than quietly edited,
+      because a ticked task making a claim that was never true is worse than an unticked one: it
+      stops anyone looking. Backoff was likewise absent from the RPC layer until 1.11.3.
 - [x] 1.6.3 Dashboard UI: per-chain grouping, chain badges, fiat estimate OPTIONAL and
       off by default (privacy: price API calls leak interest — if enabled, route through
       a single aggregate endpoint)
@@ -429,7 +434,7 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
 - [x] 1.8.6 **Onboarding derivation rail + scheme on the done screen** — ✅ DONE 2026-08-04.
       Answers the question a reasonable user asks at the twelve-word screen: *"is this the
       post-quantum part?"* It is not — the words are BIP-39. The rail shows the real chain
-      (128 bits → 12 words → one seed → **ECDSA secp256k1** for the address **and ML-DSA-44** for
+      (entropy → words → one seed → **ECDSA secp256k1** for the address **and ML-DSA-44** for
       PQ Lab), which is [[product]]'s "one seed, every era" made visible at the one moment the user
       is paying full attention. The done screen now names the scheme that actually derived the
       address (decoded from the descriptor, not hardcoded) and ends on **Open my wallet** instead
@@ -614,6 +619,220 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
   in-wallet, with no PQ address anywhere. 1.9.2/1.9.3 — screen-recordable flow: create PQ-flagged
   account → send testnet tx → wallet shows the local ML-DSA signature verified in-wallet AND an
   on-chain SLH-DSA verification link on testnet BscScan.
+
+---
+
+## Step 1.10 — v0.2: mainnet default, seed entropy, PQ readiness
+
+Governed by ADR-027/028/029 ([[architecture]] §12) and `plan-v0.2.md`. Context: v0.1.2 is LIVE on
+the Chrome Web Store with real users, so every task here lands on a product people already hold
+funds in.
+
+🔒 **Founder-approved ordering change (2026-08-17).** The build order is NOT 1.10.1→1.10.5. Two
+decisions reshaped it:
+
+1. **1.10.4 (24-word seeds) is promoted ahead of the PQ work.** ML-DSA keys are HKDF-derived from
+   the master seed (`keyring.ts:156`), so seed entropy is the ceiling for every future PQ key and is
+   fixed forever at wallet creation. Shipping PQ accounts to users holding 12-word seeds would bake
+   a 128-bit cap into the post-quantum path permanently. It is a one-way door, so it goes first.
+2. **1.9.6 (ERC-4337 PQ transaction path) is prioritised ahead of the remaining 1.10 tasks.** The
+   founder asked for new users to get ML-DSA with a quantum-resistant address; that capability is
+   1.9.6, it exists only on BSC testnet, and it is already half-built. See the 🔒 note there.
+
+🔒 **The original instruction also asked to REMOVE testnet. It was not removed, by founder decision
+after review:** ML-DSA refuses every chain but 97 at four independent layers, `P4-FALLBACK` fails
+the release gate without it, and [[SECURITY]] rows A6 and A9 both rest on it. Testnet is instead
+HIDDEN — no normal user sees it (Settings › Advanced, default OFF). Same user-facing effect, none of
+the loss.
+
+- [x] **1.10.1 Mainnet default + Settings › Advanced testnet toggle.** ✅ DONE 2026-08-17.
+      Fresh installs land on BSC mainnet (56); testnet behind `Show test networks` (default OFF).
+      🔒 The default resolves by INSTALL AGE, not by a constant: `popup/settings/network.ts` reads
+      `hasExistingVault(storage) ? FALLBACK_NETWORK (97) : DEFAULT_NETWORK (56)`. A naive flip of
+      `DEFAULT_CHAIN_ID` would have been a FUND-LOSS bug — the old module failed CLOSED (every
+      unreadable state → testnet); flipping only the constant inverts that into failing OPEN, so a
+      practising user with a corrupt blob lands on mainnet and their next "practice" send spends
+      real BNB. Existing v0.1.2 users are never silently moved.
+      🔒 `shouldShowNetworkSelector = showTestNetworks || activeChainId === 97` — the `=== 97`
+      clause is an anti-stranding trapdoor: turning the opt-in OFF while standing on testnet must
+      not hide the only way back.
+      Compliance `P4-TESTNET` was **rewritten, not deleted**, into `P4-FALLBACK` (asserts
+      `FALLBACK_NETWORK = 97`) + `P4-FALLBACK-UNUSED` (asserts the fallback is actually REACHED).
+      ⚠️ The second check is anchored on `await hasExistingVault(` and not on the bare identifier:
+      a mutation test defeated the substring version — replacing every call with `false` left the
+      import line intact, so the check passed on code that had lost the behaviour.
+      Docs amended in the same commit: [[rules]] §1, `CLAUDE.md`, [[architecture]] §12 (ADR-027).
+      **e2e:** `network.spec.ts` 7 → 8 tests. `:140` now opts into test networks first (confirming
+      mainnet unmounts the selector in the same commit as the switch, so the assertion raced a
+      disappearing element). The wallet-screen switch spec was INVERTED, not deleted — its subject
+      was removed with `NetworkToggle`, so it now pins the absence; and its "leaving mainnet is
+      instant, no confirm" leg was rehomed to a new Settings-driven spec rather than dropped.
+      The "DEFAULT IS TESTNET" spec was renamed — it exercises the FALLBACK (its wallet exists), and
+      the fresh-install→mainnet leg is a unit concern (`network.test.ts:28`).
+- [x] **1.10.4 Seed entropy: 24-word default.** ✅ DONE 2026-08-18. `Keyring.generate` default
+      128 → 256 — one token, because `createVault` already called it with no argument and
+      `checkPhrase` already accepted 12 **or** 24. `protocol.ts` needed no change at all: `GENERATE`
+      carries no strength field and the bounds were already written `.max(24)` / `index.max(23)` /
+      `MNEMONIC words.min(12).max(24)`.
+      🔒 **Creating a 12-word wallet is not offered** — no toggle, no advanced option (founder
+      decision 2026-08-18). An irreversible entropy downgrade behind a friendly label is a trap,
+      and it would have required a new `GENERATE` field nothing else needs. Import still takes 12
+      and 24, so no existing wallet is locked out.
+      ⚠️ **Quiz raised 3 → 6 words.** Holding it at 3 while the phrase doubled would have halved
+      the check — 3-of-12 samples a quarter, 3-of-24 an eighth — and this is the one gate between a
+      user and an unbacked-up wallet. ADR-029 names "the 3-word quiz", so an amendment is recorded
+      under it in [[architecture]] §12, and [[rules]] §3 + `CLAUDE.md` §3 were re-synced.
+      **Proved by test, not asserted:** 24-word KAT (`abandon ×23 art` →
+      `0xF278cF59F82eDcf871d630F28EcC8056f25C1cdb`, BIP-39's canonical all-zero vector); an existing
+      12-word wallet still restores to its reference address; and the `VaultEnvelope` format is
+      byte-for-byte identical in shape between 12- and 24-word wallets, only `ct` being longer.
+      The explicit `generate(128)` path is kept under test rather than deleted.
+      ⚠️ Two latent bugs surfaced and were fixed: the per-word entrance stagger in `styles.css`
+      stopped at `:nth-child(12)`, so words 13–24 would have popped in BEFORE words 1–12, inverting
+      the one animation whose whole purpose is to slow the eye down; and `e2e/helpers.ts`'s
+      `completeQuiz` filled `''` for a missing word, which left the submit button disabled and
+      turned a caller's mistake into a Playwright TIMEOUT rather than a failure. It now fails loudly.
+      `Onboarding.tsx` also hardcoded `wordCount={12}` on the done screen — now reported by whichever
+      flow ran, so a 12-word *import* is described correctly too.
+      🔒 `store-listing.md` said "a standard 12-word recovery phrase" — a **public** claim scanned by
+      compliance Pass 3, corrected in the same commit.
+- [x] **1.10.1b Guard the latent PQ address hazard.** ✅ DONE 2026-08-18.
+      `signers/mldsa.ts` `getAddress()` returned the EIP-55 checksum of `keccak256(publicKey)` — a
+      string indistinguishable from a fundable BSC address (`0x`, twenty bytes, correct checksum)
+      for which **no spending key can exist**, because the EVM verifies secp256k1 and nothing else.
+      Anything sent there is unrecoverable by anyone, permanently. It had ZERO call sites, which is
+      exactly why it was cheap to fix now and would have been archaeology after 1.9.6 starts adding
+      PQ call sites. It now rejects.
+      🔒 It could not simply be deleted: `getAddress` is required by the `Signer` interface, which is
+      uniform across schemes on purpose (ADR-005). Throwing is how a scheme says "I have no address"
+      without breaking the seam — and a test asserts the seam still holds.
+      ⚠️ The error message names where a PQ account address actually comes from — the **ERC-4337
+      contract** (factory ‖ salt ‖ EntryPoint, ADR-026) — so a 1.9.6.4 implementer who hits it
+      learns the answer instead of deleting the throw to make a call site compile.
+      ⚠️ `mldsa.test.ts` pinned the old fingerprint behaviour; that test was REPLACED rather than
+      extended, because the behaviour it guarded is the hazard being removed. Recorded here because
+      [[rules]] §2 forbids rewriting a security test to make new code pass — this rewrite moves
+      toward the guard, not around it. ADR-024's consequence paragraph updated from "never called"
+      to "cannot be called".
+- [ ] **1.10.3 PQ Lab → PQ Readiness.** Deferred until AFTER 1.9.6 lands, where it can point at a
+      real PQ account instead of a demo. Fingerprint `PQ-FP: xxxx xxxx xxxx xxxx` (first 8 bytes of
+      SHA-256(pubkey)) — 🔒 deliberately un-address-like: no `0x`, not 40 hex, no copy button,
+      because the failure mode being designed against is a user pasting it somewhere as a
+      destination. ⚠️ `PqLabScreen.tsx:103` renders a "BNB Smart Chain Testnet (97)" badge; with
+      testnet hidden it advertises a network the UI says does not exist. Reword.
+- [ ] **1.10.2 Fresh addresses + exposure indicator.** Exposed iff `nonce > 0` on ANY configured
+      chain (one send anywhere reveals the pubkey everywhere) OR the local ledger shows it has
+      signed. 🔒 Banned copy → Pass 3 grep: "quantum-safe address", "quantum-resistant address",
+      "PQ address".
+- [ ] **1.10.5 Docs, claims, compliance, release prep.**
+      ⚠️ [[SECURITY]] row **A9 must be RE-ARGUED, not ticked**: it sets a gate ("1.7.5 + 1.3 Touch
+      ID matrix + 1.5.3 real-send record should ALL be discharged before mainnet is offered to
+      anyone but the founder") and ADR-027 walks straight through it.
+      ⚠️ Stale wording to fix: `:458` below and A9 still say the 1.7.5 hour is "owed" — it was
+      recorded for v0.1.2 (digest `43fef078…`).
+      ⚠️ ADR-027's rationale cites 1.9.2 as the reason to keep testnet code; 1.9.2 was DROPPED by
+      ADR-025. Restate the reason (QA + e2e + 1.9.6) so it does not rest on a dead dependency.
+      🔒 `claims.md` does not exist — create it, or retarget copy authority to [[rules]] §3.
+      🔒 A FRESH red-team hour bound to the v0.2.0 digest. `P6-REDTEAM` blocks the build otherwise;
+      the v0.1.2 hour does not transfer.
+- **DONE when:** a fresh profile lands on mainnet, an upgraded v0.1.2 profile keeps its network,
+  testnet is invisible until Settings › Advanced is toggled, new wallets are 24 words, and
+  `pnpm compliance` reaches a clean verdict.
+
+---
+
+## Step 1.11 — Home redesign, curated tokens, import by address
+
+⚠️ **Appended retroactively 2026-08-18 (task 1.11.7).** 1.11.0–1.11.5 were built and committed
+before this section existed, which meant the file `CLAUDE.md` names as the authority on what to
+build next had no record of them — a later session reading it would have rebuilt work already done.
+Recorded here with what was actually learned, not just what was asked for.
+
+Governed by `docs/1.11/spec.md` (UI contract), `docs/1.11/core-notes.md` and `docs/1.11/ui-notes.md`
+(handoffs). 🔒 Founder decisions: curated v1 is the pinned set only · artwork is identicons, no
+remote images ever · no account switcher · tabs reuse the existing `goto-*` testids.
+
+- [x] **1.11.0 Four scoped subagents.** ✅ `.claude/agents/` — ux-designer (writes the spec, no
+      code), core-engineer (`packages/core` only), frontend-engineer (`apps/extension` only),
+      security-reviewer (finds, does not implement; can BLOCK). Each definition carries the
+      constraints that are easy to violate by accident: the byte-exact CSP, `web_accessible_resources`
+      as a release-blocking forbidden key, the `--brand`/`--accent` separation, and the 380×540 popup.
+      ⚠️ security-reviewer is told what its tooling **cannot** see — Pass 2 regexes `https?://` out of
+      dist JS only, and MV3 CSP has no `img-src` — so reporting a green Pass 2 as proof of no image
+      egress would be wrong.
+- [x] **1.11.1 Token registry v2.** ✅ `TokenInfo` gains `logo`/`source`/`verifiedAt`/`pinned`;
+      `pinnedTokens()`. BSC QNC/USDT/USDC, Ethereum USDT/USDC, Polygon USDT0/USDC/USDC.e. **BUSD
+      dropped** (sunset — a dead stablecoin in the defaults invites routing real money through it).
+      97 stays empty. New `pnpm tokens:verify` re-reads every entry from chain; it sits outside
+      `pnpm test` deliberately, because a mocked RPC returns whatever the mock was told and only a
+      real chain read catches a typo'd-but-valid address.
+      ⚠️ Two findings that contradict what a reasonable person would assume: **USDT is 18 decimals on
+      BSC but 6 on Ethereum and Polygon**, and **Tether's Polygon contract reports the symbol
+      `USDT0`**. Polygon also carries **two** live contracts both reporting `USDC` (Circle-native and
+      bridged USDC.e) — a real same-chain collision, and the reason nothing trust-bearing may key on
+      symbol.
+- [x] **1.11.2 Import hardening.** ✅ `RpcProvider.getCode` + `isContract`; `TokenImportError` with
+      four typed reasons; bytes32-symbol fallback (MKR-era tokens were un-importable); per-call
+      failure isolation replacing one `Promise.all`; `findSymbolCollision`; `removeToken`; shared
+      `tx/bounds.ts`.
+      🔒 A call to an address with NO contract SUCCEEDS at the EVM level and returns empty data, so
+      without the code check a mistyped recipient decoded as a token with garbage metadata. 🔒 A
+      failing `decimals()` now REFUSES rather than defaulting to 18 — there is no safe default.
+- [x] **1.11.3 Multicall3 balances.** ✅ `tx/multicall.ts`, `aggregate3` with `allowFailure: true`,
+      chunked at 50, falling back to per-token reads when the batch fails. Backoff added to the RPC
+      rotation loop, which retried instantly — the wrong answer to a 429.
+      🔒 **`success` alone does not mean the bytes are usable, verified against live BSC rather than
+      assumed:** a reverting contract returns `success: false` with empty data, but an EOA or
+      self-destructed contract returns **`success: true`** with empty data, because the EVM treats a
+      call to a codeless address as a trivial success. Gating on `success` would hand `0x` to a
+      decoder and take the whole batch down over an address that was never a token.
+      ⚠️ Backoff then exposed **two pre-existing bugs**: `refreshBalances` persisted balances it had
+      never read (a failed chain with no prior cache was written as `wei: '0'`, recording a zero as
+      fact and able to clobber a real balance), and `BalancesPanel.load()` had no staleness guard, so
+      on a slow network the previous chain's response could land after a switch and overwrite it.
+- [x] **1.11.4 Home redesign.** ✅ `TokenMark`, `TabBar`, `TokenRow`; network pill; middle-truncated
+      address with copy; hide-zero toggle; "Other networks" group.
+      🔒 Artwork is **address-keyed, never symbol-keyed** — a symbol is attacker-controlled, so
+      symbol-keyed artwork hands every fake "USDT" the real token's mark. Identicons fold all 20
+      address bytes (four would let someone grind a vanity address whose mark matches a token you
+      trust) and are documented as a **differentiator, not a security control**.
+      ⚠️ `data-testid="address"` is read as TEXT and asserted equal to the full 42 characters by 7
+      e2e cases, so the visible truncation is `address-short` and the full value stays under
+      `address` as `.sr-only` — using clip, never `display:none`, because `helpers.ts` calls
+      `.waitFor()` which defaults to `state:'visible'`.
+      🔒 `visibleBalances()` is **not** used on this path: it filters `userAdded || raw > 0n`, which
+      would drop exactly the pinned zero-balance rows that must always show.
+- [x] **1.11.5 ImportTokenPanel.** ✅ One component mounted in **both** Home and Send; it previously
+      lived only inside `SendFlow`, so Home could not add a token at all. Import is now two steps —
+      look up, then confirm — so the user sees symbol, name and **decimals** before anything is
+      added.
+      🔒 One message per failure cause, with RPC failure a **fifth, separate** case: reporting an
+      unreachable chain as "this is not a token" sends someone looking in entirely the wrong place.
+      `findSymbolCollision` runs before the add is offered; on a hit the confirm becomes "Add anyway"
+      at danger weight.
+- [x] **1.11.6 e2e + the image-egress proof.** ✅ DONE 2026-08-18. `e2e/tokens.spec.ts`, 5 specs:
+      import by address, the spoof warning naming BOTH contracts, the typed no-contract error, Send
+      picking an imported token, and the image-request counter.
+      🔒 The counter is the ONLY thing in this repo that can prove the no-remote-images claim.
+      Compliance Pass 2 regexes `https?://` out of **dist JS only** — not HTML, CSS, PNG or JSON —
+      and MV3 CSP accepts only `script-src`/`object-src`/`worker-src`, so it has no `img-src`. A
+      remote `<img>` is caught by neither, and a green Pass 2 is not evidence.
+      ⚠️ **The first version of this test was VACUOUS and passed anyway.** It aborted every request,
+      so the token list was empty, `TokenMark` never mounted, and no artwork was ever rendered — it
+      would have stayed green with remote images everywhere. Caught by deliberately injecting a
+      remote `<img>` into `TokenMark` and watching the test NOT fail. It now stubs the chain so rows
+      actually render, imports a token so a user-added mark is on screen, and **asserts marks are
+      present before asserting the count** — a precondition, because a count over nothing is zero.
+      Re-verified with the probe: it fails and names the URL. A test never seen to fail is not known
+      to work.
+      Bundle delta: none. No asset was added; identicons are inline SVG.
+- [x] **1.11.7 Claims, docs, and this section.** ✅ `claims.md` created as the claims authority, with
+      `pass3-claims.mjs` amended (it previously said "there is no claims.md — do not invent one", a
+      🔒 note reversed in the open rather than routed around) and a **drift check** proving the doc
+      and the enforcement agree in both directions. 1.6.2's false multicall claim corrected.
+- **DONE when:** a user opens Home, sees their pinned tokens with marks, imports a token by address
+  and is warned if it copies a curated symbol — and an e2e counter proves not one image request left
+  the machine.
 
 ---
 ---

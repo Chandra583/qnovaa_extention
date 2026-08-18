@@ -9,9 +9,7 @@
 import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import {
   NATIVE_DECIMALS,
-  checksumAddress,
   curatedTokens,
-  fetchToken,
   formatAmount,
   tokenBalance,
   type RpcProvider,
@@ -28,7 +26,10 @@ import {
   send,
   type PreparedSend,
 } from '../tx/send';
-import { addToken, readTokens } from '../settings/tokens';
+import { readTokens } from '../settings/tokens';
+import { tokenIconFor } from '../settings/token-icons';
+import { ImportTokenPanel } from './ImportTokenPanel';
+import { chainConfig } from '../../config/chains';
 import { Alert, Badge, Button, Card, Field, Notice, Screen } from '../ui';
 
 interface Props {
@@ -62,7 +63,6 @@ export function SendFlow({
   const [asset, setAsset] = useState<Asset>(null);
   const [tokens, setTokens] = useState<TokenInfo[]>([...curatedTokens(chainId)]);
   const [adding, setAdding] = useState(false);
-  const [customAddr, setCustomAddr] = useState('');
   const [to, setTo] = useState('');
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
@@ -108,31 +108,6 @@ export function SendFlow({
   })();
 
   // ── custom token: fetch symbol/decimals from chain, then the user confirms by seeing them ──
-  const onAddCustom = useCallback(async (): Promise<void> => {
-    setBusy(true);
-    setNotice(null);
-    try {
-      const addr = checksumAddress(customAddr.trim());
-      if (tokens.some((t) => t.address === addr)) {
-        setNotice('That token is already in your list.');
-        return;
-      }
-      const info = await fetchToken(rpc, addr); // 🔒 reads symbol/decimals from chain
-      setTokens((prev) => [...prev, info]);
-      setAsset(info);
-      setAdding(false);
-      setCustomAddr('');
-      // 🔒 Persist so it comes back as a chip next time — same chain only. `info` is chain-verified
-      // (fetchToken read its symbol/decimals); nothing invented is written. A persist failure must
-      // not undo the in-memory add, so it is best-effort and swallowed here.
-      await addToken(storage, chainId, info).catch(() => undefined);
-    } catch {
-      setNotice('Could not read that address as a token. Check the contract address.');
-    } finally {
-      setBusy(false);
-    }
-  }, [customAddr, rpc, tokens, storage, chainId]);
-
   const onReview = useCallback(async (): Promise<void> => {
     setBusy(true);
     setNotice(null);
@@ -299,6 +274,18 @@ export function SendFlow({
                 className={`chip${asset?.address === t.address ? ' chip--on' : ''}`}
                 onClick={() => setAsset(t)}
               >
+                {/* Artwork is optional and address-keyed; a token without one keeps the
+                    text-only chip it has always had. See settings/token-icons.ts. */}
+                {tokenIconFor(t.address) !== null && (
+                  <img
+                    className="chip__icon"
+                    src={tokenIconFor(t.address) ?? undefined}
+                    alt=""
+                    aria-hidden="true"
+                    width={16}
+                    height={16}
+                  />
+                )}
                 {t.symbol}
               </button>
             ))}
@@ -309,21 +296,22 @@ export function SendFlow({
         </div>
 
         {adding && (
-          <div className="stack-sm">
-            <Field
-              data-testid="custom-token"
-              id="custom-token"
-              label="Token contract address"
-              placeholder="0x…"
-              className="input--mono"
-              value={customAddr}
-              onChange={(e) => setCustomAddr(e.target.value)}
-            />
-            <Button data-testid="custom-token-add" variant="secondary" disabled={busy || customAddr.trim() === ''} onClick={() => void onAddCustom()}>
-              {busy ? 'Reading token…' : 'Add token'}
-            </Button>
-            <p className="faint">🔒 The symbol and decimals are read from the contract — verify they match the token you mean.</p>
-          </div>
+          /* 🔒 The SAME component Home mounts (1.11.5). It used to be inline here, which meant the
+             wallet's main screen had no way to add a token at all — and that two copies of the
+             import rules could drift apart. */
+          <ImportTokenPanel
+            rpc={rpc}
+            storage={storage}
+            chainId={chainId}
+            chainName={chainConfig(chainId).name}
+            existing={tokens}
+            onAdded={(info) => {
+              setTokens((prev) => [...prev, info]);
+              setAsset(info);
+              setAdding(false);
+            }}
+            onCancel={() => { setAdding(false); }}
+          />
         )}
 
         <Field

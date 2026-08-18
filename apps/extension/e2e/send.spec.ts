@@ -5,7 +5,7 @@
  * (stubbed RPC) now, and by the anvil e2e once Foundry is installed.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { addAuthenticator, createWallet, launchExtension, openOnboarding, unlockPopup } from './helpers';
+import { addAuthenticator, createWallet, forceTestnet, launchExtension, openOnboarding, unlockPopup } from './helpers';
 
 const TOKENS_KEY = 'qnovaa.tokens.v1';
 // A real checksummed BSC address (USDT) — the persisted-token parser requires valid EIP-55.
@@ -31,6 +31,10 @@ test('send: reachable when unlocked, and validates the recipient (EIP-55)', asyn
     await addAuthenticator(page, false);
     await page.reload();
     await createWallet(page);
+    // 🔒 ADR-027: a wallet created under this build lands on MAINNET. These specs are written
+    // against testnet fixtures (tBNB, no curated list), so pin testnet EXPLICITLY rather than
+    // inheriting a default that has changed underneath them.
+    await forceTestnet(page);
     await unlockPopup(page, extensionId);
 
     await page.getByTestId('goto-send').click();
@@ -61,6 +65,10 @@ test('send: asset selector shows native + the custom-token entry (testnet has no
     await addAuthenticator(page, false);
     await page.reload();
     await createWallet(page);
+    // 🔒 ADR-027: a wallet created under this build lands on MAINNET. These specs are written
+    // against testnet fixtures (tBNB, no curated list), so pin testnet EXPLICITLY rather than
+    // inheriting a default that has changed underneath them.
+    await forceTestnet(page);
     await unlockPopup(page, extensionId);
     await page.getByTestId('goto-send').click();
 
@@ -68,11 +76,15 @@ test('send: asset selector shows native + the custom-token entry (testnet has no
     await expect(page.getByTestId('asset-native')).toHaveText('tBNB');
     await expect(page.getByTestId('asset-USDT')).toHaveCount(0);
 
-    // The custom-token add flow opens and validates the contract address.
+    // ⚠️ TWO STEPS SINCE 1.11.5, deliberately. Import is now look-up-then-confirm: the contract is
+    // read first and its symbol, name and DECIMALS are shown for the user to check before anything
+    // is added. Decimals decide where the decimal point lands on every later transfer, so being
+    // shown them before committing is the point of the extra tap — `custom-token-add` no longer
+    // exists until a contract has actually been read.
     await page.getByTestId('asset-add').click();
     await expect(page.getByTestId('custom-token')).toBeVisible();
     await page.getByTestId('custom-token').fill('0xnot-a-contract');
-    await page.getByTestId('custom-token-add').click();
+    await page.getByTestId('custom-token-lookup').click();
     await expect(page.getByTestId('notice')).toContainText(/token|address/i);
   } finally {
     await context.close();
@@ -86,6 +98,10 @@ test('a PERSISTED token shows as a default chip on testnet — no re-pasting the
     await addAuthenticator(page, false);
     await page.reload();
     await createWallet(page);
+    // 🔒 ADR-027: a wallet created under this build lands on MAINNET. These specs are written
+    // against testnet fixtures (tBNB, no curated list), so pin testnet EXPLICITLY rather than
+    // inheriting a default that has changed underneath them.
+    await forceTestnet(page);
     await unlockPopup(page, extensionId);
 
     // A token the user added on a PRIOR session (testnet curated list is empty, so this can only
@@ -113,6 +129,10 @@ test('🔒 wipe clears the persisted token store — no residue of the previous 
     await addAuthenticator(page, false);
     await page.reload();
     await createWallet(page);
+    // 🔒 ADR-027: a wallet created under this build lands on MAINNET. These specs are written
+    // against testnet fixtures (tBNB, no curated list), so pin testnet EXPLICITLY rather than
+    // inheriting a default that has changed underneath them.
+    await forceTestnet(page);
     await unlockPopup(page, extensionId);
     await seedToken(page, 97);
 

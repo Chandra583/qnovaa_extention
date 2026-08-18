@@ -30,6 +30,7 @@ function rpc(overrides: Partial<RpcProvider>): RpcProvider {
     getBalance: async () => 0n,
     getTransactionCount: async () => 0,
     call: async () => '0x',
+    getCode: async () => '0xdeadbeef',
     estimateGas: async () => 21_000n,
     getFeeData: async () => ({ gasPrice: 1n, maxFeePerGas: null, maxPriorityFeePerGas: null }),
     sendRawTransaction: async () => '0x',

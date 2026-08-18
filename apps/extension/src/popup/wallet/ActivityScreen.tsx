@@ -30,6 +30,7 @@ import { historyProviderFor } from '../../config/history';
 import { DISPLAY_CHAINS, chainConfig } from '../../config/chains';
 import { readHistorySettings, type HistorySettings } from '../settings/history-settings';
 import { Badge, Button, Notice, Screen } from '../ui';
+import { TabBar } from './TabBar';
 
 interface Props {
   readonly storage: StorageAdapter;
@@ -37,6 +38,9 @@ interface Props {
   readonly address: string;
   readonly onBack: () => void;
   readonly onSettings: () => void;
+  /** Tab-bar navigation (spec §5.2) — the bar renders here too so it never vanishes on use. */
+  readonly onTokens: () => void;
+  readonly onPqLab: () => void;
 }
 
 const POLL_MS = 6_000;
@@ -82,6 +86,8 @@ export function ActivityScreen({
   address,
   onBack,
   onSettings,
+  onTokens,
+  onPqLab,
 }: Props): ReactElement {
   const [items, setItems] = useState<ActivityItem[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -169,6 +175,16 @@ export function ActivityScreen({
       subtitle={subtitle}
       footer={<Button variant="ghost" data-testid="activity-back" onClick={onBack}>Back</Button>}
     >
+      {/* spec §5.2: the bar renders here too. A tab bar that vanishes when you use it turns
+          navigation into a one-way trip and leaves Back as the only exit. `activity-back` stays —
+          two ways home is fine, removing an asserted one is not. */}
+      <TabBar
+        current="activity"
+        backupVerified
+        onTokens={onTokens}
+        onActivity={() => undefined}
+        onPqLab={onPqLab}
+      />
       {historyError !== null && (
         <Notice
           text={historyNotice(historyError)}

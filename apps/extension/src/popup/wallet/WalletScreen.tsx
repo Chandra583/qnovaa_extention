@@ -7,18 +7,19 @@
  * only after the quiz) the flag is always true here — the gate is belt-and-braces, and it stays
  * because 1.5 depends on it.
  */
-import { useCallback, useState, type ReactElement } from 'react';
+import { useCallback, useState, type KeyboardEvent, type ReactElement } from 'react';
+import { chainConfig } from '../../config/chains';
 import type { StorageAdapter } from '@qnovaa/core';
 import type { VaultClient } from '../vault/client';
 import { BalancesPanel } from './BalancesPanel';
+import { TabBar } from './TabBar';
 import { clearHistorySettings } from '../settings/history-settings';
 import { clearLedger } from '../tx/ledger';
 import { clearPrices } from '../tx/prices';
 import { clearFiatSettings } from '../settings/fiat-settings';
 import { clearNetwork, type ActiveChainId } from '../settings/network';
-import { NetworkToggle } from '../settings/NetworkToggle';
 import { clearTokens } from '../settings/tokens';
-import { Alert, Badge, Button, Card, Field, Notice, Screen } from '../ui';
+import { Alert, Badge, Button, Field, Notice, Screen } from '../ui';
 
 const CONFIRM_WORD = 'WIPE';
 
@@ -28,7 +29,6 @@ interface Props {
   readonly address: string;
   readonly backupVerified: boolean;
   readonly activeChainId: ActiveChainId;
-  readonly onNetworkChange: (chainId: ActiveChainId) => void;
   readonly onReceive: () => void;
   readonly onSend: () => void;
   readonly onActivity: () => void;
@@ -45,7 +45,6 @@ export function WalletScreen({
   address,
   backupVerified,
   activeChainId,
-  onNetworkChange,
   onReceive,
   onSend,
   onActivity,
@@ -55,6 +54,7 @@ export function WalletScreen({
   onWiped,
 }: Props): ReactElement {
   const [confirming, setConfirming] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -88,8 +88,43 @@ export function WalletScreen({
     }
   }, [client, storage, onWiped]);
 
+  /** Middle truncation: first 6 characters including `0x`, then the last 4. */
+  const short = (a: string): string => `${a.slice(0, 6)}…${a.slice(-4)}`;
+
+  const copyAddress = useCallback(async (): Promise<void> => {
+    // 🔒 The FULL address, always — a truncated one pasted as a recipient loses funds. An address
+    // is public, which is the exact opposite of the mnemonic, whose clipboard ban stands.
+    await navigator.clipboard.writeText(address);
+    setCopied(true);
+    setTimeout(() => { setCopied(false); }, 1500);
+  }, [address]);
+
+  const chain = chainConfig(activeChainId);
+
   return (
     <Screen
+      meta={
+        /* 🔒 The pill NAMES the chain; it does not switch it. Tapping navigates to Settings.
+           Tone is `warn` on testnet and neutral on mainnet, because the whole ADR-027 failure was
+           that a user could not tell which network they were standing on — and a balance of `0.0`
+           looks identical on both. */
+        <Badge
+          tone={activeChainId === 97 ? 'warn' : 'neutral'}
+          data-testid="goto-settings"
+          role="button"
+          tabIndex={0}
+          aria-label={`Network: ${chain.name}. Opens settings.`}
+          onClick={onSettings}
+          onKeyDown={(e: KeyboardEvent) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onSettings();
+            }
+          }}
+        >
+          {chain.name}
+        </Badge>
+      }
       footer={
         <div className="row">
           <Badge data-testid="lockstate" tone="ok">
@@ -109,29 +144,48 @@ export function WalletScreen({
       }
     >
       <div className="stack">
+        {/* ── Account (spec §4.2) ─────────────────────────────────────────────────────────────
+            🔒 THE TRUNCATION HAS AN E2E CONTRACT. `data-testid="address"` is read as TEXT by
+            e2e/helpers.ts and asserted equal to the full 42 characters by four webauthn.spec cases
+            and three onboarding.spec cases. So the VISIBLE truncated form carries `address-short`
+            and the FULL address stays in the DOM under `address` as `.sr-only`.
+
+            `.sr-only` uses the clip technique, never `display:none`, for two independent reasons: a
+            screen-reader user needs the whole address (reading "0xAb12 ellipsis 4c9F" aloud is
+            useless), and helpers.ts calls `.waitFor()`, which defaults to `state:'visible'` and
+            would time out on a display-none node. A 1×1 clipped element has a bounding box. */}
+        <div className="acct">
+          <span className="label">Account 1</span>
+          <div className="acct__addr">
+            <span data-testid="address-short" className="mono">
+              {short(address)}
+            </span>
+            <span data-testid="address" className="sr-only">
+              {address}
+            </span>
+            <button
+              type="button"
+              className="linkbtn"
+              data-testid="copy-address"
+              aria-label="Copy full address"
+              onClick={() => void copyAddress()}
+            >
+              {copied ? 'Copied ✓' : '⧉'}
+            </button>
+          </div>
+          {/* Polite live region — the label swap alone is invisible to a screen reader. */}
+          <span className="sr-only" role="status" aria-live="polite">
+            {copied ? 'Address copied' : ''}
+          </span>
+        </div>
+
         {/* task 1.6: balances — active chain prominent + read-only ETH/Polygon */}
         <BalancesPanel storage={storage} address={address} activeChainId={activeChainId} />
-
-        {/* Quick network switch — the same selector as Settings (🔒 mainnet still confirms). */}
-        <NetworkToggle
-          storage={storage}
-          activeChainId={activeChainId}
-          onNetworkChange={onNetworkChange}
-        />
-
-        <div>
-          <span className="label">Account 1</span>
-          <Card>
-            <p data-testid="address" className="address">
-              {address}
-            </p>
-          </Card>
-        </div>
 
         {/* 🔒 Receive is only reachable when the wallet is backed up (FR-1.2). With the
             persist-after-quiz flow it always is here — belt-and-braces, and it stays because the
             gate is the contract. */}
-        {backupVerified && (
+        {backupVerified ? (
           <div className="row">
             <Button data-testid="goto-send" onClick={onSend}>
               Send
@@ -140,25 +194,29 @@ export function WalletScreen({
               Receive
             </Button>
           </div>
+        ) : (
+          <Alert tone="danger">
+            Write down your recovery phrase before you send or receive. Without it, nothing on this
+            device can be restored — by you, or by us.
+          </Alert>
         )}
-        {backupVerified && (
-          <Button variant="secondary" data-testid="goto-activity" onClick={onActivity}>
-            Activity
-          </Button>
-        )}
-        {/* 🔒 PQ Lab (ADR-022) — a DEMONSTRATION, deliberately not grouped with Send/Receive.
-            Backup-gated like Activity: it derives from the seed, so it waits for the same
-            contract. The screen itself carries the "not an account" alert. */}
-        {backupVerified && (
-          <Button variant="secondary" data-testid="goto-pqlab" onClick={onPqLab}>
-            PQ Lab
-          </Button>
-        )}
-        <Button variant="secondary" data-testid="goto-settings" onClick={onSettings}>
-          Settings
-        </Button>
+
+        {/* 🔒 The network selector is GONE from this screen (1.10.1, ADR-027) and the pill in the
+            header does not bring it back: it NAMES the chain and navigates to Settings. It carries
+            `goto-settings`, which is why no standalone Settings button remains here.
+            network.spec.ts asserts `network-active`, `network-mainnet` and `network-confirm` are
+            all absent from this screen — that assertion is the ADR-027 guarantee in executable
+            form, and the pill must never render any of them. */}
+        <TabBar
+          current="tokens"
+          backupVerified={backupVerified}
+          onTokens={() => undefined}
+          onActivity={onActivity}
+          onPqLab={onPqLab}
+        />
+
         <Button variant="secondary" data-testid="lock" onClick={onLock}>
-          Lock now
+          Lock
         </Button>
       </div>
 

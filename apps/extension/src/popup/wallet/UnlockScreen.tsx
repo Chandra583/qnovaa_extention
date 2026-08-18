@@ -8,7 +8,7 @@
  * after a format change (ADR-010) — was permanently locked out of their own UI with no way
  * forward but DevTools. A recovery path that requires you to already be recovered is not a
  * recovery path. The reset below is deliberately blunt about what it destroys, and exists
- * precisely for the user who still holds their 12 words and needs to re-import.
+ * precisely for the user who still holds their recovery phrase and needs to re-import.
  */
 import { useCallback, useState, type ReactElement } from 'react';
 import type { AccountInfo, VaultClient } from '../vault/client';
@@ -112,7 +112,7 @@ export function UnlockScreen({
         <div className="stack">
           <Alert tone="danger">
             <strong>This erases the wallet from this device.</strong> The only way back in is your
-            12-word recovery phrase. If you do not have it written down, the keys are gone — nobody,
+            recovery phrase. If you do not have it written down, the keys are gone — nobody,
             including us, can bring them back.
           </Alert>
           <Field

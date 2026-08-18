@@ -18,15 +18,21 @@
  * malformed or tampered entry is DROPPED on read, never surfaced as a selectable chip. A corrupt
  * blob fails closed to an empty list — the user loses a convenience, never their funds.
  */
-import { checksumAddress, type StorageAdapter, type TokenInfo } from '@qnovaa/core';
+import {
+  MAX_DECIMALS,
+  MAX_SYMBOL_LENGTH,
+  checksumAddress,
+  type StorageAdapter,
+  type TokenInfo,
+} from '@qnovaa/core';
 import type { ActiveChainId } from './network';
 
 const TOKENS_KEY = 'qnovaa.tokens.v1';
 
-/** 🔒 Same decimals bound as `fetchToken` — a token outside this is not one we can price safely. */
-const MAX_DECIMALS = 36;
-/** 🔒 Same symbol bound as the history parser (1.5.8): a real BEP-20 symbol is a few characters. */
-const MAX_SYMBOL_LENGTH = 32;
+// 🔒 Bounds come from core's shared module (1.11.2). They used to be literals duplicated here,
+// in `core/tx/tokens.ts` and in `core/history/etherscan.ts` — three copies of one rule, so a
+// tightened bound in one place left the others open. `symbol()` is attacker-controlled, and the
+// loosest copy is the one that ships.
 
 /** The whole store: token lists keyed by chain id (as a string, since JSON object keys are strings). */
 type StoredTokens = Record<string, unknown>;
@@ -126,6 +132,33 @@ export async function addToken(
     return;
   }
   all[String(chainId)] = [...existing, token];
+  await storage.set(TOKENS_KEY, JSON.stringify(all));
+}
+
+/**
+ * Removes ONE token from `chainId`'s list. Idempotent: removing an address that is not there is a
+ * no-op, so a double-tap cannot fail.
+ *
+ * 🔒 A user who imported a token by address must be able to un-import it. Without this the only
+ * escape from a scam token sitting in your list next to real holdings was to wipe the wallet —
+ * which is not a remedy anyone should be pushed toward. Matching is case-insensitive because the
+ * stored form is checksummed and a caller may hold either casing.
+ */
+export async function removeToken(
+  storage: StorageAdapter,
+  chainId: ActiveChainId,
+  address: string,
+): Promise<void> {
+  const raw = await storage.get(TOKENS_KEY);
+  if (raw === null) {
+    return;
+  }
+  const all = readAll(raw);
+  const target = address.toLowerCase();
+  const remaining = (await readTokens(storage, chainId)).filter(
+    (t) => t.address.toLowerCase() !== target,
+  );
+  all[String(chainId)] = remaining;
   await storage.set(TOKENS_KEY, JSON.stringify(all));
 }
 

@@ -1,19 +1,41 @@
 /**
- * Active network selection (task 1.8.5.1).
+ * Active network selection (task 1.8.5.1; default reversed by ADR-027, task 1.10.1).
  *
- * 🔒 TESTNET IS THE DEFAULT, AND THAT DEFAULT LIVES HERE — in a fail-closed read, not in a
- * constant someone can edit ([[rules]] §1, ADR-019). An absent key, a corrupt blob, and any value
- * that is not exactly 56 all resolve to 97. The only way to reach mainnet is a deliberate,
- * confirmed write. That matters more than it looks: `SIGN_CAPABLE` already contains 56, so the
- * worker WILL sign a mainnet transaction if asked — this module is what decides whether the UI
- * ever asks.
+ * 🔒 THE DEFAULT DEPENDS ON WHETHER A WALLET ALREADY EXISTS, and that is the whole design.
+ * ADR-027 moved NEW installs to mainnet (56) — v0.1.2 shipped to real users who funded what they
+ * thought was their wallet, saw `0.0`, and had no way to know they were on a network whose coins
+ * are worthless by construction. But it also promises that existing users are never silently moved
+ * onto a chain that spends real money.
+ *
+ * Both promises are only keepable if a fresh install can be told apart from an existing user whose
+ * preference is missing — and to storage those look identical, because both are an absent key. The
+ * vault envelope is what distinguishes them:
+ *
+ *   key = 56 or 97               → honoured exactly
+ *   no vault                     → fresh profile       → 56 (ADR-027)
+ *   vault stamped `netEra: v2`   → set up under v0.2+  → 56 (ADR-027)
+ *   vault with no era stamp      → pre-v0.2 user       → 97 (the default they installed under)
+ *
+ * ⚠️ FIXED 2026-08-18. This used to ask `hasExistingVault()`, and that shipped ADR-027 with NO
+ * observable effect: onboarding writes the envelope before the wallet screen ever reads the
+ * network, so EVERY user — including one who installed seconds ago — looked "existing" and got the
+ * testnet fallback. The era is now stamped at `commit()`, the one moment a new wallet and an
+ * upgrade genuinely differ. The unit test that "proved" the old behaviour passed only because it
+ * called `readNetwork` against empty storage, a state the wallet screen never renders in.
+ *
+ * ⚠️ A NAIVE FLIP OF THE CONSTANT WOULD HAVE BEEN A FUND-LOSS BUG. The old module failed CLOSED:
+ * every unreadable state resolved to testnet. Changing only the constant inverts that into failing
+ * OPEN — a user practising on testnet whose blob is corrupted lands on mainnet, and their next
+ * "practice" send spends real BNB. The corrupt branch below therefore still resolves to 97 whenever
+ * a vault exists; only genuinely-fresh profiles get mainnet.
  *
  * 🔒 READING NEVER WRITES. `e2e/webauthn.spec.ts` asserts the EXACT set of storage keys after
  * onboarding; persisting a default on first read would add one and fail it. It is right to be
  * strict — a wallet that writes keys nobody asked for is one you cannot reason about. So the
- * default is in-memory: no key exists until the user chooses.
+ * default stays in-memory: no key exists until the user chooses.
  */
 import type { StorageAdapter } from '@qnovaa/core';
+import { readInstallEra } from '../vault/client';
 
 const NETWORK_KEY = 'qnovaa.network.v1';
 
@@ -23,8 +45,14 @@ const NETWORK_KEY = 'qnovaa.network.v1';
  */
 export type ActiveChainId = 56 | 97;
 
-/** 🔒 [[rules]] §1: testnet by default. Mainnet is an explicit user opt-in, never a fallback. */
-export const DEFAULT_NETWORK: ActiveChainId = 97;
+/** 🔒 ADR-027: a FRESH INSTALL lands on mainnet. Not a fallback — see `FALLBACK_NETWORK`. */
+export const DEFAULT_NETWORK: ActiveChainId = 56;
+
+/**
+ * 🔒 Where an EXISTING wallet lands when its preference is unreadable. Deliberately NOT
+ * `DEFAULT_NETWORK`: an unreadable preference must never be resolved toward spending real money.
+ */
+export const FALLBACK_NETWORK: ActiveChainId = 97;
 
 interface StoredNetwork {
   readonly chainId?: unknown;
@@ -32,20 +60,30 @@ interface StoredNetwork {
 
 /**
  * 🔒 Pure read — never writes, not even to persist the default. See the file header.
- * Anything other than a stored `56` reads as testnet.
  */
 export async function readNetwork(storage: StorageAdapter): Promise<ActiveChainId> {
   const raw = await storage.get(NETWORK_KEY);
+
+  // 🔒 An unreadable preference resolves by INSTALL AGE, not by a constant. A fresh profile has no
+  // funds to lose and gets ADR-027's mainnet default; only a wallet with NO era stamp predates
+  // that decision and keeps the network it was installed under until the user changes it.
   if (raw === null) {
-    return DEFAULT_NETWORK;
+    return (await readInstallEra(storage)) === 'legacy' ? FALLBACK_NETWORK : DEFAULT_NETWORK;
   }
+
   try {
     const value = JSON.parse(raw) as StoredNetwork;
-    // 🔒 Explicit === 56, not a cast and not a truthiness check: a corrupt blob, a stringly-typed
-    // "56", or a future chain id must all land on testnet. Fail closed toward the safe chain.
-    return value.chainId === 56 ? 56 : DEFAULT_NETWORK;
+    // 🔒 Explicit === comparisons, never a cast or a truthiness check: a stringly-typed "56" or a
+    // chain id we do not support must not be trusted into the active slot.
+    if (value.chainId === 56) {
+      return 56;
+    }
+    if (value.chainId === 97) {
+      return 97;
+    }
+    return (await readInstallEra(storage)) === 'legacy' ? FALLBACK_NETWORK : DEFAULT_NETWORK;
   } catch {
-    return DEFAULT_NETWORK;
+    return (await readInstallEra(storage)) === 'legacy' ? FALLBACK_NETWORK : DEFAULT_NETWORK;
   }
 }
 
@@ -54,7 +92,11 @@ export async function writeNetwork(storage: StorageAdapter, chainId: ActiveChain
   await storage.set(NETWORK_KEY, JSON.stringify({ chainId }));
 }
 
-/** 🔒 Called on wipe: a wiped device must come back on testnet, like a fresh install. */
+/**
+ * 🔒 Called on wipe. A wiped device has no vault, so it comes back on the FRESH-INSTALL default —
+ * which is now mainnet. That is intended: after a wipe there is nothing to lose and nothing to
+ * silently move, so the "never move an existing user" guarantee does not apply.
+ */
 export async function clearNetwork(storage: StorageAdapter): Promise<void> {
   await storage.remove(NETWORK_KEY);
 }

@@ -13,6 +13,12 @@ import { Button, Field, Notice, Screen } from '../ui';
 import { readHistorySettings, writeHistorySettings, type HistorySettings } from './history-settings';
 import { readFiatSettings, writeFiatSettings, type FiatSettings } from './fiat-settings';
 import { NetworkToggle } from './NetworkToggle';
+import {
+  readAdvancedSettings,
+  shouldShowNetworkSelector,
+  writeAdvancedSettings,
+  type AdvancedSettings,
+} from './advanced-settings';
 import { type ActiveChainId } from './network';
 
 interface Props {
@@ -30,6 +36,7 @@ export function SettingsScreen({
 }: Props): ReactElement {
   const [settings, setSettings] = useState<HistorySettings>({ enabled: false, apiKey: '' });
   const [fiat, setFiat] = useState<FiatSettings>({ enabled: false });
+  const [advanced, setAdvanced] = useState<AdvancedSettings>({ showTestNetworks: false });
   const [note, setNote] = useState<string | null>(null);
   // Task 1.8.3. Both are build-time facts, not state — read them where they are rendered.
   const version = appVersion();
@@ -38,7 +45,16 @@ export function SettingsScreen({
   useEffect(() => {
     void readHistorySettings(storage).then(setSettings);
     void readFiatSettings(storage).then(setFiat);
+    void readAdvancedSettings(storage).then(setAdvanced);
   }, [storage]);
+
+  const showSelector = shouldShowNetworkSelector(advanced, activeChainId);
+
+  const saveAdvanced = async (next: AdvancedSettings): Promise<void> => {
+    setAdvanced(next);
+    await writeAdvancedSettings(storage, next);
+    setNote(next.showTestNetworks ? 'Test networks shown.' : 'Test networks hidden.');
+  };
 
   const saveFiat = async (next: FiatSettings): Promise<void> => {
     setFiat(next);
@@ -68,20 +84,47 @@ export function SettingsScreen({
       }
     >
       <h2 className="label" style={{ marginBottom: 4 }}>
-        Network
+        Advanced
       </h2>
 
-      <NetworkToggle
-        storage={storage}
-        activeChainId={activeChainId}
-        onNetworkChange={onNetworkChange}
-      />
+      {/*
+        🔒 The opt-in itself (ADR-027). Turning this OFF while standing on testnet does not hide
+        the selector — `shouldShowNetworkSelector` keeps it visible so nobody can strand themselves
+        on worthless coins with no way back.
+      */}
+      <label className="kv" data-testid="advanced-testnets">
+        <span>Show test networks</span>
+        <input
+          type="checkbox"
+          checked={advanced.showTestNetworks}
+          data-testid="advanced-testnets-toggle"
+          onChange={(e) => void saveAdvanced({ showTestNetworks: e.target.checked })}
+        />
+      </label>
 
       <p className="faint" style={{ marginTop: 8 }}>
-        Testnet is the default and uses worthless test coins — it is where you should try things.
-        Balances on every chain are always visible on the wallet screen; the active chain is
-        simply the one you can send from.
+        Test networks use worthless coins, so they are a free place to practise sending before you
+        risk real money. They are hidden unless you ask for them.
       </p>
+
+      {showSelector && (
+        <>
+          <h2 className="label" style={{ marginBottom: 4, marginTop: 16 }}>
+            Network
+          </h2>
+
+          <NetworkToggle
+            storage={storage}
+            activeChainId={activeChainId}
+            onNetworkChange={onNetworkChange}
+          />
+
+          <p className="faint" style={{ marginTop: 8 }}>
+            Balances on every chain are always visible on the wallet screen; the active chain is
+            simply the one you can send from.
+          </p>
+        </>
+      )}
 
       {/* ── Fiat display (1.6.3 / FR-3.3) ──────────────────────────────────────────────────
           🔒 OFF by default. The disclosure below is the consent moment — say plainly what turning

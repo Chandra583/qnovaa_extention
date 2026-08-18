@@ -7,7 +7,13 @@
  * Screens compose these; screens do not write styles. See styles.css for the tokens and for why
  * addresses and recovery words are monospace (a misread character here costs money).
  */
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactElement, ReactNode } from 'react';
+import type {
+  ButtonHTMLAttributes,
+  CSSProperties,
+  InputHTMLAttributes,
+  ReactElement,
+  ReactNode,
+} from 'react';
 
 /* ── brand ──────────────────────────────────────────────────────────────── */
 
@@ -78,7 +84,10 @@ export function Mark({ size = 24 }: { size?: number | undefined }): ReactElement
   );
 }
 
-export function Brand({ meta }: { meta?: string | undefined }): ReactElement {
+// `meta` is a ReactNode, not a string, so the Home header can pass the network pill into this
+// existing right-aligned slot rather than growing a new element. Callers passing a string
+// (App.tsx's welcome passes `v${version}`) are unaffected.
+export function Brand({ meta }: { meta?: ReactNode | undefined }): ReactElement {
   return (
     <header className="brand">
       <Mark size={22} />
@@ -107,7 +116,7 @@ export function Screen({
   title?: string | undefined;
   subtitle?: string | undefined;
   eyebrow?: string | undefined;
-  meta?: string | undefined;
+  meta?: ReactNode | undefined;
   /** Centres the body. Used for the popup welcome — one message, one action, nothing competing. */
   center?: boolean | undefined;
   children: ReactNode;
@@ -239,7 +248,13 @@ export function PhraseList({ words }: { words: readonly string[] }): ReactElemen
   return (
     <ol data-testid="mnemonic" className="phrase">
       {words.map((word, i) => (
-        <li key={`${String(i)}-${word}`}>{word}</li>
+        // `--i` drives the entrance stagger in CSS. Doing it here rather than with a ladder of
+        // :nth-child rules means it is correct at ANY phrase length — the ladder stopped at 12 and
+        // silently broke when phrases became 24 words. A cast is needed because custom properties
+        // are not part of React's CSSProperties.
+        <li key={`${String(i)}-${word}`} style={{ '--i': i } as CSSProperties}>
+          {word}
+        </li>
       ))}
     </ol>
   );

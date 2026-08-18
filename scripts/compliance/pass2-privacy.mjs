@@ -187,7 +187,16 @@ if (!check.ok) {
       id: 'P2-POLICY-LIVE',
       severity: 'BLOCKER',
       rule: 'the published privacy policy must be reachable and readable WITHOUT JavaScript',
-      evidence: check.out.replace(/\[[0-9;]*m/g, '').trim().split('\n').filter(Boolean).slice(-4).join(' | '),
+      // ESC is built from its code point rather than written literally: a raw \x1b in a regex
+      // trips `no-control-regex`, and disabling the rule would suppress it for the whole file
+      // including somewhere it might genuinely matter.
+      evidence: check.out
+        .replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g'), '')
+        .trim()
+        .split('\n')
+        .filter(Boolean)
+        .slice(-4)
+        .join(' | '),
       fix: 'Restore the qnovaa.com deployment, then re-run. This is the exact clause of the 2026-08-07 rejection.',
     }),
   );

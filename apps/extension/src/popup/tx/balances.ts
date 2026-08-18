@@ -46,7 +46,8 @@ export async function cachedBalances(
 /**
  * Fetches fresh native balances across `chains`, writes them to the cache, and returns them.
  * A chain whose RPC fails keeps its last-known cached value (a transient outage shouldn't blank the
- * dashboard). `nowMs` is injected so the read is deterministic under test.
+ * dashboard), and 🔒 a chain that has never been read successfully is NOT written to the cache at
+ * all — see the note at the write-back. `nowMs` is injected so the read is deterministic under test.
  */
 export async function refreshBalances(
   storage: StorageAdapter,
@@ -71,10 +72,23 @@ export async function refreshBalances(
     }),
   );
 
-  for (const b of results) {
-    forAddr[String(b.chainId)] = b;
+  // 🔒 NEVER PERSIST A BALANCE WE DID NOT ACTUALLY READ. A chain that failed with no prior cached
+  // value yields the `{ wei: '0', fetchedAt: null }` placeholder above — fine to RENDER as "we do
+  // not know yet", but writing it to storage records a zero as though it were fact. Two concrete
+  // costs: a later read cannot tell a real zero from an unreachable chain, and a genuine cached
+  // balance can be clobbered by a slower failing refresh that started before it was written.
+  //
+  // That second one is not hypothetical — it is what an e2e spec caught once RPC backoff (1.11.3)
+  // widened the window: a refresh begun on an empty cache landed after a real balance had been
+  // stored and replaced it with zeros. `fetchedAt` is the discriminator, so only entries that were
+  // genuinely fetched are written back.
+  const fetched = results.filter((b) => b.fetchedAt !== null);
+  if (fetched.length > 0) {
+    for (const b of fetched) {
+      forAddr[String(b.chainId)] = b;
+    }
+    cache[key] = forAddr;
+    await storage.set(BALANCE_KEY, JSON.stringify(cache));
   }
-  cache[key] = forAddr;
-  await storage.set(BALANCE_KEY, JSON.stringify(cache));
   return results;
 }

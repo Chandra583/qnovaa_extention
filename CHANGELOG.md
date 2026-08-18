@@ -11,14 +11,49 @@ suffixes. `0.1.0-beta.1` is not a thing the Web Store will accept; use `0.1.0.1`
 
 ## [Unreleased]
 
+### Changed
+
+- **New wallets start on BNB Smart Chain, not testnet.** v0.1.2 opened on testnet, so people funded
+  what they believed was their wallet, saw `0.0`, and had no way to tell they were on a network
+  whose coins are worthless by design. Testnet still exists — it moved to Settings › Advanced.
+  🔒 If you already have a wallet, nothing moves: your network is untouched, and an unreadable
+  preference still resolves to testnet rather than toward real money.
+- **New recovery phrases are 24 words instead of 12.** The phrase is the entropy ceiling for every
+  key this wallet will ever derive, and it is fixed at creation — it cannot be raised later, by an
+  update or by you. Existing 12-word wallets keep working and are not migrated; import accepts both.
+  The backup check now asks for six words rather than three, so it still covers a quarter of the
+  phrase.
+
+### Added
+
+- **A real token list on the home screen.** Curated tokens for BNB Smart Chain, Ethereum and
+  Polygon, each shown with a mark, name and balance, with zero-balance rows tucked behind a toggle.
+  🔒 Every curated address was read back from its own chain before shipping — symbol and decimals
+  included, because decimals decide where the decimal point lands on a transfer.
+- **Import a token by contract address, from the home screen.** Previously this was buried inside
+  Send. It now reads the contract first and shows you its symbol, name and decimals **before**
+  anything is added, and it warns you — plainly — when a contract copies the symbol of one QNovaa
+  already knows. Scam tokens are made exactly that way. You can also remove a token you added.
+- **Token marks that cannot lie.** Artwork is generated from the contract address, so two contracts
+  claiming the same ticker look different. 🔒 Nothing is fetched from the internet to draw them: a
+  logo request would tell someone else which tokens you hold.
+
+### Fixed
+
+- Balances no longer flicker back to the previous network's numbers when you switch chains on a slow
+  connection.
+- A chain QNovaa could not reach is no longer recorded as holding zero — "we could not read this"
+  and "this is empty" are different things, and one of them was overwriting the other.
+
+
 ## [0.1.1] — 2026-08-04
 
 Onboarding now explains where your keys come from. No cryptographic change.
 
 ### Added
 
-- **Derivation rail** (1.8.6): the create-wallet screens now show the real chain — 128 bits of
-  entropy → 12 words (BIP-39) → one 64-byte seed → **ECDSA secp256k1** for your address **and**
+- **Derivation rail** (1.8.6): the create-wallet screens now show the real chain — entropy →
+  words (BIP-39) → one 64-byte seed → **ECDSA secp256k1** for your address **and**
   **ML-DSA-44** for PQ Lab. This answers the question the old screen invited: *"twelve words — is
   that the post-quantum part?"* It is not, and the true answer is the better story: one seed
   already covers both eras.

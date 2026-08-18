@@ -20,7 +20,24 @@ tags: [qnovaa, memory, state]
 **Project:** QNovaa — post-quantum-ready, self-custody crypto wallet (MV3 extension). Product = QNovaa, token = QNC.
 **Repo:** this dir is the git root (pnpm workspace: `packages/core` + `apps/extension`).
 
-**Done & committed:** 1.0–1.4 (scaffold → onboarding) · 1.5 send/receive (RPC, QR, BNB+BEP-20, simulation, activity) · 1.6 multi-chain balances · **1.7 hardening + security suite + CI** (this commit). Plus: full-tab onboarding (ADR-016), docs consolidated into the repo-vault + `SECURITY.md`, graphify tooling.
+**Done & committed:** 1.0–1.4 (scaffold → onboarding) · 1.5 send/receive (RPC, QR, BNB+BEP-20, simulation, activity) · 1.6 multi-chain balances · **1.7 hardening + security suite + CI**. Plus: full-tab onboarding (ADR-016), docs consolidated into the repo-vault + `SECURITY.md`, graphify tooling.
+
+**v0.2 work, on branch `v0.2-step-1.10`, NOT merged and NOT pushed (2026-08-18):**
+- **1.10.1** mainnet default for new installs (ADR-027), testnet behind Settings › Advanced.
+  🔒 The default resolves by INSTALL ERA, stamped in `commit()` — the first implementation asked
+  "does a vault exist?" and shipped with **no observable effect**, because onboarding writes the
+  envelope before the wallet screen ever reads the network, so every user looked "existing".
+- **1.10.1b** `MlDsaSigner.getAddress()` now throws. It returned a well-formed EIP-55 address no key
+  could ever spend from.
+- **1.10.4** 24-word seeds by default (ADR-029). Quiz raised 3 → 6 so it still samples a quarter of
+  the phrase; that amends ADR-029's own wording, recorded under it.
+- **Step 1.11** token registry v2 (BUSD dropped), import hardening, multicall3, Home redesign,
+  `ImportTokenPanel`. See `phases.md` Step 1.11 and `docs/1.11/`.
+- **`claims.md`** is now the claims authority, checked against `pass3-claims.mjs` in both directions.
+
+⚠️ **1.11.6 is the next task**, and it is not cosmetic: an e2e image-request counter is the ONLY
+thing that can prove the no-remote-images claim. Pass 2 scans dist JS only and MV3 CSP has no
+`img-src`, so neither catches a remote `<img>`.
 
 **⚠️ THINGS STILL OWED (all need YOU — none blocks writing more code, but they block their DONE records):**
 1. ~~**1.7.5 manual red-team hour**~~ — ✅ **DONE 2026-08-04. Nothing found**, all 8 §5b checks
@@ -697,3 +714,22 @@ with no rebuild in between.
 ⚠️ Still owed, unchanged by shipping: the independent third-party security review (the gate before
 any PQ path touches real funds), the 1.3 Touch ID hardware matrix, and a real BSC-testnet send.
 The listing says the review has not happened — keep it saying that until it has.
+
+### 2026-08-18 — 1.10.1 / 1.10.1b / 1.10.4 / Step 1.11 · v0.2 build-out · CODE-COMPLETE on a branch
+- **ADR-027** reversed the testnet-first rule; **ADR-029** moved new wallets to 24 words. Both
+  founder-approved. ADR-029 carries a same-day amendment: the backup quiz went 3 → 6 words, because
+  holding it at 3 while the phrase doubled would have halved the one gate between a user and an
+  unbacked-up wallet. `rules.md` §3 and `CLAUDE.md` §3 re-synced.
+- 🔒 **Two bugs found by writing tests rather than by reading code**, both pre-existing, both
+  surfaced only once RPC backoff widened a timing window: `refreshBalances` persisted balances it
+  had never read (recording a zero as fact, able to clobber a real one), and `BalancesPanel.load()`
+  had no staleness guard, so a slow network could land the previous chain's data after a switch.
+- 🔒 **`aggregate3` verified against live BSC, not assumed:** an EOA returns `success: true` with
+  EMPTY `returnData`, so gating on `success` alone would have taken down a whole balance batch over
+  an address that was never a token.
+- 🔒 **Curated addresses re-read from chain** (`pnpm tokens:verify`). USDT is 18 decimals on BSC and
+  6 on Ethereum/Polygon; Polygon's Tether reports `USDT0`; Polygon has two live contracts both
+  reporting `USDC`. None of that is guessable, and all of it decides where a decimal point lands.
+- ⚠️ **Still owed:** 1.11.6 (image-egress proof), `P6-REDTEAM` against the current digest, spec
+  OQ-1 (read-only chain token lists unreachable) and OQ-3 (bundled artwork beside an `Unverified`
+  badge). Nothing merged, nothing pushed.

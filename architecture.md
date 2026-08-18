@@ -383,7 +383,8 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   the crypto worker — and during the recovery-phrase step nothing is persisted yet (ADR-013), so
   **a stray click destroyed the wallet outright**. A tab cannot be dismissed that way. It also stops
   Chrome clipping the passkey dialog inside a 380px box (Bitwarden clients#4365 — the reason the
-  popup carries a hardcoded 540px min-height), and gives the 12-word screen room to be read.
+  popup carries a hardcoded 540px min-height), and gives the recovery-phrase screen room to be
+  read — which matters more since ADR-029 made that screen 24 words.
   🔒 `chrome.tabs.create` requires NO permission — the manifest stays `["storage"]` ([[rules]] §1).
   ADR-001's reasoning is unchanged: the worker is owned by its HOST PAGE and keys die with it.
   Consequence: the flows (`CreateFlow`/`ImportFlow`) are reused verbatim; only the host changed.
@@ -579,7 +580,8 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   address, nothing persisted, and **no popup-supplied input** — the worker composes the message, so
   the feature is not a blind-signing oracle. The EIP-191 prefix means its digest can never be a
   transaction hash, so its output is structurally incapable of moving funds. 🔒 `deriveAccount()`
-  stays hardcoded to `SchemeByte.Ecdsa`; `MlDsaSigner.getAddress()` is never called; the response
+  stays hardcoded to `SchemeByte.Ecdsa`; `MlDsaSigner.getAddress()` throws rather than minting a
+  plausible-looking address (1.10.1b); the response
   schema has **no address field**, making a PQ deposit target unrepresentable on the wire. This
   matters because `tx/sign.ts:33` collapses a bundle through `ethers.Signature.from` (64/65 bytes),
   so a 2,420-byte ML-DSA signature cannot produce a spendable transaction — a PQ *account* would
@@ -659,7 +661,11 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   reintroduces the trap.
   **Consequence:** PQ Lab signs an EIP-191 personal-signed message, whose digest can never be a
   transaction hash (ADR-022). That is not a limitation of the demo — it is the demo's safety
-  property. 🔒 `MlDsaSigner.getAddress()` is never called anywhere in the codebase.
+  property. 🔒 `MlDsaSigner.getAddress()` **throws** (task 1.10.1b) — it is not merely uncalled, it
+  cannot be called. It previously returned the EIP-55 checksum of `keccak256(publicKey)`: a string
+  indistinguishable from a fundable BSC address, for which no spending key can exist. That is this
+  ADR's trap in miniature, and it sat one call site away. The PQ account address comes from the
+  ERC-4337 contract (ADR-026), never from a hash of a public key.
 
 - **ADR-025 (2026-08, accepted, FOUNDER DECISION):** The **on-chain post-quantum verification leg
   is dropped**. [[phases]] 1.9.2 and 1.9.3 are closed as **DROPPED**, not deferred. QNovaa's
@@ -746,3 +752,57 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   verbatim or vendor it (vendoring means we own the audit story for it); and whether the smart
   account is offered alongside the EOA or replaces it for new accounts — the latter is a much larger
   UX and restore-compatibility change and should not be assumed.
+
+- **ADR-027 (2026-08, accepted, FOUNDER-APPROVED 2026-08-17):** **New installs default to BSC
+  mainnet (56).** Testnet moves behind Settings › Advanced › "Show test networks" (default OFF);
+  testnet code is NOT deleted. Existing users keep their current selection and are never silently
+  moved onto a network that spends real money.
+  🔒 **This deliberately reverses a standing rule** — `rules.md:72` / `CLAUDE.md:109` read
+  *"Mainnet by default. Testnet is default; mainnet is an explicit user opt-in."* Both files are
+  amended in the same commit as the code, and `scripts/compliance/pass4-behaviour.mjs`'s
+  `P4-TESTNET` BLOCKER (asserting `DEFAULT_CHAIN_ID === 97`) is rewritten to assert the new intent
+  rather than removed — a rule that stops being enforced is a rule that quietly stops being true.
+  **Why the old rule no longer holds:** it was written when the wallet had no users, where a
+  mis-send was pure downside. With v0.1.2 live the dominant failure inverted — a real user funds
+  what they believe is their wallet, sees `0.0`, and has no way to tell they are on a network whose
+  coins are worthless by construction. **The rule is replaced, not weakened:** mainnet is still
+  never *entered* silently, because first run names the active network before a receive address is
+  ever displayed. Consequence: the worker allowlist stays exactly `{56, 97}`, core still refuses PQ
+  schemes on 56, and e2e needs a programmatic path to force testnet.
+
+- **ADR-028 (2026-08, accepted):** **PQ Lab becomes "PQ Readiness"** — supersedes ADR-022's
+  demonstration framing, not its constraints. Three sections: (1) status + a fingerprint
+  `PQ-FP: xxxx xxxx xxxx xxxx` = first 8 bytes of SHA-256(ML-DSA-44 pubkey), derived in the worker
+  through the existing scheme-0x01 HKDF path (`keyring.ts:170` → `:156`); (2) the existing local
+  sign + verify with sizes; (3) an address-hygiene view.
+  Why: the PQ key genuinely *is* already derived from the user's seed — that is a true statement
+  about their wallet rather than a simulation, and "demonstration" undersold it. What is not true
+  is that it protects anything today, and the copy says so in the same breath.
+  🔒 **No PQ account, no PQ address, no receive path — ADR-024's ban stands.** `tx/sign.ts:34` still
+  collapses the bundle to `bundle[0]`, so a scheme-0x01 account would silently sign with the wrong
+  key. The fingerprint is deliberately un-address-like: no `0x`, not 40 hex, and **no copy button**,
+  because the failure mode being designed against is a user pasting it somewhere as a destination.
+
+- **ADR-029 (2026-08, accepted, FOUNDER-APPROVED 2026-08-17):** **New wallets default to 24 words
+  (256-bit entropy).** Import accepts 12 and 24, checksum-validated; never below 12; entropy only
+  from `crypto.getRandomValues`. `keyring.ts:70` already accepts `256` — this is a default flip,
+  not new cryptography.
+  Why: the master seed is the entropy ceiling for **every** key the wallet will ever derive, because
+  every scheme comes from that one master through HKDF (`keyring.ts:156`) and HKDF cannot
+  manufacture entropy that was never there. It is fixed at creation and can never be raised — a
+  one-way door, and the only irreversible decision in v0.2. 128-bit is NIST Level 1 and remains
+  quantum-acceptable; 256-bit is Level 5 at zero cryptographic cost. The real cost is human: twelve
+  more words to write down, mitigated by the 3-word quiz and passkey daily auth.
+  Consequences: existing 12-word wallets are NOT migrated and the `VaultEnvelope` format does not
+  change — both proved by test, not asserted. Backup display and quiz re-lay out for 24; a 24-word
+  KAT vector is added using a standard-style test mnemonic, never a realistic one.
+  > ⚠️ **AMENDED 2026-08-18 during implementation (1.10.4), founder-approved.** This ADR names
+  > *"the 3-word quiz"* as the mitigation for the human cost of 24 words. Holding that number fixed
+  > while the phrase doubled would have quietly halved the check: 3-of-12 samples a quarter of the
+  > phrase, 3-of-24 samples an eighth — and this quiz is the one gate standing between a user and an
+  > unbacked-up wallet. **`QUIZ_WORDS` is 6**, restoring the original proportion. Nothing else in
+  > the decision changes; `pickQuizPositions` already scaled to any phrase length.
+  > 🔒 Also settled here, having been left open by this ADR: **creating** a 12-word wallet is not
+  > offered — no toggle, no advanced option. Import still accepts 12 and 24. An irreversible
+  > entropy downgrade behind a friendly label is a trap rather than a choice, and it would have
+  > required a new `GENERATE` protocol field that nothing else needs.

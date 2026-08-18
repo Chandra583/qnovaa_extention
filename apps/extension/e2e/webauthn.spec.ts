@@ -185,6 +185,12 @@ test('🔒 storage holds ciphertext + public metadata only — no PRF output, KE
         'wrappedKey',
         'wraps',
         'backupVerified',
+        // 🔒 ADDED 2026-08-18 (ADR-027, 1.10.1) after deliberate review, which is what this list
+        // exists to force. `netEra` is the literal string 'v2' stamped by `commit()` to record
+        // which default-network regime the wallet was set up under. It is a build-constant marker:
+        // not key material, not derived from the seed, not user-supplied, and identical across
+        // every wallet this build creates — so it distinguishes no user from any other.
+        'netEra',
       ].sort(),
     );
 

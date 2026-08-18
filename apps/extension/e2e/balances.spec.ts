@@ -4,7 +4,7 @@
  * balance cache (what a refresh would write) so the assertion is deterministic without a chain.
  */
 import { expect, test } from '@playwright/test';
-import { addAuthenticator, createWallet, launchExtension, openOnboarding, unlockPopup } from './helpers';
+import { addAuthenticator, createWallet, forceTestnet, launchExtension, openOnboarding, unlockPopup } from './helpers';
 
 const BAL_KEY = 'qnovaa.balances.v1';
 
@@ -15,6 +15,10 @@ test('dashboard: active balance + read-only ETH/Polygon rows', async () => {
     await addAuthenticator(page, false);
     await page.reload();
     const address = await createWallet(page);
+    // 🔒 ADR-027: a wallet created under this build lands on MAINNET. These specs are written
+    // against testnet fixtures (tBNB, no curated list), so pin testnet EXPLICITLY rather than
+    // inheriting a default that has changed underneath them.
+    await forceTestnet(page);
     await unlockPopup(page, extensionId);
 
     // Seed the balance cache so the dashboard renders known values instantly.
@@ -77,6 +81,10 @@ test('🔒 fiat OFF by default ⇒ ZERO price requests leave the machine', async
     await addAuthenticator(page, false);
     await page.reload();
     await createWallet(page);
+    // 🔒 ADR-027: a wallet created under this build lands on MAINNET. These specs are written
+    // against testnet fixtures (tBNB, no curated list), so pin testnet EXPLICITLY rather than
+    // inheriting a default that has changed underneath them.
+    await forceTestnet(page);
     await unlockPopup(page, extensionId);
 
     // The wallet screen has mounted and the balances panel has run its full load cycle.
@@ -112,6 +120,10 @@ test('🔒 fiat ON prices mainnet — but NEVER testnet, whose coins are worthle
     await addAuthenticator(page, false);
     await page.reload();
     const address = await createWallet(page);
+    // 🔒 ADR-027: a wallet created under this build lands on MAINNET. These specs are written
+    // against testnet fixtures (tBNB, no curated list), so pin testnet EXPLICITLY rather than
+    // inheriting a default that has changed underneath them.
+    await forceTestnet(page);
     await unlockPopup(page, extensionId);
 
     await page.evaluate(

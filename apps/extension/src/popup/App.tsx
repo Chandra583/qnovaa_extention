@@ -152,7 +152,6 @@ export function App(): ReactElement {
         address={address}
         backupVerified={backupVerified}
         activeChainId={chainId}
-        onNetworkChange={setChainId}
         onReceive={() => setRoute('receive')}
         onSend={() => setRoute('send')}
         onActivity={() => setRoute('activity')}
@@ -173,6 +172,8 @@ export function App(): ReactElement {
         address={address}
         onBack={() => setRoute('wallet')}
         onSettings={() => setRoute('settings')}
+        onTokens={() => setRoute('wallet')}
+        onPqLab={() => setRoute('pqlab')}
       />
     );
   }
@@ -181,7 +182,12 @@ export function App(): ReactElement {
   // address (it deliberately has none) but so it is unreachable before a vault exists.
   if (route === 'pqlab' && address !== null) {
     return (
-      <PqLabScreen onRun={() => client.runPqLab(0)} onBack={() => setRoute('wallet')} />
+      <PqLabScreen
+        onRun={() => client.runPqLab(0)}
+        onBack={() => setRoute('wallet')}
+        onTokens={() => setRoute('wallet')}
+        onActivity={() => setRoute('activity')}
+      />
     );
   }
 

@@ -11,7 +11,7 @@
  * would break it there — this asserts it here, where the intent lives.
  */
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { addAuthenticator, createWallet, launchExtension, openOnboarding, unlockPopup } from './helpers';
+import { addAuthenticator, createWallet, launchExtension, makeWalletLegacy, openOnboarding, unlockPopup } from './helpers';
 
 const BAL_KEY = 'qnovaa.balances.v1';
 const NET_KEY = 'qnovaa.network.v1';
@@ -24,6 +24,27 @@ async function freshWallet(
   await addAuthenticator(page, false);
   await page.reload();
   const address = await createWallet(page);
+  await unlockPopup(page, extensionId);
+  return { page, address };
+}
+
+/**
+ * A wallet exactly as a **v0.1.2 user** has it: created, then its meta stripped of the ADR-027 era
+ * stamp, so the wallet predates the mainnet default.
+ *
+ * 🔒 Most specs below assert that NO network preference key exists, so they cannot simply write one
+ * to force testnet — that would prove the weaker claim that an explicit choice is honoured. They
+ * need the FALLBACK itself to resolve to 97, which is the promise ADR-027 actually makes to
+ * existing users: never silently moved onto a chain that spends real money.
+ *
+ * The reopen matters: `readNetwork` runs once on popup mount, so the era edit must precede it.
+ */
+async function legacyWallet(
+  context: BrowserContext,
+  extensionId: string,
+): Promise<{ page: Page; address: string }> {
+  const { page, address } = await freshWallet(context, extensionId);
+  await makeWalletLegacy(page);
   await unlockPopup(page, extensionId);
   return { page, address };
 }
@@ -62,10 +83,18 @@ async function blockRpc(context: BrowserContext): Promise<void> {
   await context.route(/^https?:\/\//, (route) => route.abort());
 }
 
-test('🔒 DEFAULT IS TESTNET, and nothing is written until the user chooses', async () => {
+/**
+ * ⚠️ RENAMED 2026-08-17, REBASED ON `legacyWallet` 2026-08-18 (ADR-027). This was "DEFAULT IS
+ * TESTNET" — a name now false about the product: a wallet set up under this build lands on MAINNET.
+ * What this spec pins is the FALLBACK for a **v0.1.2 wallet**, whose meta carries no era stamp. That
+ * is the half worth proving end-to-end — an existing user is never silently moved onto real money —
+ * and it is the half a naive constant-flip would have broken. The fresh-install→mainnet leg is a
+ * unit concern, covered at `popup/settings/network.test.ts`.
+ */
+test('🔒 an EXISTING wallet stays on TESTNET, and nothing is written until the user chooses', async () => {
   const { context, extensionId } = await launchExtension();
   try {
-    const { page } = await freshWallet(context, extensionId);
+    const { page } = await legacyWallet(context, extensionId);
 
     await page.getByTestId('goto-settings').click();
     await expect(page.getByTestId('network-active')).toHaveText('BNB Smart Chain Testnet');
@@ -82,7 +111,7 @@ test('🔒 THE REPORTED BUG: mainnet funds are visible while still on testnet', 
   const { context, extensionId } = await launchExtension();
   try {
     await blockRpc(context);
-    const { page, address } = await freshWallet(context, extensionId);
+    const { page, address } = await legacyWallet(context, extensionId);
     await seedBalances(page, address);
     // Reopen: the vault re-locks on every popup open (ADR-002), so this is the real user path.
     await unlockPopup(page, extensionId);
@@ -103,7 +132,7 @@ test('🔒 the read-only badge tracks the ACTIVE chain, not isSignCapable', asyn
   const { context, extensionId } = await launchExtension();
   try {
     await blockRpc(context);
-    const { page, address } = await freshWallet(context, extensionId);
+    const { page, address } = await legacyWallet(context, extensionId);
     await seedBalances(page, address);
     await unlockPopup(page, extensionId);
 
@@ -120,7 +149,7 @@ test('🔒 the read-only badge tracks the ACTIVE chain, not isSignCapable', asyn
 test('🔒 mainnet requires an explicit confirm — cancelling leaves you on testnet', async () => {
   const { context, extensionId } = await launchExtension();
   try {
-    const { page } = await freshWallet(context, extensionId);
+    const { page } = await legacyWallet(context, extensionId);
     await page.getByTestId('goto-settings').click();
 
     await page.getByTestId('network-mainnet').click();
@@ -141,9 +170,17 @@ test('confirming switches to mainnet, and it survives a reopen', async () => {
   const { context, extensionId } = await launchExtension();
   try {
     await blockRpc(context);
-    const { page, address } = await freshWallet(context, extensionId);
+    const { page, address } = await legacyWallet(context, extensionId);
     await seedBalances(page, address);
     await page.getByTestId('goto-settings').click();
+
+    // 🔒 ADR-027 (1.10.1): opt into test networks BEFORE switching, or this spec cannot see its own
+    // result. `shouldShowNetworkSelector` is `showTestNetworks || activeChainId === 97`, so the
+    // moment the confirm sets 56 the whole Network block — `network-active` included — unmounts in
+    // the same commit as the switch, and the assertion below races a disappearing element. Opting
+    // in keeps the selector mounted, so the switch stays directly observable. (This is also the
+    // only place the new Advanced opt-in is exercised end-to-end.)
+    await page.getByTestId('advanced-testnets-toggle').check();
     await page.getByTestId('network-mainnet').click();
     await page.getByTestId('network-confirm-go').click();
 
@@ -160,44 +197,76 @@ test('confirming switches to mainnet, and it survives a reopen', async () => {
   }
 });
 
-test('switches network straight from the wallet screen — no trip to Settings', async () => {
+/**
+ * 🔒 REPLACES "switches network straight from the wallet screen" (1.8.5.1), whose subject 1.10.1
+ * deliberately removed: ADR-027 took `NetworkToggle` off `WalletScreen` entirely, so mainnet is no
+ * longer one careless tap from the balance view. The old spec is not deleted, it is INVERTED — the
+ * guarantee is now the ABSENCE of that control, pinned here so the removal cannot silently regress
+ * (a re-added toggle would make this fail, which is the point).
+ */
+test('🔒 the wallet screen has NO network selector — mainnet is never one careless tap away', async () => {
   const { context, extensionId } = await launchExtension();
   try {
     await blockRpc(context);
-    const { page, address } = await freshWallet(context, extensionId);
+    const { page, address } = await legacyWallet(context, extensionId);
     await seedBalances(page, address);
     await unlockPopup(page, extensionId); // reopen with the seeded cache, on the wallet screen
 
-    // The toggle is right here on the main screen — still testnet, hero reads tBNB zero.
-    await expect(page.getByTestId('network-active')).toHaveText('BNB Smart Chain Testnet');
+    // Still testnet, hero reads tBNB zero — the state the old spec started from.
     await expect(page.getByTestId('active-balance')).toHaveText('0.0');
 
-    // 🔒 Switching TO mainnet from the wallet screen still routes through the confirm — the guard is
-    // the same one implementation as Settings, so nothing is written until the user confirms.
-    await page.getByTestId('network-mainnet').click();
-    await expect(page.getByTestId('network-confirm')).toBeVisible();
-    expect(await networkKey(page), 'mainnet written before confirm on the wallet screen').toBeNull();
+    // …but there is no way to leave it from here. Network selection lives in Settings only.
+    await expect(page.getByTestId('network-active')).toHaveCount(0);
+    await expect(page.getByTestId('network-mainnet')).toHaveCount(0);
+    await expect(page.getByTestId('network-confirm')).toHaveCount(0);
 
-    await page.getByTestId('network-confirm-go').click();
-
-    // The hero updates IN PLACE (WalletScreen does not remount) to mainnet's 0.005 BNB, and it persisted.
-    await expect(page.getByTestId('network-active')).toHaveText('BNB Smart Chain');
-    await expect(page.getByTestId('active-balance')).toHaveText('0.005');
-    expect(await networkKey(page)).not.toBeNull();
-
-    // Leaving mainnet is the safe direction — instant, no confirm.
-    await page.getByTestId('network-testnet').click();
-    await expect(page.getByTestId('network-active')).toHaveText('BNB Smart Chain Testnet');
-    await expect(page.getByTestId('active-balance')).toHaveText('0.0');
+    // 🔒 And reaching the wallet screen selects nothing by itself — no key is written.
+    expect(await networkKey(page)).toBeNull();
   } finally {
     await context.close();
   }
 });
 
-test('🔒 wipe returns the device to testnet — no silent mainnet after a reset', async () => {
+/**
+ * 🔒 The leg RESCUED from the spec above: leaving mainnet is the safe direction, so it is instant
+ * and unconfirmed, while entering mainnet is guarded. Nothing else in the suite asserted this, so
+ * deleting the wallet-screen spec without rehoming it would have dropped a real guarantee silently.
+ */
+test('🔒 the confirm guards only the dangerous direction — leaving mainnet is instant', async () => {
   const { context, extensionId } = await launchExtension();
   try {
-    const { page } = await freshWallet(context, extensionId);
+    await blockRpc(context);
+    const { page, address } = await legacyWallet(context, extensionId);
+    await seedBalances(page, address);
+    await page.getByTestId('goto-settings').click();
+    await page.getByTestId('advanced-testnets-toggle').check();
+
+    // Into mainnet: guarded, and nothing is written until the confirm is taken.
+    await page.getByTestId('network-mainnet').click();
+    await expect(page.getByTestId('network-confirm')).toBeVisible();
+    expect(await networkKey(page), 'mainnet written before confirm').toBeNull();
+    await page.getByTestId('network-confirm-go').click();
+    await expect(page.getByTestId('network-active')).toHaveText('BNB Smart Chain');
+
+    // Back out to testnet: it takes effect immediately, and no confirm ever appears.
+    await page.getByTestId('network-testnet').click();
+    await expect(page.getByTestId('network-active')).toHaveText('BNB Smart Chain Testnet');
+    await expect(page.getByTestId('network-confirm')).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+/**
+ * ⚠️ RENAMED 2026-08-18. Was "wipe returns the device to testnet". Post-ADR-027 a wiped device has
+ * no vault, so it comes back on the FRESH-INSTALL default — which is mainnet — and that is
+ * intended: there is nothing left to lose and no existing user to move. What the wipe must still
+ * guarantee, and what this asserts, is that no network PREFERENCE survives it.
+ */
+test('🔒 wipe leaves no network preference behind — the next wallet starts from the default', async () => {
+  const { context, extensionId } = await launchExtension();
+  try {
+    const { page } = await legacyWallet(context, extensionId);
     await page.getByTestId('goto-settings').click();
     await page.getByTestId('network-mainnet').click();
     await page.getByTestId('network-confirm-go').click();

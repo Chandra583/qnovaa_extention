@@ -75,10 +75,18 @@ export function NetworkToggle({ storage, activeChainId, onNetworkChange }: Props
       */}
       {confirmingMainnet && (
         <div className="stack" data-testid="network-confirm">
+          {/*
+            ⚠️ CORRECTED 1.10.1. This said "has not been red-teamed yet — its manual security review
+            is still outstanding". That stopped being true on 2026-08-04 when the founder red-team
+            hour was run and recorded (SECURITY.md §5b), and a false warning is not a safe one: it
+            trains users to discount the parts that ARE true. What remains outstanding is the
+            INDEPENDENT THIRD-PARTY review, which is the honest and still-serious caveat.
+          */}
           <Alert tone="danger">
             <strong>Mainnet moves real money.</strong> Transactions cannot be undone, and mistakes
-            cost real funds. This build is <strong>pre-beta and has not been red-teamed yet</strong>
-            {' '}— its manual security review is still outstanding. Only continue if you accept that.
+            cost real funds. This wallet is early and its{' '}
+            <strong>independent third-party security review has not happened yet</strong> — only
+            continue if you accept that, and do not hold more than you would be comfortable losing.
           </Alert>
           <Button data-testid="network-confirm-go" onClick={() => void confirmMainnet()}>
             I understand — switch to mainnet

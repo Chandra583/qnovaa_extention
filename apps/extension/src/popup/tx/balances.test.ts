@@ -30,6 +30,7 @@ function providerWith(balances: Partial<Record<ChainId, bigint | Error>>) {
     },
     getTransactionCount: async () => 0,
     call: async () => '0x',
+    getCode: async () => '0xdeadbeef',
     estimateGas: async () => 0n,
     getFeeData: async () => ({ gasPrice: 1n, maxFeePerGas: null, maxPriorityFeePerGas: null }),
     sendRawTransaction: async () => '0x',

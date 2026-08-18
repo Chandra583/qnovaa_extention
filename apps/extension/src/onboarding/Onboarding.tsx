@@ -13,7 +13,7 @@
  * is the tie-breaker, not the hook." So the hero leads with key safety and lets post-quantum
  * close. 🔒 It never says "quantum-proof" — we ship ECDSA today, and §8 calls overclaiming "a
  * fireable offense for the brand." "One seed. Every era." is literally the architecture: one
- * master seed derives every future scheme's keys, so today's twelve words already back up the
+ * master seed derives every future scheme's keys, so the phrase written today already backs up the
  * post-quantum accounts that don't exist yet (§6).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
@@ -42,7 +42,7 @@ const PROOFS = [
   },
   {
     title: 'One seed, every era',
-    body: 'The twelve words you write today already cover the post-quantum accounts you will need tomorrow.',
+    body: 'The words you write down today already cover the post-quantum accounts you will need tomorrow.',
   },
 ];
 
@@ -55,6 +55,8 @@ export function Onboarding(): ReactElement {
   const [address, setAddress] = useState<string | null>(null);
   /** The account's 4-byte descriptor, so the done screen can name the scheme rather than guess. */
   const [descriptor, setDescriptor] = useState<string | null>(null);
+  /** How many words the phrase actually had — 24 for a new wallet, 12 or 24 for an import. */
+  const [wordCount, setWordCount] = useState(24);
 
   useEffect(() => {
     const client = new VaultClient(new ChromeStorageAdapter());
@@ -80,9 +82,13 @@ export function Onboarding(): ReactElement {
     [available, passkey],
   );
 
-  const onDone = useCallback((addr: string, desc: string): void => {
+  const onDone = useCallback((addr: string, desc: string, words: number): void => {
     setAddress(addr);
     setDescriptor(desc);
+    // 🔒 A COUNT, not the words. The done screen states how many words the phrase had, and it was
+    // previously hardcoded to 12 — wrong for every 24-word wallet, and wrong the other way for a
+    // 12-word import. Taking it from the flow that just ran is the only way it stays true.
+    setWordCount(words);
     setRoute('done');
   }, []);
 
@@ -199,12 +205,12 @@ export function Onboarding(): ReactElement {
           </div>
 
           <p className="faint" style={{ marginTop: 14 }}>
-            Derived with {addressScheme} — the same twelve words also derive your post-quantum keys.
+            Derived with {addressScheme} — the same recovery phrase also derives your post-quantum keys.
           </p>
 
           {/* The branch: one seed, two algorithms. This is the answer to "which one made this?" */}
           <div style={{ marginTop: 18 }}>
-            <DerivationRail stage="full" wordCount={12} />
+            <DerivationRail stage="full" wordCount={wordCount} />
           </div>
 
           <div style={{ marginTop: 22 }}>
