@@ -16,7 +16,8 @@
     "version:bump": "node scripts/version-bump.mjs",
     "release:package": "node scripts/package-release.mjs",
     "brand:assets": "node scripts/brand-assets.mjs --verify",
-    "brand:check": "node scripts/brand-assets.mjs --check"
+    "brand:check": "node scripts/brand-assets.mjs --check",
+    "tokens:verify": "pnpm --filter @qnovaa/core tokens:verify"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
