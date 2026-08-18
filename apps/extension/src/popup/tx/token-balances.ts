@@ -16,7 +16,17 @@
  *
  * 🔒 Main-thread only (ADR-014).
  */
-import { curatedTokens, tokenBalance, type RpcProvider, type StorageAdapter, type TokenInfo } from '@qnovaa/core';
+import {
+  ERC20,
+  checksumAddress,
+  curatedTokens,
+  hasMulticall3,
+  multicall,
+  tokenBalance,
+  type RpcProvider,
+  type StorageAdapter,
+  type TokenInfo,
+} from '@qnovaa/core';
 import { readTokens } from '../settings/tokens';
 import type { ActiveChainId } from '../settings/network';
 
@@ -57,13 +67,12 @@ export async function tokensFor(
 }
 
 /**
- * Reads `balanceOf` for each token, dropping any that fail.
+ * One `balanceOf` per token, in parallel — the pre-1.11.3 path, kept as the fallback.
  *
- * A token whose call reverts (wrong chain, self-destructed contract, hostile implementation) is
- * simply omitted — one bad contract must never take the dashboard down with it. Runs in parallel:
- * these are independent reads and a serial loop makes the panel visibly slow.
+ * 🔒 A token whose call reverts (wrong chain, self-destructed contract, hostile implementation) is
+ * simply omitted. One bad contract must never take the dashboard down with it.
  */
-export async function fetchTokenBalances(
+async function fetchTokenBalancesIndividually(
   rpc: RpcProvider,
   tokens: readonly { token: TokenInfo; userAdded: boolean }[],
   owner: string,
@@ -79,6 +88,63 @@ export async function fetchTokenBalances(
     }),
   );
   return results.filter((b): b is TokenBalance => b !== null);
+}
+
+/**
+ * Reads `balanceOf` for each token, dropping any that fail.
+ *
+ * Batches through Multicall3 where it is deployed (1.11.3) — one round-trip instead of one per
+ * token, which matters because these go to public keyless endpoints that rate-limit.
+ *
+ * 🔒 THE DROP-ONE-BAD-TOKEN CONTRACT IS PRESERVED, and it is why `aggregate3` is the only
+ * acceptable batching primitive: plain `aggregate` reverts the entire batch on any inner failure,
+ * turning one hostile contract into a blank dashboard. Each result is also decoded inside its own
+ * try/catch, because a call can report success and still return bytes that are not a uint256.
+ *
+ * 🔒 Falls back to the per-token path if the batch itself fails — a chain without Multicall3, an
+ * endpoint that rejects the larger call, or a node having a bad day must degrade to slower, not to
+ * empty. An empty dashboard reads to a user as "my funds are gone".
+ */
+export async function fetchTokenBalances(
+  rpc: RpcProvider,
+  tokens: readonly { token: TokenInfo; userAdded: boolean }[],
+  owner: string,
+): Promise<TokenBalance[]> {
+  if (tokens.length === 0) {
+    return [];
+  }
+  if (!hasMulticall3(rpc.chainId)) {
+    return fetchTokenBalancesIndividually(rpc, tokens, owner);
+  }
+
+  let results;
+  try {
+    results = await multicall(
+      rpc,
+      tokens.map(({ token }) => ({
+        target: token.address,
+        callData: ERC20.encodeFunctionData('balanceOf', [checksumAddress(owner)]),
+      })),
+    );
+  } catch {
+    return fetchTokenBalancesIndividually(rpc, tokens, owner);
+  }
+
+  const out: TokenBalance[] = [];
+  results.forEach((result, i) => {
+    const entry = tokens[i];
+    if (entry === undefined || result.data === null) {
+      return;
+    }
+    try {
+      const raw = ERC20.decodeFunctionResult('balanceOf', result.data)[0] as bigint;
+      out.push({ token: entry.token, raw: raw.toString(), userAdded: entry.userAdded });
+    } catch {
+      // 🔒 A contract that answered with something that is not a uint256 is dropped, exactly as a
+      // reverting one is. Never a throw here: that would lose the whole batch.
+    }
+  });
+  return out;
 }
 
 /**

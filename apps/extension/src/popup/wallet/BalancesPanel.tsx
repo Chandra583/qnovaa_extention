@@ -62,21 +62,46 @@ export function BalancesPanel({
   const [prices, setPrices] = useState<UsdPrices>({});
   const [tokens, setTokens] = useState<TokenBalance[]>([]);
 
-  const load = useCallback(async (): Promise<void> => {
+  /**
+   * 🔒 STALE-RESPONSE GUARD. `load` re-runs whenever `activeChainId` changes, and the run it
+   * replaces is still in flight — so on a slow network the OLD chain's response can land after the
+   * new one and overwrite it. The user switches to mainnet, sees their balance, and then watches it
+   * revert to the previous chain's numbers a second later.
+   *
+   * Found when RPC backoff (1.11.3) made the window wide enough for an e2e spec to catch it; it was
+   * always reachable on a slow connection, just rarer. Every `set*` below is gated on the run still
+   * being the current one.
+   */
+  const load = useCallback(async (isCurrent: () => boolean): Promise<void> => {
     // cached-first, so the dashboard is never blank on open…
-    setBalances(await cachedBalances(storage, address, DASHBOARD_CHAINS));
+    const cached = await cachedBalances(storage, address, DASHBOARD_CHAINS);
+    if (!isCurrent()) {
+      return;
+    }
+    setBalances(cached);
     // …then refresh in the background.
     try {
-      setBalances(await refreshBalances(storage, providerFor, address, DASHBOARD_CHAINS, Date.now()));
+      const fresh = await refreshBalances(storage, providerFor, address, DASHBOARD_CHAINS, Date.now());
+      if (!isCurrent()) {
+        return;
+      }
+      setBalances(fresh);
     } catch {
       /* keep the cached values on a network failure */
+    }
+    if (!isCurrent()) {
+      return;
     }
 
     // BEP-20 balances on the ACTIVE chain only (1.6.5). A token whose call fails is dropped by
     // `fetchTokenBalances`, and the whole block is best-effort: no token read may blank the natives.
     try {
       const known = await tokensFor(storage, activeChainId);
-      setTokens(visibleBalances(await fetchTokenBalances(providerFor(activeChainId), known, address)));
+      const balances = await fetchTokenBalances(providerFor(activeChainId), known, address);
+      if (!isCurrent()) {
+        return;
+      }
+      setTokens(visibleBalances(balances));
     } catch {
       /* leave the previous token rows in place */
     }
@@ -86,12 +111,23 @@ export function BalancesPanel({
     // fetch above this check would "work" identically on screen while silently phoning home for
     // every user who never asked for it.
     const { enabled } = await readFiatSettings(storage);
+    if (!isCurrent()) {
+      return;
+    }
     if (!enabled) {
       setPrices({});
       return;
     }
-    setPrices(await cachedPrices(storage));
-    setPrices(await refreshPrices(storage));
+    const cachedPx = await cachedPrices(storage);
+    if (!isCurrent()) {
+      return;
+    }
+    setPrices(cachedPx);
+    const freshPx = await refreshPrices(storage);
+    if (!isCurrent()) {
+      return;
+    }
+    setPrices(freshPx);
   }, [address, storage, activeChainId]);
 
   /** The USD line for a balance, or undefined when fiat is off, unpriced (testnet), or unknown. */
@@ -102,7 +138,12 @@ export function BalancesPanel({
   };
 
   useEffect(() => {
-    void load();
+    // The cleanup flips this, so a run superseded by a network switch stops writing state.
+    let current = true;
+    void load(() => current);
+    return () => {
+      current = false;
+    };
   }, [load]);
 
   const active = balances.find((b) => b.chainId === activeChainId);
