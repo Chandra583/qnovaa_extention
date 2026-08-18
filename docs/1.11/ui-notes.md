@@ -42,9 +42,28 @@ standalone Settings button is gone from Home.
 **`token-usd-{symbol}` → `token-usd-{address}`** — the old form produced duplicate ids for Polygon's
 two USDC contracts.
 
+## 1.11.5 — ImportTokenPanel
+
+One implementation, mounted in **both** Home and Send. It previously lived only inside `SendFlow`,
+so Home had no way to add a token at all — and two copies of the import rules could have drifted.
+
+**Import is now two steps: look up, then confirm.** The contract is read first and its symbol, name
+and **decimals** are shown before anything is added. Decimals decide where the decimal point lands
+on every later transfer, so seeing them before committing is the point of the extra tap.
+`send.spec.ts` was updated accordingly — `custom-token-add` no longer exists until a contract has
+actually been read; `custom-token-lookup` is the first step.
+
+**One message per failure cause**, because a generic "couldn't read that address" throws away a
+diagnosis the core already made: bad checksum (caught locally, no round-trip), `not-a-contract`,
+`no-decimals`, `bad-decimals`, `unreadable` — and RPC failure as a **fifth, separate** case.
+⚠️ Reporting an unreachable chain as "this is not a token" would send the user looking in the wrong
+place entirely.
+
+`findSymbolCollision` runs **before** the add is offered. On a hit the preview gains a danger alert
+naming both contracts and the confirm becomes `Add anyway` at danger weight.
+
 ## Not done here
 
-- **`+ Import token` and the import panel** — 1.11.5. `removeToken` is wired, `fetchToken` is not.
 - **Read-only chain token lists** (OQ-1) — `listChainId` is always the active chain, which is typed
   `56 | 97`. The Other-networks rows are non-interactive, as specified.
 

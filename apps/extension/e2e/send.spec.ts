@@ -76,11 +76,15 @@ test('send: asset selector shows native + the custom-token entry (testnet has no
     await expect(page.getByTestId('asset-native')).toHaveText('tBNB');
     await expect(page.getByTestId('asset-USDT')).toHaveCount(0);
 
-    // The custom-token add flow opens and validates the contract address.
+    // ⚠️ TWO STEPS SINCE 1.11.5, deliberately. Import is now look-up-then-confirm: the contract is
+    // read first and its symbol, name and DECIMALS are shown for the user to check before anything
+    // is added. Decimals decide where the decimal point lands on every later transfer, so being
+    // shown them before committing is the point of the extra tap — `custom-token-add` no longer
+    // exists until a contract has actually been read.
     await page.getByTestId('asset-add').click();
     await expect(page.getByTestId('custom-token')).toBeVisible();
     await page.getByTestId('custom-token').fill('0xnot-a-contract');
-    await page.getByTestId('custom-token-add').click();
+    await page.getByTestId('custom-token-lookup').click();
     await expect(page.getByTestId('notice')).toContainText(/token|address/i);
   } finally {
     await context.close();

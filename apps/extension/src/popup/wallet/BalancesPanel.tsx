@@ -30,8 +30,9 @@ import {
 import { readFiatSettings } from '../settings/fiat-settings';
 import { removeToken } from '../settings/tokens';
 import { TokenRow } from './TokenRow';
+import { ImportTokenPanel } from './ImportTokenPanel';
 import type { ActiveChainId } from '../settings/network';
-import { Badge } from '../ui';
+import { Badge, Button } from '../ui';
 
 /**
  * EVERY chain we know, always. The active one renders as the hero; the rest are read-only rows.
@@ -63,7 +64,9 @@ export function BalancesPanel({
   const [prices, setPrices] = useState<UsdPrices>({});
   const [tokens, setTokens] = useState<TokenBalance[]>([]);
   const [showZero, setShowZero] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [removedSymbol, setRemovedSymbol] = useState<string | null>(null);
+  const [added, setAdded] = useState<string | null>(null);
 
   /**
    * 🔒 STALE-RESPONSE GUARD. `load` re-runs whenever `activeChainId` changes, and the run it
@@ -202,7 +205,24 @@ export function BalancesPanel({
       </div>
 
       {/* ── Tokens on the active chain (spec §6) ────────────────────────────────────────── */}
-      {shown.length > 0 ? (
+      {importing ? (
+        /* The panel replaces the LIST only — header, account row, hero, Send/Receive and the tab
+           bar all stay put, so the user never leaves Home and the network they are importing onto
+           is still named two rows above the field. */
+        <ImportTokenPanel
+          rpc={providerFor(activeChainId)}
+          storage={storage}
+          chainId={activeChainId}
+          chainName={activeCfg.name}
+          existing={tokens.map((t) => t.token)}
+          onAdded={(t) => {
+            setImporting(false);
+            setAdded(t.symbol);
+            void load(() => true);
+          }}
+          onCancel={() => { setImporting(false); }}
+        />
+      ) : shown.length > 0 ? (
         <ul className="balances" data-testid="token-list" aria-label={`Tokens on ${activeCfg.name}`}>
           {shown.map((t) => {
             const priceId = tokenPriceIdFor(activeChainId, t.token.address);
@@ -246,6 +266,22 @@ export function BalancesPanel({
           {showZero ? 'Hide zero balances' : `Show zero balances (${String(hiddenZeroCount)})`}
         </button>
       )}
+
+      {/* 🔒 HIDDEN, not disabled, on read-only chains (spec §8.1). The custom-token store is typed
+          ActiveChainId (56|97), so there is nowhere to write the entry — a disabled button would be
+          a control that can never become available. The read-only banner carries the explanation.
+          `activeChainId` is already narrowed to 56|97, so this is true today by construction; the
+          guard stays so it remains correct if a read-only list ever becomes reachable. */}
+      {!importing && (activeChainId === 56 || activeChainId === 97) && (
+        <Button variant="secondary" data-testid="import-token" onClick={() => { setImporting(true); }}>
+          + Import token
+        </Button>
+      )}
+
+      {/* The list simply grows, which is silent to a screen reader. */}
+      <span className="sr-only" role="status" aria-live="polite">
+        {added === null ? '' : `${added} added to your token list.`}
+      </span>
 
       {/* ── Other networks (spec §6.4) ──────────────────────────────────────────────────────
           The fix for "every chain stacked into one list": the ACTIVE chain's assets come first,
