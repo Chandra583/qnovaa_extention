@@ -125,8 +125,11 @@ Requirement IDs map to [[phases]] steps. Priority: P0 = MVP-blocking, P1 = shoul
 ### FR-2 Send / receive on BSC (phase 1.5) — P0
 - FR-2.1 Receive: address + QR, scheme badge from descriptor, gated on backup verification
 - FR-2.2 Send native BNB: EIP-55 validation, gas estimate, max-minus-fee helper, nonce ledger
-- FR-2.3 Send BEP-20: curated registry (USDT/USDC/BUSD/QNC) + custom token by address;
-  bigint-only amount math
+- FR-2.3 Send BEP-20: curated registry (QNC/USDT/USDC on BSC; USDT/USDC on Ethereum and Polygon)
+  + custom token by address; bigint-only amount math.
+  ⚠️ BUSD was dropped from the defaults in 1.11.1 (sunset). 🔒 Every curated address is read back
+  from its own chain by `pnpm tokens:verify`; decimals are per-entry and never defaulted, because
+  USDT is 18 decimals on BSC and 6 on Ethereum and Polygon
 - FR-2.4 Transaction preview (every signing flow, no exceptions): plain-language decoded
   action, recipient, amount, max fee, chain badge, simulation verdict
 - FR-2.5 Simulation Level 1: eth_call revert + reason; calldata decode

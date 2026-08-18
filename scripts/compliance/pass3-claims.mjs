@@ -1,8 +1,20 @@
 /**
  * PASS 3 — content & claims.
  *
- * The claims authority is `rules.md` §3 (mirrored in CLAUDE.md §3), with SECURITY.md A7 canonical
- * for the proxy flow. 🔒 There is no claims.md — do not invent one; §3 is the table that governs.
+ * The claims authority is `claims.md`, with `rules.md` §3 (mirrored in CLAUDE.md §3) canonical for
+ * DECISIONS and SECURITY.md A7 canonical for the proxy flow.
+ *
+ * ⚠️ AMENDED 2026-08-18 (task 1.11.7). This header used to read "🔒 There is no claims.md — do not
+ * invent one; §3 is the table that governs." That was right while §3's handful of rows was the whole
+ * surface. Step 1.11 added copy that makes trust assertions about specific contracts — what
+ * `Unverified` vouches for, what a duplicate symbol does and does not imply — which is more than a
+ * decisions table should carry. The note was amended rather than ignored, in the same commit that
+ * created the file, together with `rules.md` §3.
+ *
+ * 🔒 The regexes stay HERE, not in the doc. Regexes belong in code. What the doc owns is the
+ * REASON each phrase is banned, and `P3-CLAIMS-DRIFT` below makes the two agree — a phrase
+ * documented without a rule, or a rule without documentation, is a finding. Without that check
+ * `claims.md` would be a file people stop reading.
  *
  * Until now this was a copy-paste bash block in store-listing.md §5 that scanned exactly one file,
  * plus `pqlab.spec.ts:53-55` covering one screen and two phrases. Everything else — the manifest
@@ -144,6 +156,55 @@ for (const dir of ['apps/extension/src/popup', 'apps/extension/src/onboarding'])
 
 // ── the pinned PQ Lab claim must not drift ──────────────────────────────────
 // It is asserted by exact match in pqlab.spec.ts; this catches a change to the constant itself.
+/**
+ * 🔒 CLAIMS-DOC DRIFT. Every rule id above must be documented in `claims.md`, and every banned id
+ * documented there must have a rule here. A guardrail doc that has silently diverged from its
+ * enforcement is worse than no doc: it reads as authoritative while being wrong.
+ */
+const claimsDoc = readIf(join(ROOT, 'claims.md'));
+if (claimsDoc === null) {
+  findings.push(
+    finding({
+      id: 'P3-CLAIMS-MISSING',
+      severity: 'BLOCKER',
+      rule: '🔒 claims.md is the claims authority (1.11.7) — pass 3 cannot verify copy without it',
+      evidence: 'claims.md not found at the repo root',
+      fix: 'Restore claims.md, or move the authority back to rules.md §3 and amend this pass.',
+    }),
+  );
+} else {
+  const documented = new Set(
+    [...claimsDoc.matchAll(/^\|\s*`([a-z0-9-]+)`\s*\|/gmu)].map((m) => m[1]),
+  );
+  for (const rule of RULES) {
+    if (!documented.has(rule.id)) {
+      findings.push(
+        finding({
+          id: 'P3-CLAIMS-DRIFT',
+          severity: 'MED',
+          rule: '🔒 every enforced banned phrase must be documented in claims.md §1, with its reason',
+          evidence: `pass 3 enforces "${rule.id}" but claims.md does not document it`,
+          fix: `Add a row for \`${rule.id}\` to claims.md §1 explaining why the phrase is banned.`,
+        }),
+      );
+    }
+  }
+  const enforced = new Set(RULES.map((r) => r.id));
+  for (const id of documented) {
+    if (!enforced.has(id)) {
+      findings.push(
+        finding({
+          id: 'P3-CLAIMS-DRIFT',
+          severity: 'MED',
+          rule: '🔒 a phrase documented as banned must actually be enforced — otherwise it is a wish',
+          evidence: `claims.md documents "${id}" but pass 3 has no rule for it`,
+          fix: `Add a RULES entry for "${id}" here, or remove the row from claims.md §1.`,
+        }),
+      );
+    }
+  }
+}
+
 const EXPECTED_CLAIM = 'ML-DSA-44 hybrid signing, verified in-wallet.';
 const pqlab = readIf(join(ROOT, 'apps/extension/src/popup/labs/PqLabScreen.tsx')) ?? '';
 if (pqlab !== '' && !pqlab.includes(EXPECTED_CLAIM)) {

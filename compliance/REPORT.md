@@ -28,7 +28,7 @@
 
 **Rule:** 🔒 a release should be cut from main, so the shipped commit is the reviewed one
 
-**Evidence:** `on "v0.2-step-1.10" — 11 ahead of main, 0 behind`
+**Evidence:** `on "v0.2-step-1.10" — 12 ahead of main, 0 behind`
 
 **Fix:** git checkout main && git merge --ff-only v0.2-step-1.10   # then rebuild. 🔒 The founder pushes.
 
@@ -38,7 +38,7 @@
 
 **Rule:** a release built from a dirty tree cannot be reproduced from a commit
 
-**Evidence:** `4 uncommitted change(s)`
+**Evidence:** `10 uncommitted change(s)`
 
 **Fix:** Commit or stash before packaging.
 

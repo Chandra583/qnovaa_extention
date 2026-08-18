@@ -192,6 +192,12 @@ Restate (≤1 paragraph) which task you're building and its 🔒 constraints fir
 
 ## 3. DECISIONS ALREADY MADE — do not relitigate or "improve"
 
+> 📄 **Claims live in [[claims]] as of 2026-08-18 (task 1.11.7).** This table stays canonical for
+> DECISIONS; what may and may not be *said* — banned phrases, sanctioned claims, and the trust copy
+> that tells a user what QNovaa vouches for — moved to `claims.md`, which `pass3-claims.mjs` now
+> checks itself against in both directions. The rows below that name banned phrasing are kept
+> deliberately: they are the decision, and `claims.md` carries the reason.
+
 | Topic | Decision | Do NOT |
 |---|---|---|
 | Auth | WebAuthn hybrid-PRF; passphrase always set as recovery | invent password-only or PRF-only modes |

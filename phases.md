@@ -302,8 +302,13 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
 **Blocked by:** 1.5
 
 - [x] 1.6.1 Chain registry in core: chainId, RPC failover list, native symbol, explorer URL
-- [x] 1.6.2 Balance service: native + ERC-20 balances via multicall3 where available;
-      polling with backoff; cached last-known in storage (public data)
+- [x] 1.6.2 Balance service: native + ERC-20 balances; polling with backoff; cached last-known in
+      storage (public data)
+      ⚠️ **CORRECTED 2026-08-18.** This line read "via multicall3 where available" from the day it
+      was ticked, and that was never true — there was no multicall anywhere in the repo until
+      **1.11.3** built it, one `eth_call` per token until then. Recorded rather than quietly edited,
+      because a ticked task making a claim that was never true is worse than an unticked one: it
+      stops anyone looking. Backoff was likewise absent from the RPC layer until 1.11.3.
 - [x] 1.6.3 Dashboard UI: per-chain grouping, chain badges, fiat estimate OPTIONAL and
       off by default (privacy: price API calls leak interest — if enabled, route through
       a single aggregate endpoint)
@@ -733,6 +738,91 @@ the loss.
 - **DONE when:** a fresh profile lands on mainnet, an upgraded v0.1.2 profile keeps its network,
   testnet is invisible until Settings › Advanced is toggled, new wallets are 24 words, and
   `pnpm compliance` reaches a clean verdict.
+
+---
+
+## Step 1.11 — Home redesign, curated tokens, import by address
+
+⚠️ **Appended retroactively 2026-08-18 (task 1.11.7).** 1.11.0–1.11.5 were built and committed
+before this section existed, which meant the file `CLAUDE.md` names as the authority on what to
+build next had no record of them — a later session reading it would have rebuilt work already done.
+Recorded here with what was actually learned, not just what was asked for.
+
+Governed by `docs/1.11/spec.md` (UI contract), `docs/1.11/core-notes.md` and `docs/1.11/ui-notes.md`
+(handoffs). 🔒 Founder decisions: curated v1 is the pinned set only · artwork is identicons, no
+remote images ever · no account switcher · tabs reuse the existing `goto-*` testids.
+
+- [x] **1.11.0 Four scoped subagents.** ✅ `.claude/agents/` — ux-designer (writes the spec, no
+      code), core-engineer (`packages/core` only), frontend-engineer (`apps/extension` only),
+      security-reviewer (finds, does not implement; can BLOCK). Each definition carries the
+      constraints that are easy to violate by accident: the byte-exact CSP, `web_accessible_resources`
+      as a release-blocking forbidden key, the `--brand`/`--accent` separation, and the 380×540 popup.
+      ⚠️ security-reviewer is told what its tooling **cannot** see — Pass 2 regexes `https?://` out of
+      dist JS only, and MV3 CSP has no `img-src` — so reporting a green Pass 2 as proof of no image
+      egress would be wrong.
+- [x] **1.11.1 Token registry v2.** ✅ `TokenInfo` gains `logo`/`source`/`verifiedAt`/`pinned`;
+      `pinnedTokens()`. BSC QNC/USDT/USDC, Ethereum USDT/USDC, Polygon USDT0/USDC/USDC.e. **BUSD
+      dropped** (sunset — a dead stablecoin in the defaults invites routing real money through it).
+      97 stays empty. New `pnpm tokens:verify` re-reads every entry from chain; it sits outside
+      `pnpm test` deliberately, because a mocked RPC returns whatever the mock was told and only a
+      real chain read catches a typo'd-but-valid address.
+      ⚠️ Two findings that contradict what a reasonable person would assume: **USDT is 18 decimals on
+      BSC but 6 on Ethereum and Polygon**, and **Tether's Polygon contract reports the symbol
+      `USDT0`**. Polygon also carries **two** live contracts both reporting `USDC` (Circle-native and
+      bridged USDC.e) — a real same-chain collision, and the reason nothing trust-bearing may key on
+      symbol.
+- [x] **1.11.2 Import hardening.** ✅ `RpcProvider.getCode` + `isContract`; `TokenImportError` with
+      four typed reasons; bytes32-symbol fallback (MKR-era tokens were un-importable); per-call
+      failure isolation replacing one `Promise.all`; `findSymbolCollision`; `removeToken`; shared
+      `tx/bounds.ts`.
+      🔒 A call to an address with NO contract SUCCEEDS at the EVM level and returns empty data, so
+      without the code check a mistyped recipient decoded as a token with garbage metadata. 🔒 A
+      failing `decimals()` now REFUSES rather than defaulting to 18 — there is no safe default.
+- [x] **1.11.3 Multicall3 balances.** ✅ `tx/multicall.ts`, `aggregate3` with `allowFailure: true`,
+      chunked at 50, falling back to per-token reads when the batch fails. Backoff added to the RPC
+      rotation loop, which retried instantly — the wrong answer to a 429.
+      🔒 **`success` alone does not mean the bytes are usable, verified against live BSC rather than
+      assumed:** a reverting contract returns `success: false` with empty data, but an EOA or
+      self-destructed contract returns **`success: true`** with empty data, because the EVM treats a
+      call to a codeless address as a trivial success. Gating on `success` would hand `0x` to a
+      decoder and take the whole batch down over an address that was never a token.
+      ⚠️ Backoff then exposed **two pre-existing bugs**: `refreshBalances` persisted balances it had
+      never read (a failed chain with no prior cache was written as `wei: '0'`, recording a zero as
+      fact and able to clobber a real balance), and `BalancesPanel.load()` had no staleness guard, so
+      on a slow network the previous chain's response could land after a switch and overwrite it.
+- [x] **1.11.4 Home redesign.** ✅ `TokenMark`, `TabBar`, `TokenRow`; network pill; middle-truncated
+      address with copy; hide-zero toggle; "Other networks" group.
+      🔒 Artwork is **address-keyed, never symbol-keyed** — a symbol is attacker-controlled, so
+      symbol-keyed artwork hands every fake "USDT" the real token's mark. Identicons fold all 20
+      address bytes (four would let someone grind a vanity address whose mark matches a token you
+      trust) and are documented as a **differentiator, not a security control**.
+      ⚠️ `data-testid="address"` is read as TEXT and asserted equal to the full 42 characters by 7
+      e2e cases, so the visible truncation is `address-short` and the full value stays under
+      `address` as `.sr-only` — using clip, never `display:none`, because `helpers.ts` calls
+      `.waitFor()` which defaults to `state:'visible'`.
+      🔒 `visibleBalances()` is **not** used on this path: it filters `userAdded || raw > 0n`, which
+      would drop exactly the pinned zero-balance rows that must always show.
+- [x] **1.11.5 ImportTokenPanel.** ✅ One component mounted in **both** Home and Send; it previously
+      lived only inside `SendFlow`, so Home could not add a token at all. Import is now two steps —
+      look up, then confirm — so the user sees symbol, name and **decimals** before anything is
+      added.
+      🔒 One message per failure cause, with RPC failure a **fifth, separate** case: reporting an
+      unreachable chain as "this is not a token" sends someone looking in entirely the wrong place.
+      `findSymbolCollision` runs before the add is offered; on a hit the confirm becomes "Add anyway"
+      at danger weight.
+- [ ] **1.11.6 e2e + the image-egress proof.** ← NEXT. Import by address, spoof warning, Send picks
+      an imported token — and the load-bearing one: a `context.route` counter asserting **zero**
+      requests with `resourceType() === 'image'`.
+      🔒 This is the ONLY thing in the repo that can prove the no-remote-images claim. Compliance
+      Pass 2 regexes `https?://` out of **dist JS only** — not HTML, CSS, PNG or JSON — and MV3 CSP
+      has no `img-src`, so a remote `<img>` is caught by neither. A green Pass 2 is not evidence here.
+- [x] **1.11.7 Claims, docs, and this section.** ✅ `claims.md` created as the claims authority, with
+      `pass3-claims.mjs` amended (it previously said "there is no claims.md — do not invent one", a
+      🔒 note reversed in the open rather than routed around) and a **drift check** proving the doc
+      and the enforcement agree in both directions. 1.6.2's false multicall claim corrected.
+- **DONE when:** a user opens Home, sees their pinned tokens with marks, imports a token by address
+  and is warned if it copies a curated symbol — and an e2e counter proves not one image request left
+  the machine.
 
 ---
 ---
