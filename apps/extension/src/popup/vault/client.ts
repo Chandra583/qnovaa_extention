@@ -52,6 +52,52 @@ export interface CreatedWallet extends AccountInfo {
 
 /** storage key for the encrypted vault envelope (ciphertext only). */
 const VAULT_STORAGE_KEY = 'qnovaa.vault.envelope.v1';
+
+/**
+ * Which default-network REGIME this profile's wallet was set up under (ADR-027, task 1.10.1).
+ *
+ * 🔒 WHY THIS IS NOT "does a vault exist?". That was the first implementation and it was WRONG in
+ * the one way that mattered: onboarding writes the envelope BEFORE the wallet screen ever calls
+ * `readNetwork`, so by the time anyone asks, a user who installed thirty seconds ago is
+ * indistinguishable from a v0.1.2 upgrade — both have a vault. Every user therefore resolved to the
+ * legacy testnet fallback and ADR-027 shipped with no observable effect at all. The distinction has
+ * to be captured when the wallet is CREATED, which is the one moment the two genuinely differ.
+ *
+ * 🔒 THE MARKER LIVES IN THE EXISTING META BLOB, and that is deliberate. `qnovaa.vault.meta.v1` is
+ * already written by `commit()`, so recording the era adds NO new storage key — which keeps
+ * `webauthn.spec.ts`'s exact-at-rest-key-set assertion true without editing a security test to suit
+ * new code. Storing a separate network key at onboarding would have widened that set.
+ *
+ * 🔒 FAILS TOWARD THE SAFE CHAIN. Only an explicit `v2` marker earns mainnet. A vault whose meta is
+ * missing, corrupt, or simply older than this field is treated as `legacy` → testnet, so a v0.1.2
+ * user upgrading in place is never silently moved onto real money by a parse failure.
+ *
+ * Reads public metadata and ciphertext PRESENCE only — never decrypts, never touches the worker.
+ */
+export type InstallEra = 'fresh' | 'v2' | 'legacy';
+
+/** Marks a vault as set up under the mainnet-default regime. Absent on every v0.1.2 wallet. */
+const NET_ERA_V2 = 'v2';
+
+export async function readInstallEra(storage: StorageAdapter): Promise<InstallEra> {
+  // No envelope at all: nothing has been set up here, so there is nothing to move and no
+  // preference to respect. This is the genuinely fresh profile.
+  if ((await storage.get(VAULT_STORAGE_KEY)) === null) {
+    return 'fresh';
+  }
+  const raw = await storage.get(META_STORAGE_KEY);
+  if (raw === null) {
+    return 'legacy';
+  }
+  try {
+    const meta = JSON.parse(raw) as { netEra?: unknown };
+    // 🔒 Strict equality against the literal, never a truthiness check: any other value — a
+    // tampered blob, a future marker this build does not understand — must read as legacy.
+    return meta.netEra === NET_ERA_V2 ? 'v2' : 'legacy';
+  } catch {
+    return 'legacy';
+  }
+}
 /** storage key for PUBLIC passkey metadata — {credentialId, prfSupported}. 🔒 No secrets. */
 const PASSKEY_STORAGE_KEY = 'qnovaa.auth.credential.v1';
 /** storage key for PUBLIC vault metadata — {backupVerified}. 🔒 No secrets. */
@@ -247,10 +293,24 @@ export class VaultClient {
   /**
    * Writes the vault to disk and marks it backed up. 🔒 This is the ONLY place the envelope
    * is persisted for a newly-created wallet, and it runs only after the quiz passes.
+   *
+   * 🔒 It is also where the default-network ERA is stamped (ADR-027, task 1.10.1). Both onboarding
+   * paths funnel through here — `CreateFlow` calls it directly, `ImportFlow` via `importWallet` —
+   * so any wallet set up under this build is marked `v2` and lands on mainnet. Founder decision
+   * 2026-08-18: an IMPORT counts too. Someone restoring a phrase onto a fresh install has no prior
+   * preference on this device and is the most likely to already hold funds, so showing them `0.0`
+   * on a worthless chain is the exact confusion ADR-027 exists to end.
+   *
+   * 🔒 A v0.1.2 wallet upgrading IN PLACE never runs this again, so its meta keeps no `netEra` and
+   * it stays on testnet — the "never silently moved" promise, preserved by construction rather
+   * than by a version check that could drift.
    */
   async commit(envelope: VaultEnvelopeV1): Promise<void> {
     await this.storage.set(VAULT_STORAGE_KEY, JSON.stringify(envelope));
-    await this.storage.set(META_STORAGE_KEY, JSON.stringify({ backupVerified: true }));
+    await this.storage.set(
+      META_STORAGE_KEY,
+      JSON.stringify({ backupVerified: true, netEra: NET_ERA_V2 }),
+    );
   }
 
   /** 🔒 Wipes everything (task 1.4.4): ciphertext envelope, vault meta, credential meta. */

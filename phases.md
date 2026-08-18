@@ -616,6 +616,90 @@ ETH/Polygon (read-only), shipped to a 100–500 user closed beta. ECDSA-active, 
   on-chain SLH-DSA verification link on testnet BscScan.
 
 ---
+
+## Step 1.10 — v0.2: mainnet default, seed entropy, PQ readiness
+
+Governed by ADR-027/028/029 ([[architecture]] §12) and `plan-v0.2.md`. Context: v0.1.2 is LIVE on
+the Chrome Web Store with real users, so every task here lands on a product people already hold
+funds in.
+
+🔒 **Founder-approved ordering change (2026-08-17).** The build order is NOT 1.10.1→1.10.5. Two
+decisions reshaped it:
+
+1. **1.10.4 (24-word seeds) is promoted ahead of the PQ work.** ML-DSA keys are HKDF-derived from
+   the master seed (`keyring.ts:156`), so seed entropy is the ceiling for every future PQ key and is
+   fixed forever at wallet creation. Shipping PQ accounts to users holding 12-word seeds would bake
+   a 128-bit cap into the post-quantum path permanently. It is a one-way door, so it goes first.
+2. **1.9.6 (ERC-4337 PQ transaction path) is prioritised ahead of the remaining 1.10 tasks.** The
+   founder asked for new users to get ML-DSA with a quantum-resistant address; that capability is
+   1.9.6, it exists only on BSC testnet, and it is already half-built. See the 🔒 note there.
+
+🔒 **The original instruction also asked to REMOVE testnet. It was not removed, by founder decision
+after review:** ML-DSA refuses every chain but 97 at four independent layers, `P4-FALLBACK` fails
+the release gate without it, and [[SECURITY]] rows A6 and A9 both rest on it. Testnet is instead
+HIDDEN — no normal user sees it (Settings › Advanced, default OFF). Same user-facing effect, none of
+the loss.
+
+- [x] **1.10.1 Mainnet default + Settings › Advanced testnet toggle.** ✅ DONE 2026-08-17.
+      Fresh installs land on BSC mainnet (56); testnet behind `Show test networks` (default OFF).
+      🔒 The default resolves by INSTALL AGE, not by a constant: `popup/settings/network.ts` reads
+      `hasExistingVault(storage) ? FALLBACK_NETWORK (97) : DEFAULT_NETWORK (56)`. A naive flip of
+      `DEFAULT_CHAIN_ID` would have been a FUND-LOSS bug — the old module failed CLOSED (every
+      unreadable state → testnet); flipping only the constant inverts that into failing OPEN, so a
+      practising user with a corrupt blob lands on mainnet and their next "practice" send spends
+      real BNB. Existing v0.1.2 users are never silently moved.
+      🔒 `shouldShowNetworkSelector = showTestNetworks || activeChainId === 97` — the `=== 97`
+      clause is an anti-stranding trapdoor: turning the opt-in OFF while standing on testnet must
+      not hide the only way back.
+      Compliance `P4-TESTNET` was **rewritten, not deleted**, into `P4-FALLBACK` (asserts
+      `FALLBACK_NETWORK = 97`) + `P4-FALLBACK-UNUSED` (asserts the fallback is actually REACHED).
+      ⚠️ The second check is anchored on `await hasExistingVault(` and not on the bare identifier:
+      a mutation test defeated the substring version — replacing every call with `false` left the
+      import line intact, so the check passed on code that had lost the behaviour.
+      Docs amended in the same commit: [[rules]] §1, `CLAUDE.md`, [[architecture]] §12 (ADR-027).
+      **e2e:** `network.spec.ts` 7 → 8 tests. `:140` now opts into test networks first (confirming
+      mainnet unmounts the selector in the same commit as the switch, so the assertion raced a
+      disappearing element). The wallet-screen switch spec was INVERTED, not deleted — its subject
+      was removed with `NetworkToggle`, so it now pins the absence; and its "leaving mainnet is
+      instant, no confirm" leg was rehomed to a new Settings-driven spec rather than dropped.
+      The "DEFAULT IS TESTNET" spec was renamed — it exercises the FALLBACK (its wallet exists), and
+      the fresh-install→mainnet leg is a unit concern (`network.test.ts:28`).
+- [ ] **1.10.4 Seed entropy: 24-word default.** ← NEXT. `Keyring.generate` default 128 → 256;
+      import accepts 12 and 24 (checksum-validated); backup laid out for 24; quiz 3-of-24; KAT
+      vector for a standard 24-word test mnemonic. 🔒 Prove by test that existing 12-word wallets
+      restore unchanged and the `VaultEnvelope` format is untouched. Never offer < 12; entropy only
+      from `crypto.getRandomValues`.
+- [ ] **1.10.1b Guard the latent PQ address hazard.** `signers/mldsa.ts:45-48` `getAddress()`
+      computes a well-formed EIP-55 address from an ML-DSA pubkey. It has ZERO call sites today but
+      is a required `Signer` member with no guard — it returns something that looks exactly like a
+      fundable BSC address but has no key that can ever spend from it. Make it throw, with a test.
+      Free now; a one-call-site fund-loss bug once 1.9.6 starts adding PQ call sites.
+- [ ] **1.10.3 PQ Lab → PQ Readiness.** Deferred until AFTER 1.9.6 lands, where it can point at a
+      real PQ account instead of a demo. Fingerprint `PQ-FP: xxxx xxxx xxxx xxxx` (first 8 bytes of
+      SHA-256(pubkey)) — 🔒 deliberately un-address-like: no `0x`, not 40 hex, no copy button,
+      because the failure mode being designed against is a user pasting it somewhere as a
+      destination. ⚠️ `PqLabScreen.tsx:103` renders a "BNB Smart Chain Testnet (97)" badge; with
+      testnet hidden it advertises a network the UI says does not exist. Reword.
+- [ ] **1.10.2 Fresh addresses + exposure indicator.** Exposed iff `nonce > 0` on ANY configured
+      chain (one send anywhere reveals the pubkey everywhere) OR the local ledger shows it has
+      signed. 🔒 Banned copy → Pass 3 grep: "quantum-safe address", "quantum-resistant address",
+      "PQ address".
+- [ ] **1.10.5 Docs, claims, compliance, release prep.**
+      ⚠️ [[SECURITY]] row **A9 must be RE-ARGUED, not ticked**: it sets a gate ("1.7.5 + 1.3 Touch
+      ID matrix + 1.5.3 real-send record should ALL be discharged before mainnet is offered to
+      anyone but the founder") and ADR-027 walks straight through it.
+      ⚠️ Stale wording to fix: `:458` below and A9 still say the 1.7.5 hour is "owed" — it was
+      recorded for v0.1.2 (digest `43fef078…`).
+      ⚠️ ADR-027's rationale cites 1.9.2 as the reason to keep testnet code; 1.9.2 was DROPPED by
+      ADR-025. Restate the reason (QA + e2e + 1.9.6) so it does not rest on a dead dependency.
+      🔒 `claims.md` does not exist — create it, or retarget copy authority to [[rules]] §3.
+      🔒 A FRESH red-team hour bound to the v0.2.0 digest. `P6-REDTEAM` blocks the build otherwise;
+      the v0.1.2 hour does not transfer.
+- **DONE when:** a fresh profile lands on mainnet, an upgraded v0.1.2 profile keeps its network,
+  testnet is invisible until Settings › Advanced is toggled, new wallets are 24 words, and
+  `pnpm compliance` reaches a clean verdict.
+
+---
 ---
 
 # PHASE 2 — WEB APPLICATION

@@ -106,7 +106,17 @@ Restate (≤1 paragraph) which task you're building and its 🔒 constraints fir
 - ❌ Removing or softening the unlimited-approval warning, or auto-approving anything.
 - ❌ Hardcoding RPC URLs in components. All RPC access goes through the `RpcProvider`
   abstraction in `packages/core/src/rpc/`.
-- ❌ Mainnet by default. Testnet is default; mainnet is an explicit user opt-in.
+- ❌ Resolving an UNREADABLE network preference toward mainnet. A missing or corrupt preference on a
+  wallet that already exists must land on testnet — unreadable state never resolves toward spending
+  real money (`popup/settings/network.ts`).
+  > ⚠️ **AMENDED 2026-08-17 (ADR-027, founder-approved).** This rule used to read *"Mainnet by
+  > default. Testnet is default; mainnet is an explicit user opt-in."* It was written when the
+  > wallet had no users, where a mis-send was pure downside. v0.1.2 shipped and the dominant failure
+  > inverted: real people funded what they believed was their wallet, saw `0.0`, and had no way to
+  > tell they were on a network whose coins are worthless by construction. **Fresh installs now
+  > default to BSC mainnet (56)**; testnet lives behind Settings › Advanced. What survives unchanged
+  > is the part that protects funds — mainnet is never reached by *failure*, only by being a fresh
+  > install or an explicit choice, and no existing user is ever silently moved onto it.
 
 ### Extension / platform
 - ❌ Adding manifest permissions beyond `storage` in MVP (no `tabs`, `scripting`,

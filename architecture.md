@@ -746,3 +746,47 @@ UI intent → tx/build (bigint math, calldata) → tx/simulate (Level 1)
   verbatim or vendor it (vendoring means we own the audit story for it); and whether the smart
   account is offered alongside the EOA or replaces it for new accounts — the latter is a much larger
   UX and restore-compatibility change and should not be assumed.
+
+- **ADR-027 (2026-08, accepted, FOUNDER-APPROVED 2026-08-17):** **New installs default to BSC
+  mainnet (56).** Testnet moves behind Settings › Advanced › "Show test networks" (default OFF);
+  testnet code is NOT deleted. Existing users keep their current selection and are never silently
+  moved onto a network that spends real money.
+  🔒 **This deliberately reverses a standing rule** — `rules.md:72` / `CLAUDE.md:109` read
+  *"Mainnet by default. Testnet is default; mainnet is an explicit user opt-in."* Both files are
+  amended in the same commit as the code, and `scripts/compliance/pass4-behaviour.mjs`'s
+  `P4-TESTNET` BLOCKER (asserting `DEFAULT_CHAIN_ID === 97`) is rewritten to assert the new intent
+  rather than removed — a rule that stops being enforced is a rule that quietly stops being true.
+  **Why the old rule no longer holds:** it was written when the wallet had no users, where a
+  mis-send was pure downside. With v0.1.2 live the dominant failure inverted — a real user funds
+  what they believe is their wallet, sees `0.0`, and has no way to tell they are on a network whose
+  coins are worthless by construction. **The rule is replaced, not weakened:** mainnet is still
+  never *entered* silently, because first run names the active network before a receive address is
+  ever displayed. Consequence: the worker allowlist stays exactly `{56, 97}`, core still refuses PQ
+  schemes on 56, and e2e needs a programmatic path to force testnet.
+
+- **ADR-028 (2026-08, accepted):** **PQ Lab becomes "PQ Readiness"** — supersedes ADR-022's
+  demonstration framing, not its constraints. Three sections: (1) status + a fingerprint
+  `PQ-FP: xxxx xxxx xxxx xxxx` = first 8 bytes of SHA-256(ML-DSA-44 pubkey), derived in the worker
+  through the existing scheme-0x01 HKDF path (`keyring.ts:170` → `:156`); (2) the existing local
+  sign + verify with sizes; (3) an address-hygiene view.
+  Why: the PQ key genuinely *is* already derived from the user's seed — that is a true statement
+  about their wallet rather than a simulation, and "demonstration" undersold it. What is not true
+  is that it protects anything today, and the copy says so in the same breath.
+  🔒 **No PQ account, no PQ address, no receive path — ADR-024's ban stands.** `tx/sign.ts:34` still
+  collapses the bundle to `bundle[0]`, so a scheme-0x01 account would silently sign with the wrong
+  key. The fingerprint is deliberately un-address-like: no `0x`, not 40 hex, and **no copy button**,
+  because the failure mode being designed against is a user pasting it somewhere as a destination.
+
+- **ADR-029 (2026-08, accepted, FOUNDER-APPROVED 2026-08-17):** **New wallets default to 24 words
+  (256-bit entropy).** Import accepts 12 and 24, checksum-validated; never below 12; entropy only
+  from `crypto.getRandomValues`. `keyring.ts:70` already accepts `256` — this is a default flip,
+  not new cryptography.
+  Why: the master seed is the entropy ceiling for **every** key the wallet will ever derive, because
+  every scheme comes from that one master through HKDF (`keyring.ts:156`) and HKDF cannot
+  manufacture entropy that was never there. It is fixed at creation and can never be raised — a
+  one-way door, and the only irreversible decision in v0.2. 128-bit is NIST Level 1 and remains
+  quantum-acceptable; 256-bit is Level 5 at zero cryptographic cost. The real cost is human: twelve
+  more words to write down, mitigated by the 3-word quiz and passkey daily auth.
+  Consequences: existing 12-word wallets are NOT migrated and the `VaultEnvelope` format does not
+  change — both proved by test, not asserted. Backup display and quiz re-lay out for 24; a 24-word
+  KAT vector is added using a standard-style test mnemonic, never a realistic one.

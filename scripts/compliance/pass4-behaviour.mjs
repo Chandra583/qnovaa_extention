@@ -98,15 +98,47 @@ if (wasmFiles.length > 0) {
 // 🔒 rules.md §1: testnet is the default, mainnet is an explicit opt-in. If the UI ever implies
 // otherwise, the listing's safety story stops being true.
 const registry = readIf(join(ROOT, 'packages/core/src/chains/registry.ts')) ?? '';
-const chains = readIf(join(ROOT, 'apps/extension/src/config/chains.ts')) ?? '';
-if (!/DEFAULT_CHAIN_ID[^=]*=\s*(97|.*\b97\b)/.test(chains)) {
+
+// ⚠️ REWRITTEN 2026-08-17 for ADR-027, NOT deleted. This check used to assert
+// `DEFAULT_CHAIN_ID === 97`. ADR-027 moved fresh installs to mainnet, so that assertion is now
+// false by design — but deleting the check would silently drop the part of the rule that still
+// protects funds. What the amended rules.md §1 forbids is resolving an UNREADABLE preference
+// toward mainnet, so that is what is asserted here.
+const network = readIf(join(ROOT, 'apps/extension/src/popup/settings/network.ts')) ?? '';
+
+// 🔒 The fallback for an existing wallet must be testnet. A naive flip of the constant would make
+// the module fail OPEN — a corrupted preference would land a practising user on mainnet and their
+// next "practice" send would spend real BNB.
+if (!/FALLBACK_NETWORK\s*:\s*ActiveChainId\s*=\s*97\b/.test(network)) {
   findings.push(
     finding({
-      id: 'P4-TESTNET',
+      id: 'P4-FALLBACK',
       severity: 'BLOCKER',
-      rule: '🔒 rules.md §1: testnet (97) is the default; mainnet is an explicit user opt-in',
-      evidence: 'config/chains.ts does not set DEFAULT_CHAIN_ID to 97',
-      fix: 'Restore the testnet default, or this is a materially different product than described.',
+      rule: '🔒 rules.md §1 (amended, ADR-027): an unreadable network preference never resolves toward real money',
+      evidence: 'popup/settings/network.ts does not set FALLBACK_NETWORK to 97',
+      fix: 'Restore FALLBACK_NETWORK = 97. Fresh installs may default to mainnet; failure states may not.',
+    }),
+  );
+}
+
+// 🔒 …and the fallback must actually be REACHED on the unreadable paths. A correct constant with
+// no caller is decoration: `readInstallEra` is what distinguishes a wallet set up under v0.2+ from
+// a v0.1.2 user whose preference was never written — without it both look identical (an absent key).
+// ⚠️ Anchored on the CALL, not the identifier. `network.includes(...)` was tried first and a
+// mutation test defeated it: replacing every call with a constant left the import line intact, so
+// the substring still matched and the check passed on code that had lost the behaviour.
+// ⚠️ RETARGETED 2026-08-18. This asserted `hasExistingVault(`, which was the ORIGINAL 1.10.1
+// implementation and was wrong: onboarding writes the envelope before the network is ever read, so
+// every user looked "existing" and ADR-027 had no effect. The check is retargeted, not relaxed —
+// what it guards is unchanged, and it still fails if the unreadable paths stop consulting era.
+if (!/await\s+readInstallEra\s*\(/.test(network)) {
+  findings.push(
+    finding({
+      id: 'P4-FALLBACK-UNUSED',
+      severity: 'BLOCKER',
+      rule: '🔒 the existing-wallet fallback must be reachable, not merely declared',
+      evidence: 'network.ts never calls readInstallEra — it cannot tell a v0.2+ wallet from a v0.1.2 user',
+      fix: 'Route every unreadable-preference branch through readInstallEra(storage).',
     }),
   );
 }

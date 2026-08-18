@@ -134,3 +134,41 @@ export async function createWallet(page: Page, passphrase = 'e2e-pass-123'): Pro
 export async function storageDump(page: Page): Promise<Record<string, unknown>> {
   return page.evaluate(async () => chrome.storage.local.get(null));
 }
+
+/** The active-network preference key (`settings/network.ts`). */
+export const NETWORK_KEY = 'qnovaa.network.v1';
+
+/**
+ * Forces the wallet onto BSC testnet by writing an EXPLICIT user preference.
+ *
+ * 🔒 Needed since ADR-027 (1.10.1). Wallets created by `createWallet` are stamped `netEra: 'v2'`
+ * and therefore land on MAINNET, which is the product's intent — but most specs here are written
+ * against testnet fixtures (tBNB labels, testnet.bscscan links, an empty curated token list). This
+ * writes the same key the Settings toggle writes, so those specs pin testnet behaviour explicitly
+ * rather than by silently inheriting a default that has now changed underneath them.
+ *
+ * ⚠️ Call it AFTER the wallet exists and BEFORE the screen under test mounts — `readNetwork` runs
+ * once on popup mount, so a later write will not be picked up without a reopen.
+ */
+export async function forceTestnet(page: Page): Promise<void> {
+  await page.evaluate(
+    ({ key, chainId }) => chrome.storage.local.set({ [key]: JSON.stringify({ chainId }) }),
+    { key: NETWORK_KEY, chainId: 97 },
+  );
+}
+
+/**
+ * Rewrites this profile's vault metadata to look like a wallet created BEFORE ADR-027 — i.e. a real
+ * v0.1.2 user upgrading in place, whose meta blob has no `netEra` field because the field did not
+ * exist yet.
+ *
+ * 🔒 This is the only honest way to test the "never silently moved onto mainnet" promise end to
+ * end. Forcing the network key would prove something weaker (that an explicit choice is honoured);
+ * this proves the FALLBACK itself resolves toward the safe chain for a legacy wallet.
+ */
+export async function makeWalletLegacy(page: Page): Promise<void> {
+  await page.evaluate(
+    ({ key }) => chrome.storage.local.set({ [key]: JSON.stringify({ backupVerified: true }) }),
+    { key: META_KEY },
+  );
+}

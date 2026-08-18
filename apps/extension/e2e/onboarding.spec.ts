@@ -30,7 +30,10 @@ test('create → forced backup quiz → receive unlocks', async () => {
 
     const address = await createWallet(page);
     expect(address).toMatch(/^0x[0-9a-fA-F]{40}$/);
-    expect((await storageDump(page))[META_KEY]).toBe(JSON.stringify({ backupVerified: true }));
+    // 🔒 `netEra` records the default-network regime this wallet was set up under (ADR-027).
+    expect((await storageDump(page))[META_KEY]).toBe(
+      JSON.stringify({ backupVerified: true, netEra: 'v2' }),
+    );
 
     // 🔒 FR-1.2: receive is gated on backup verification, and only the quiz opens it.
     await unlockPopup(page, extensionId);

@@ -5,7 +5,7 @@
  * (stubbed RPC) now, and by the anvil e2e once Foundry is installed.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { addAuthenticator, createWallet, launchExtension, openOnboarding, unlockPopup } from './helpers';
+import { addAuthenticator, createWallet, forceTestnet, launchExtension, openOnboarding, unlockPopup } from './helpers';
 
 const TOKENS_KEY = 'qnovaa.tokens.v1';
 // A real checksummed BSC address (USDT) — the persisted-token parser requires valid EIP-55.
@@ -31,6 +31,10 @@ test('send: reachable when unlocked, and validates the recipient (EIP-55)', asyn
     await addAuthenticator(page, false);
     await page.reload();
     await createWallet(page);
+    // 🔒 ADR-027: a wallet created under this build lands on MAINNET. These specs are written
+    // against testnet fixtures (tBNB, no curated list), so pin testnet EXPLICITLY rather than
+    // inheriting a default that has changed underneath them.
+    await forceTestnet(page);
     await unlockPopup(page, extensionId);
 
     await page.getByTestId('goto-send').click();
@@ -61,6 +65,10 @@ test('send: asset selector shows native + the custom-token entry (testnet has no
     await addAuthenticator(page, false);
     await page.reload();
     await createWallet(page);
+    // 🔒 ADR-027: a wallet created under this build lands on MAINNET. These specs are written
+    // against testnet fixtures (tBNB, no curated list), so pin testnet EXPLICITLY rather than
+    // inheriting a default that has changed underneath them.
+    await forceTestnet(page);
     await unlockPopup(page, extensionId);
     await page.getByTestId('goto-send').click();
 
@@ -86,6 +94,10 @@ test('a PERSISTED token shows as a default chip on testnet — no re-pasting the
     await addAuthenticator(page, false);
     await page.reload();
     await createWallet(page);
+    // 🔒 ADR-027: a wallet created under this build lands on MAINNET. These specs are written
+    // against testnet fixtures (tBNB, no curated list), so pin testnet EXPLICITLY rather than
+    // inheriting a default that has changed underneath them.
+    await forceTestnet(page);
     await unlockPopup(page, extensionId);
 
     // A token the user added on a PRIOR session (testnet curated list is empty, so this can only
@@ -113,6 +125,10 @@ test('🔒 wipe clears the persisted token store — no residue of the previous 
     await addAuthenticator(page, false);
     await page.reload();
     await createWallet(page);
+    // 🔒 ADR-027: a wallet created under this build lands on MAINNET. These specs are written
+    // against testnet fixtures (tBNB, no curated list), so pin testnet EXPLICITLY rather than
+    // inheriting a default that has changed underneath them.
+    await forceTestnet(page);
     await unlockPopup(page, extensionId);
     await seedToken(page, 97);
 

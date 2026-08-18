@@ -12,7 +12,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { OUT_DIR, ROOT, SEVERITY, readIf, run } from './lib.mjs';
+import { OUT_DIR, SEVERITY, readIf, run } from './lib.mjs';
 
 const PASSES = [
   ['pass1-manifest', 'Manifest & permissions'],

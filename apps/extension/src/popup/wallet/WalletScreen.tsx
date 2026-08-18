@@ -16,7 +16,6 @@ import { clearLedger } from '../tx/ledger';
 import { clearPrices } from '../tx/prices';
 import { clearFiatSettings } from '../settings/fiat-settings';
 import { clearNetwork, type ActiveChainId } from '../settings/network';
-import { NetworkToggle } from '../settings/NetworkToggle';
 import { clearTokens } from '../settings/tokens';
 import { Alert, Badge, Button, Card, Field, Notice, Screen } from '../ui';
 
@@ -28,7 +27,6 @@ interface Props {
   readonly address: string;
   readonly backupVerified: boolean;
   readonly activeChainId: ActiveChainId;
-  readonly onNetworkChange: (chainId: ActiveChainId) => void;
   readonly onReceive: () => void;
   readonly onSend: () => void;
   readonly onActivity: () => void;
@@ -45,7 +43,6 @@ export function WalletScreen({
   address,
   backupVerified,
   activeChainId,
-  onNetworkChange,
   onReceive,
   onSend,
   onActivity,
@@ -112,13 +109,17 @@ export function WalletScreen({
         {/* task 1.6: balances — active chain prominent + read-only ETH/Polygon */}
         <BalancesPanel storage={storage} address={address} activeChainId={activeChainId} />
 
-        {/* Quick network switch — the same selector as Settings (🔒 mainnet still confirms). */}
-        <NetworkToggle
-          storage={storage}
-          activeChainId={activeChainId}
-          onNetworkChange={onNetworkChange}
-        />
+        {/*
+          🔒 THE NETWORK SELECTOR IS GONE FROM THIS SCREEN (1.10.1, ADR-027). It now lives in
+          Settings › Advanced, shown only when the user has opted into test networks — or when they
+          are already standing on testnet, so nobody is ever stranded there.
 
+          Why it was removed rather than restyled: a one-tap Testnet/Mainnet pair on the main wallet
+          screen makes "which network am I on?" a question the user has to keep answering, and the
+          consequence of getting it wrong is invisible (a balance of 0.0 looks the same as an empty
+          real wallet). The active chain is still always named — `BalancesPanel` marks it and the
+          send preview carries a chain badge — it is just no longer one careless tap away.
+        */}
         <div>
           <span className="label">Account 1</span>
           <Card>
