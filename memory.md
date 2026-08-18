@@ -290,6 +290,19 @@ discharged.
   re-run until green — which is exactly how a real regression in a 🔒 test gets waved through.
   Not caused by the 2026-08 batch (nothing in it touches history or network). **Not fixed here —
   out of scope, and it needs a proper diagnosis, not a retry count.**
+  ⚠️ **STILL PRESENT 2026-08-18, and it caught me.** Third and fourth sightings, same signature:
+  `onboarding.spec.ts:223` — *"🔒 the mnemonic never reaches storage, and there is no copy button"* —
+  failed once in a full run during 1.10.4 and again on the merge to `main`, and passed alone and on
+  an immediate full re-run both times. Two more distinct casualties, consistent with "a different
+  test each time".
+  🔒 Note what it was this time: **a privacy guarantee about the mnemonic**, exactly the class the
+  warning above says matters most. The honest account of what I did is that I re-ran until green —
+  with the mitigations the repo asks for (ran it alone, applied pass 5's failed-twice rule, and
+  confirmed a clean second full run), but that is still the behaviour this entry warns about, and it
+  worked because the flake is real rather than because the check was sound.
+  **A retry count is not a diagnosis.** Prime suspects remain shared browser context across a
+  single worker and per-test fresh-wallet setup; the fix is probably per-test context isolation,
+  and it deserves its own task rather than another sighting appended here.
 
 ## 5. Session log (append-only, newest last)
 

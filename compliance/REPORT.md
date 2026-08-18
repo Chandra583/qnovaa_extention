@@ -4,7 +4,7 @@
 
 ## Verdict: 🔴 BLOCKED
 
-**1 blocker(s)**, 3 finding(s) total.
+**1 blocker(s)**, 1 finding(s) total.
 
 **Next action:** P6-REDTEAM — Run `pnpm redteam`, then `pnpm redteam --record` and paste the table into SECURITY.md §5b. A hour recorded against a different digest does not transfer to this build.
 
@@ -21,26 +21,6 @@
 **Evidence:** `current dist digest 2ecff60046de352805b5f9fd9a5db29ecf32fb30a349f3c2186c3ee5a71f2e9b appears nowhere in SECURITY.md`
 
 **Fix:** Run `pnpm redteam`, then `pnpm redteam --record` and paste the table into SECURITY.md §5b. A hour recorded against a different digest does not transfer to this build.
-
-## HIGH
-
-### `P6-BRANCH` — Packaging & provenance
-
-**Rule:** 🔒 a release should be cut from main, so the shipped commit is the reviewed one
-
-**Evidence:** `on "v0.2-step-1.10" — 13 ahead of main, 0 behind`
-
-**Fix:** git checkout main && git merge --ff-only v0.2-step-1.10   # then rebuild. 🔒 The founder pushes.
-
-## MED
-
-### `P6-DIRTY` — Packaging & provenance
-
-**Rule:** a release built from a dirty tree cannot be reproduced from a commit
-
-**Evidence:** `1 uncommitted change(s)`
-
-**Fix:** Commit or stash before packaging.
 
 ---
 
